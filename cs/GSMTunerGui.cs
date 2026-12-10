@@ -1470,26 +1470,16 @@ partial class MainForm : Form
         string fabrika = m.Groups[1].Value + " @ " + d + " dpi";
         string port = secilen.Model + "/" + secilen.Device;
 
-        var f = new Form { Text = "Çözünürlük", Width = 300, Height = 220, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = new Font("Segoe UI", 8.25f) };
-        var lbl = new Label { Left = 12, Top = 10, Width = 260, Height = 56, Text =
-            "Fab: " + fabrika + Environment.NewLine +
+        var etiketler = secenekler.Select(x => x.ToString()).ToList();
+        int secIndex = SecenekDialog("Çözünürlük",
+            "Fabrika: " + fabrika + Environment.NewLine +
             "Port: " + port + Environment.NewLine +
             "Aktif: " + aktif + Environment.NewLine +
-            "Desteklenen modlar:" };
-        var cb = new ComboBox { Left = 12, Top = 68, Width = 260, DropDownStyle = ComboBoxStyle.DropDownList };
-        foreach (var s in secenekler) cb.Items.Add(s);
-        int aktifIndex = secenekler.FindIndex(x => x.Size == (uyg.Success ? uyg.Groups[1].Value : m.Groups[1].Value));
-        cb.SelectedIndex = aktifIndex >= 0 ? aktifIndex : 0;
-        var uyari = new Label { Left = 12, Top = 96, Width = 260, Height = 28, ForeColor = Color.DarkRed,
-            Text = "Yalnızca desteklenen modlar seçilebilir." + Environment.NewLine +
-                   "Elle değer girişi risklidir." };
-        var ok = new Button { Text = "Uygula", Left = 132, Top = 130, Width = 75, DialogResult = DialogResult.OK };
-        var ipt = new Button { Text = "İptal", Left = 215, Top = 130, Width = 62, DialogResult = DialogResult.Cancel };
-        f.Controls.AddRange(new Control[] { lbl, cb, uyari, ok, ipt });
-        f.AcceptButton = ok; f.CancelButton = ipt;
-        if (f.ShowDialog() != DialogResult.OK) return;
-        var sec = cb.SelectedItem as ResSecenek;
-        if (sec == null) return;
+            "Yalnızca desteklenen modlar seçilebilir; elle değer girilmez.",
+            etiketler,
+            secenekler.FindIndex(x => x.Size == (uyg.Success ? uyg.Groups[1].Value : m.Groups[1].Value)));
+        if (secIndex < 0) return;
+        var sec = secenekler[secIndex];
         Yedekle("cozunurluk");
         var r1 = Invoke("wm size " + sec.Size);
         var r2 = Invoke("wm density " + sec.Dpi);
@@ -1500,18 +1490,10 @@ partial class MainForm : Form
     {
         if (secilen == null) return;
         string cur = Shell("settings get system font_scale").Trim();
-        var f = new Form { Text = "Yazı boyutu", Width = 300, Height = 180, StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, Font = new Font("Segoe UI", 8.25f) };
-        var lbl = new Label { Left = 12, Top = 10, Width = 260, Height = 40, Text = "Mevcut: " + cur + "\nÖlçekler: 0.85 / 1 / 1.15 / 1.3 / 1.4 / 1.5" };
-        var cb = new ComboBox { Left = 12, Top = 54, Width = 260, DropDownStyle = ComboBoxStyle.DropDownList };
-        cb.Items.AddRange(new string[] { "0.85", "1.0", "1.15", "1.3", "1.4", "1.5" });
-        cb.SelectedItem = cur;
-        if (cb.SelectedIndex < 0) cb.SelectedIndex = 1;
-        var ok = new Button { Text = "Tamam", Left = 132, Top = 92, Width = 75, DialogResult = DialogResult.OK };
-        var ipt = new Button { Text = "İptal", Left = 215, Top = 92, Width = 62, DialogResult = DialogResult.Cancel };
-        f.Controls.AddRange(new Control[] { lbl, cb, ok, ipt });
-        f.AcceptButton = ok; f.CancelButton = ipt;
-        if (f.ShowDialog() != DialogResult.OK) return;
-        string gir = cb.SelectedItem == null ? "" : cb.SelectedItem.ToString();
+        var olcekler = new List<string> { "0.85", "1.0", "1.15", "1.3", "1.4", "1.5" };
+        int secIndex = SecenekDialog("Yazı Boyutu", "Mevcut ölçek: " + cur, olcekler, olcekler.IndexOf(cur));
+        if (secIndex < 0) return;
+        string gir = olcekler[secIndex];
         if (string.IsNullOrEmpty(gir)) return;
         Yedekle("yazi_boyutu");
         var r = Invoke("settings put system font_scale " + gir.Trim());

@@ -5060,6 +5060,50 @@ partial class MainForm
         Application.DoEvents();
     }
 
+    // Acilir menu yerine tiklanabilir secenek butonlari; secilen indexi dondurur (-1 = iptal)
+    int SecenekDialog(string baslik, string ustBilgi, List<string> secenekler, int aktifIndex)
+    {
+        var f = new Form
+        {
+            Text = Tema.Baslik(baslik),
+            Width = 400,
+            Height = 150 + secenekler.Count * 34,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var lbl = new Label { Left = 12, Top = 10, Width = 360, Height = 18 * Math.Max(1, (ustBilgi ?? "").Split('\n').Length), Text = ustBilgi, Tag = "alt" };
+        f.Controls.Add(lbl);
+        int y = lbl.Top + lbl.Height + 8;
+        int secilen = aktifIndex < 0 ? 0 : aktifIndex;
+        var cipler = new List<Cip>();
+        for (int i = 0; i < secenekler.Count; i++)
+        {
+            int idx = i;
+            var c = new Cip { Text = secenekler[i], Left = 12, Top = y + i * 34, Width = 360, Height = 30, Aktif = i == secilen };
+            c.TextAlign = ContentAlignment.MiddleLeft;
+            c.Temala();
+            c.Click += delegate
+            {
+                secilen = idx;
+                foreach (var x in cipler) { x.Aktif = (x == c); x.Temala(); }
+            };
+            cipler.Add(c);
+            f.Controls.Add(c);
+        }
+        var ok = new Button { Text = "Uygula", Left = 210, Top = y + secenekler.Count * 34 + 4, Width = 75, DialogResult = DialogResult.OK };
+        var ipt = new Button { Text = "İptal", Left = 295, Top = y + secenekler.Count * 34 + 4, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(ok);
+        f.Controls.Add(ipt);
+        f.AcceptButton = ok;
+        f.CancelButton = ipt;
+        return f.ShowDialog() == DialogResult.OK ? secilen : -1;
+    }
+
     // Animasyon olcekleri: 0 = kapali, 0.5 = hizli, 1 = fabrika
     void AnimasyonAyarla(double olcek)
     {
