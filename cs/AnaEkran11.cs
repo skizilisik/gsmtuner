@@ -1185,6 +1185,8 @@ partial class MainForm
         AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Telefonun test/diagnostik kodlarını aç.", delegate { GizliKodlar(); });
         AracKarti(akis, Tema.IkonUygulama, "Ekran görüntüsü al", "Telefonun ekranını PNG olarak kaydet.", delegate { EkranGoruntusu(); });
         AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "scrcpy kuruluysa ekranı yansıt.", delegate { ScrcpyCalistir(); });
+        AracKarti(akis, Tema.IkonCihaz, "Firmware bilgisi sorgula", "Samsung FUS'tan en son firmware sürümünü sor.", delegate { FirmwareBilgi(); });
+        AracKarti(akis, Tema.IkonDosya, "samfw.com'da firmware ara", "Model/CSC için firmware sitesini tarayıcıda aç.", delegate { FirmwareSiteAc(); });
     }
 
     void AracKarti(FlowLayoutPanel pnl, string ikon, string baslik, string aciklama, Action islem)
@@ -4756,5 +4758,55 @@ partial class MainForm
     {
         var r = RunAdb("-s", secilen.Serial, "shell", "settings get global verifier_verify_adb_installs");
         return r.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "null";
+    }
+
+    // Samsung FUS surum sorgusu (ag erisimi olan yerde calisir)
+    void FirmwareBilgi()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string model = FabrikaModel(secilen.Serial);
+        if (string.IsNullOrEmpty(model)) model = secilen.Model;
+        string csc = Shell("getprop ro.csc.sales_code").Trim();
+        if (csc.Length == 0) csc = Shell("getprop ro.boot.carrierid").Trim();
+        if (csc.Length == 0) { Toast("CSC/bölge kodu okunamadı.", Tema.Uyari); return; }
+        Log("Firmware sorgusu: " + model + " / " + csc + " ...");
+        string url = "https://fota-cloud-dn.ospserver.net/firmware/" + csc + "/" + model + "/version.xml";
+        string xml = HttpGetTarayici(url);
+        if (string.IsNullOrEmpty(xml))
+        {
+            Log("Firmware bilgisi alınamadı (ağ erişimi / 403 olabilir): " + url);
+            Toast("Firmware sorgusu başarısız - samfw.com seçeneğini deneyin.", Tema.Uyari);
+            return;
+        }
+        string pda = Regex.Match(xml, "<pda>([^<]+)</pda>").Groups[1].Value;
+        string cscS = Regex.Match(xml, "<csc>([^<]+)</csc>").Groups[1].Value;
+        string phone = Regex.Match(xml, "<phone>([^<]+)</phone>").Groups[1].Value;
+        string android = Regex.Match(xml, "<android[^>]*version=\"([^\"]+)\"").Groups[1].Value;
+        Log("Son firmware: PDA " + (pda.Length > 0 ? pda : "-") + " · CSC " + (cscS.Length > 0 ? cscS : "-") + " · Phone " + (phone.Length > 0 ? phone : "-") + " · Android " + (android.Length > 0 ? android : "-"));
+        Toast("Firmware bilgisi log'a yazıldı.", Tema.Basari);
+    }
+
+    void FirmwareSiteAc()
+    {
+        string model = secilen != null ? FabrikaModel(secilen.Serial) : "";
+        if (string.IsNullOrEmpty(model) && secilen != null) model = secilen.Model;
+        string csc = secilen != null ? Shell("getprop ro.csc.sales_code").Trim() : "";
+        string url = "https://samfw.com/firmware/" + model + (csc.Length > 0 ? "/" + csc : "");
+        try { Process.Start(url); Log("Tarayıcıda açıldı: " + url); }
+        catch (Exception ex) { Toast("Açılamadı: " + ex.Message, Tema.Hata); }
+    }
+
+    string HttpGetTarayici(string url)
+    {
+        try
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; } catch { }
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
+                return wc.DownloadString(url);
+            }
+        }
+        catch { return null; }
     }
 }
