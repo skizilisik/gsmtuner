@@ -850,7 +850,7 @@ class AppForm : Form
     {
         var f = new Form
         {
-            Text = "APK yedekleme",
+            Text = "APK Yedekleme",
             Width = 540,
             Height = split ? 340 : 210,
             StartPosition = FormStartPosition.CenterParent,

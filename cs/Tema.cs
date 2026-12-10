@@ -125,7 +125,7 @@ static class Tema
         }
         else if (c is Label)
         {
-            if (c.Font.Bold && c.Font.Size >= 10f) c.Text = Baslik(c.Text);
+            if ((c.Font.Bold && c.Font.Size >= 10f) || (c.Tag as string) == "alt") c.Text = Baslik(c.Text);
             string t = c.Tag as string;
             if (t == "risk") { /* renk DetayGoster11 tarafindan yonetilir */ }
             else if (t == "uyari")
@@ -189,7 +189,7 @@ static class Tema
         {
             string k = kelimeler[i];
             if (k.Length == 0) continue;
-            if (Regex.IsMatch(k, "^[a-zçğıöşü]"))
+            if (Regex.IsMatch(k, "^[a-zçğıöşü]") && !Regex.IsMatch(k, "[0-9./\\\\:@]"))
                 kelimeler[i] = char.ToUpperInvariant(k[0]) + k.Substring(1);
         }
         return string.Join(" ", kelimeler);

@@ -871,7 +871,7 @@ partial class MainForm
     {
         var f = new Form
         {
-            Text = "Kablosuz cihaz bağla",
+            Text = "Kablosuz Cihaz Bağla",
             Width = 500,
             Height = 320,
             StartPosition = FormStartPosition.CenterParent,
@@ -882,7 +882,7 @@ partial class MainForm
             BackColor = Tema.Yuzey,
             ForeColor = Tema.Metin
         };
-        var l1 = new Label { Left = 14, Top = 12, Width = 460, Height = 40, BackColor = Color.Transparent, Text = "1) Telefonda: Geliştirici seçenekleri > Kablosuz hata ayıklama > \"Cihazları eşleştir\"\nEkrandaki IP:port ve 6 haneli kodu girin:" };
+        var l1 = new Label { Left = 14, Top = 12, Width = 460, Height = 40, BackColor = Color.Transparent, Text = Tema.Baslik("1) Telefonda: Geliştirici seçenekleri > Kablosuz hata ayıklama > \"Cihazları eşleştir\"\nEkrandaki IP:port ve 6 haneli kodu girin:") };
         var txtPair = new TextBox { Left = 14, Top = 58, Width = 280, Text = "192.168.1.10:41234" };
         var txtKod = new TextBox { Left = 304, Top = 58, Width = 90 };
         var bPair = new Button { Text = "Eşleştir", Left = 404, Top = 57, Width = 80, Height = 24 };
@@ -892,7 +892,7 @@ partial class MainForm
             Log("adb pair -> " + c);
             Toast(c.Length > 0 ? c : "Eşleştirme denendi.", c.ToLowerInvariant().Contains("success") ? Tema.Basari : Tema.Uyari);
         };
-        var l2 = new Label { Left = 14, Top = 100, Width = 460, Height = 20, BackColor = Color.Transparent, Text = "2) Kablosuz hata ayıklama ana ekranındaki IP:port ile bağlan:" };
+        var l2 = new Label { Left = 14, Top = 100, Width = 460, Height = 20, BackColor = Color.Transparent, Text = Tema.Baslik("2) Kablosuz hata ayıklama ana ekranındaki IP:port ile bağlan:") };
         var txtConn = new TextBox { Left = 14, Top = 126, Width = 280, Text = "192.168.1.10:5555" };
         var bConn = new Button { Text = "Bağlan", Left = 304, Top = 125, Width = 90, Height = 24 };
         bConn.Click += delegate
@@ -919,7 +919,7 @@ partial class MainForm
     {
         Label l;
         if (!panoAlanlari.TryGetValue(anahtar, out l)) return;
-        l.Text = anahtar + ": " + (string.IsNullOrEmpty(deger) ? "-" : deger);
+        l.Text = Tema.Baslik(anahtar) + ": " + (string.IsNullOrEmpty(deger) ? "-" : deger);
     }
 
     string Bolum(Dictionary<string, string> b, string k)
@@ -1385,7 +1385,7 @@ partial class MainForm
         if (komutlar == null) KomutlariKur();
         var f = new Form
         {
-            Text = "Komut paleti",
+            Text = "Komut Paleti",
             Width = 540,
             Height = 420,
             StartPosition = FormStartPosition.CenterParent,
@@ -2084,7 +2084,7 @@ partial class MainForm
 
         var f = new Form
         {
-            Text = "Yedekten geri yükle",
+            Text = "Yedekten Geri Yükle",
             Width = 800,
             Height = 480,
             StartPosition = FormStartPosition.CenterParent,
@@ -2712,7 +2712,7 @@ partial class MainForm
 
         var f = new Form
         {
-            Text = "Güncelleme kontrolü",
+            Text = "Güncelleme Kontrolü",
             Width = 820,
             Height = 460,
             StartPosition = FormStartPosition.CenterParent,
@@ -4376,7 +4376,7 @@ partial class MainForm
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         var f = new Form
         {
-            Text = "Gizli kodlar",
+            Text = "Gizli Kodlar",
             Width = 380,
             Height = 300,
             StartPosition = FormStartPosition.CenterParent,
