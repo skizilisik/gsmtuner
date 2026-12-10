@@ -5067,7 +5067,7 @@ partial class MainForm
         {
             Text = Tema.Baslik(baslik),
             Width = 440,
-            Height = 205 + secenekler.Count * 40,
+            Height = 78 + Math.Max(1, (ustBilgi ?? "").Split('\n').Length) * 18 + secenekler.Count * 40 + 45,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
