@@ -2396,7 +2396,20 @@ partial class MainForm
             else
             {
                 string ozet;
-                bool b = ApkDosyasiKur(d, out ozet);
+                if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Marquee;
+                bool b = KurArkaPlanda(d, out ozet);
+                if (!b && ozet.IndexOf("VERIFICATION_FAILURE", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (MessageBox.Show("Cihaz kurulumu doğrulama (Play Protect) nedeniyle reddetti.\n\nDoğrulama geçici kapatılıp yeniden denensin mi?", "Doğrulama engeli", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        string eski = DogrulamaDegeri();
+                        RunAdb("-s", secilen.Serial, "shell", "settings put global verifier_verify_adb_installs 0");
+                        b = KurArkaPlanda(d, out ozet);
+                        if (eski == "null") RunAdb("-s", secilen.Serial, "shell", "settings delete global verifier_verify_adb_installs");
+                        else RunAdb("-s", secilen.Serial, "shell", "settings put global verifier_verify_adb_installs " + eski);
+                    }
+                }
+                if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Blocks;
                 if (b) ok++; else fail++;
                 Log((b ? "Kuruldu" : "HATA") + ": " + Path.GetFileName(d) + " - " + ozet);
             }
@@ -4672,5 +4685,34 @@ partial class MainForm
         File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(false));
         Toast("Dışa aktarıldı: " + Path.GetFileName(sfd.FileName), Tema.Basari);
         Log("Paket listesi dışa aktarıldı: " + sfd.FileName);
+    }
+
+    // UI donmadan kurulum: adb arka planda calisirken mesaj dongusu islenir
+    bool KurArkaPlanda(string dosya, out string ozet)
+    {
+        string yerelOzet = "";
+        bool yerelSonuc = false;
+        bool bitti = false;
+        var t = new System.Threading.Thread(delegate()
+        {
+            try { yerelSonuc = ApkDosyasiKur(dosya, out yerelOzet); }
+            catch (Exception ex) { yerelOzet = ex.Message; }
+            bitti = true;
+        });
+        t.IsBackground = true;
+        t.Start();
+        while (!bitti)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(60);
+        }
+        ozet = yerelOzet;
+        return yerelSonuc;
+    }
+
+    string DogrulamaDegeri()
+    {
+        var r = RunAdb("-s", secilen.Serial, "shell", "settings get global verifier_verify_adb_installs");
+        return r.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "null";
     }
 }
