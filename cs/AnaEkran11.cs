@@ -119,6 +119,7 @@ partial class MainForm
     bool bolumIslemSuruyor;
     Dictionary<string, long> bolumBoyutlari = new Dictionary<string, long>();
     TextBox txtKomut, txtTerminalCikti, txtLogcatFiltre;
+    CheckBox cbTerminalTum;
     ListView lvDosyalar;
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
@@ -4417,9 +4418,11 @@ partial class MainForm
         bLogcat.Click += delegate { LogcatAl(); };
         var bTemizle = new IkincilButon { Text = "Temizle", Width = 80, Height = 26 };
         bTemizle.Click += delegate { txtTerminalCikti.Clear(); };
+        cbTerminalTum = new CheckBox { Text = "Tüm cihazlarda", AutoSize = true, Margin = new Padding(10, 5, 0, 0) };
         logcatKart.Controls.Add(txtLogcatFiltre);
         logcatKart.Controls.Add(bLogcat);
         logcatKart.Controls.Add(bTemizle);
+        logcatKart.Controls.Add(cbTerminalTum);
         yer.Controls.Add(logcatKart, 0, 1);
 
         var ciktiKart = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(8) };
@@ -4433,10 +4436,16 @@ partial class MainForm
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         string komut = txtKomut.Text.Trim();
         if (komut.Length == 0) return;
-        CiktiEkle("$ " + komut);
-        var r = RunAdb("-s", secilen.Serial, "shell", komut);
-        foreach (var s in r) if (!string.IsNullOrEmpty(s)) CiktiEkle(s);
-        CiktiEkle("");
+        bool tum = cbTerminalTum != null && cbTerminalTum.Checked;
+        var hedefler = tum ? cihazlar.Select(x => x.Serial).ToList() : new List<string> { secilen.Serial };
+        foreach (var seri in hedefler)
+        {
+            string onek = hedefler.Count > 1 ? "[" + seri + "] " : "";
+            CiktiEkle(onek + "$ " + komut);
+            var r = RunAdb("-s", seri, "shell", komut);
+            foreach (var s in r) if (!string.IsNullOrEmpty(s)) CiktiEkle(onek + s);
+            CiktiEkle("");
+        }
         txtKomut.Clear();
     }
 
