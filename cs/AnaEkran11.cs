@@ -4282,8 +4282,25 @@ partial class MainForm
         string klasor = Path.Combine(KOK, "yedek", "bolum", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
         var ofd = new OpenFileDialog { Filter = "Bölüm yedeği (*.img)|*.img|Tüm dosyalar|*.*", Title = bolum + " için yedek dosya seçin", InitialDirectory = Directory.Exists(klasor) ? klasor : KOK };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        // 1) Dosya boyutu bölüm boyutuyla uyuşmalı (yanlış veri = brick riski)
+        long beklenen;
+        bolumBoyutlari.TryGetValue(bolum, out beklenen);
+        long imgBoy = new FileInfo(ofd.FileName).Length;
+        if (imgBoy <= 0) { Toast("Seçilen dosya boş.", Tema.Hata); return; }
+        if (beklenen > 0 && imgBoy != beklenen)
+        {
+            if (MessageBox.Show("UYARI: Dosya boyutu bölüm boyutuyla uyuşmuyor!\n\nDosya: " + imgBoy + " bayt\nBölüm: " + beklenen + " bayt\n\nYanlış dosya BRICK'e neden olabilir.", "Boyut uyuşmuyor", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
+            if (MessageBox.Show("SON ŞANS: Yanlış boyutlu bir imaj yazmak cihazı açılmaz hale getirebilir.\n\nYine de yazılsın mı?", "Son onay", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
+        }
+        // 2) Kritik bölümlerde yazılı onay
+        string bolumKucuk = bolum.ToLowerInvariant();
+        if (bolumKucuk.Contains("efs") || bolumKucuk.Contains("modem") || bolumKucuk.Contains("bootloader") || bolumKucuk.Contains("param"))
+        {
+            string onay = InputBox("ÇOK RİSKLİ bölüm: " + bolum + "\n\nDevam etmek için ONAY yazın (iptal için boş bırakın):", "Kritik bölüm", "");
+            if (onay == null || onay.Trim().ToUpperInvariant() != "ONAY") { Toast("İptal edildi.", Tema.Uyari); Log("Kritik bölüm geri yükleme iptal edildi: " + bolum); return; }
+        }
         string uyari = "ÇOK RİSKLİ: " + bolum + " bölümüne yazılacak.\n\nDosya: " + Path.GetFileName(ofd.FileName) + "\n\nÖnce mevcut bölüm yedeklenecek. Devam edilsin mi?";
-        if (bolum.ToLowerInvariant().Contains("efs") || bolum.ToLowerInvariant().Contains("modem"))
+        if (bolumKucuk.Contains("efs") || bolumKucuk.Contains("modem"))
             uyari += "\n\nDİKKAT: EFS/modem bölümü - IMEI/şebeke kaybı riski!";
         if (MessageBox.Show(uyari, "Bölüm geri yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         if (MessageBox.Show("Son onay: " + bolum + " bölümü değiştirilecek. Emin misiniz?", "Son onay", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
@@ -4922,10 +4939,59 @@ partial class MainForm
             }
             p.StandardInput.Close();
             p.WaitForExit();
-            return p.ExitCode == 0;
+            bool yazildi = p.ExitCode == 0;
+            if (!yazildi) return false;
+            // Yazma sonrasi dogrulama: cihazdaki veriyi geri okuyup SHA256 karsilastir (salt okuma)
+            IlerlemeAyarla(100, bolum + ": doğrulanıyor...");
+            string yerelHash = DosyaSha256(dosya);
+            string cihazHash = BolumSha256(bolum);
+            if (yerelHash != null && cihazHash != null)
+            {
+                bool ayni = yerelHash.Equals(cihazHash, StringComparison.OrdinalIgnoreCase);
+                Log("Yazma doğrulaması (" + bolum + "): " + (ayni ? "BAŞARILI (sha256 aynı)" : "BAŞARISIZ (yerel " + yerelHash + " / cihaz " + cihazHash + ")"));
+                if (!ayni) MessageBox.Show("YAZMA DOĞRULAMASI BAŞARISIZ!\n\nCihazdaki veri yazılan dosyayla aynı değil.\nCihazı kapatmayın; yeniden yazmayı denemeyin, bir uzmana danışın.", "Doğrulama başarısız", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                return ayni;
+            }
+            Log("Yazma doğrulaması yapılamadı (hash okunamadı).");
+            return true;
         }
         catch (Exception ex) { Log("Bölüm yazma hatası: " + ex.Message); return false; }
         finally { IlerlemeBitir(); bolumIslemSuruyor = false; }
+    }
+
+    string DosyaSha256(string dosya)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(dosya))
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+        catch { return null; }
+    }
+
+    string BolumSha256(string bolum)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("cat /dev/block/by-name/" + bolum) + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            var p = Process.Start(psi);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var tampon = new byte[1024 * 1024];
+                int n;
+                while ((n = p.StandardOutput.BaseStream.Read(tampon, 0, tampon.Length)) > 0)
+                    sha.TransformBlock(tampon, 0, n, null, 0);
+                sha.TransformFinalBlock(new byte[0], 0, 0);
+                p.WaitForExit();
+                return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+        catch { return null; }
     }
 
     void IlerlemeBaslat(string mesaj)
