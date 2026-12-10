@@ -391,7 +391,7 @@ partial class MainForm
 
     void MenuEkle(FlowLayoutPanel menu, string anahtar, string metin)
     {
-        var b = new MenuButon { Text = "   " + metin, Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
+        var b = new MenuButon { Text = "   " + Tema.Baslik(metin), Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
         b.Click += delegate
         {
             if (anahtar == "uygulamalar") { UygulamalarGom(); return; }
@@ -4409,6 +4409,7 @@ partial class MainForm
             };
             akis.Controls.Add(b);
         }
+        f.ShowDialog(this);
     }
 
     void EkranGoruntusu()
@@ -4437,22 +4438,34 @@ partial class MainForm
         catch (Exception ex) { Toast("Ekran görüntüsü hatası: " + ex.Message, Tema.Hata); }
     }
 
+    string ScrcpyExe()
+    {
+        string kok = Path.Combine(KOK, "apks", "scrcpy");
+        if (Directory.Exists(kok))
+        {
+            var bul = Directory.GetFiles(kok, "scrcpy.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (bul != null) return bul;
+        }
+        string c;
+        return AracCalistir("where.exe", "scrcpy", out c) ? "scrcpy" : null;
+    }
+
     void ScrcpyCalistir()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        string c;
-        bool var = AracCalistir("where.exe", "scrcpy", out c);
-        if (!var)
+        string exe = ScrcpyExe();
+        if (exe == null)
         {
             MessageBox.Show("scrcpy bulunamadı.\n\nKurulum: https://github.com/Genymobile/scrcpy\n(scrcpy.exe'yi PATH'e ekleyin veya GSMTuner klasörüne koyun.)", "scrcpy", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         try
         {
-            var psi = new ProcessStartInfo("scrcpy", "--serial \"" + secilen.Serial + "\"");
+            var psi = new ProcessStartInfo(exe, "-s \"" + secilen.Serial + "\"");
             psi.UseShellExecute = false;
+            if (exe != "scrcpy") psi.WorkingDirectory = Path.GetDirectoryName(exe);
             Process.Start(psi);
-            Log("scrcpy başlatıldı: " + secilen.Serial);
+            Log("scrcpy başlatıldı: " + secilen.Serial + "  (" + exe + ")");
         }
         catch (Exception ex) { Toast("scrcpy çalıştırılamadı: " + ex.Message, Tema.Hata); }
     }

@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 // GSMTuner 1.1 - tema ve modern kontroller (C# 5 uyumlu)
@@ -124,6 +125,7 @@ static class Tema
         }
         else if (c is Label)
         {
+            if (c.Font.Bold && c.Font.Size >= 10f) c.Text = Baslik(c.Text);
             string t = c.Tag as string;
             if (t == "risk") { /* renk DetayGoster11 tarafindan yonetilir */ }
             else if (t == "uyari")
@@ -176,6 +178,21 @@ static class Tema
             (int)Math.Round(a.R + (b.R - a.R) * oran),
             (int)Math.Round(a.G + (b.G - a.G) * oran),
             (int)Math.Round(a.B + (b.B - a.B) * oran));
+    }
+
+    // Basligi guzel bicime cevir: yalnizca kucuk harfle baslayan sozcuklerin ilk harfini buyut
+    public static string Baslik(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        var kelimeler = s.Split(' ');
+        for (int i = 0; i < kelimeler.Length; i++)
+        {
+            string k = kelimeler[i];
+            if (k.Length == 0) continue;
+            if (Regex.IsMatch(k, "^[a-zçğıöşü]"))
+                kelimeler[i] = char.ToUpperInvariant(k[0]) + k.Substring(1);
+        }
+        return string.Join(" ", kelimeler);
     }
 }
 
