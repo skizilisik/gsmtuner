@@ -1667,12 +1667,25 @@ partial class MainForm : Form
     void CihazDurumu()
     {
         if (secilen == null) { Log("Önce cihaz seçin."); return; }
-        var tamam = RunAdb("-s", secilen.Serial, "shell", "getprop", "sys.boot.completed");
-        string deger = tamam.Length > 0 ? tamam[0].Trim() : "-";
-        string mod = deger == "1" ? "normal boot" : "kurtarma / download / fastboot";
-        Log("Cihaz durumu: " + secilen.Serial + " | boot.completed=" + deger + " | mod=" + mod);
-        if (deger != "1")
-            Log("Kurtarma/download modunda normal paket islemleri durduruldu; cache temizleme / dosya yedekleme kurtarma akışlarinda kullanilir.");
+        var props = TumProplar();
+        string bc1 = Prop(props, "sys.boot_completed");
+        string bc2 = Prop(props, "sys.boot.completed");
+        string bc3 = Prop(props, "dev.bootcomplete");
+        string twrp = Prop(props, "ro.twrp.version");
+        string bootmode = Prop(props, "ro.bootmode");
+        if (bootmode.Length == 0) bootmode = Prop(props, "ro.boot.mode");
+        string anim = Prop(props, "init.svc.bootanim");
+        string bm = bootmode.ToLowerInvariant();
+        string durum;
+        if (twrp.Length > 0) durum = "Recovery (TWRP " + twrp + ")";
+        else if (bm.Contains("recovery")) durum = "Recovery";
+        else if (bm.Contains("download")) durum = "Download modu";
+        else if (bm.Contains("fastboot")) durum = "Fastboot";
+        else if (bc1 == "1" || bc2 == "1" || bc3 == "1" || anim == "stopped") durum = "Normal sistem";
+        else durum = "Bilinmiyor (boot tamamlanma prop'u yok)";
+        Log("Cihaz durumu: " + secilen.Serial + " | boot_completed=" + (bc1.Length > 0 ? bc1 : "-") + "/" + (bc2.Length > 0 ? bc2 : "-") + " | bootmode=" + (bootmode.Length > 0 ? bootmode : "-") + " | Mod=" + durum);
+        if (durum.StartsWith("Recovery") || durum.StartsWith("Download") || durum.StartsWith("Fastboot"))
+            Log("Bu modda normal paket işlemleri sınırlı; recovery özellikleri (cache temizleme, dosya yedekleme) kullanılabilir.");
     }
 
     // küçük girdi penceresi
