@@ -4288,12 +4288,10 @@ partial class MainForm
             RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSM_onceki.img", Path.Combine(klasor, bolum + "_ONCEKI_" + ts + ".img"));
             RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_onceki.img");
             Log("Mevcut bölüm yedeklendi: " + bolum);
-            RunAdb("-s", secilen.Serial, "push", ofd.FileName, "/sdcard/GSM_restore.img");
-            var r = RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=/sdcard/GSM_restore.img of=/dev/block/by-name/" + bolum));
+            bool yazildi = BolumYaz(bolum, ofd.FileName);
             RunAdb("-s", secilen.Serial, "shell", SuKomut("sync"));
-            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_restore.img");
-            Log("Bölüm geri yüklendi: " + bolum + "  " + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2)));
-            Toast("Geri yükleme tamam: " + bolum, Tema.Basari);
+            Log(yazildi ? "Bölüm geri yüklendi: " + bolum : "Bölüm geri yüklenemedi: " + bolum);
+            if (yazildi) Toast("Geri yükleme tamam: " + bolum, Tema.Basari);
         }
         catch (Exception ex) { Toast("Geri yükleme hatası: " + ex.Message, Tema.Hata); Log("Bölüm geri yükleme hatası: " + ex.Message); }
         finally { Cursor = Cursors.Default; }
@@ -4849,21 +4847,91 @@ partial class MainForm
         return id == "0" ? cmd : "su -c '" + cmd + "'";
     }
 
-    // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez
+    // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez, yuzde gosterilir
     bool BolumOku(string bolum, string hedef)
     {
         try
         {
+            long beklenen;
+            bolumBoyutlari.TryGetValue(bolum, out beklenen);
             var psi = new ProcessStartInfo("adb");
-            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("dd if=/dev/block/by-name/" + bolum) + "\"";
+            // dd istatistik satirini stdout'a yazabilir; cat temiz veri verir
+            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("cat /dev/block/by-name/" + bolum) + "\"";
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
             var p = Process.Start(psi);
-            using (var fs = File.Create(hedef)) p.StandardOutput.BaseStream.CopyTo(fs);
+            var ilerleme = new IlerlemeForm("Bölüm okunuyor: " + bolum);
+            Enabled = false;
+            ilerleme.Show(this);
+            try
+            {
+                using (var fs = File.Create(hedef))
+                {
+                    var tampon = new byte[1024 * 1024];
+                    int n;
+                    long toplam = 0;
+                    while ((n = p.StandardOutput.BaseStream.Read(tampon, 0, tampon.Length)) > 0)
+                    {
+                        fs.Write(tampon, 0, n);
+                        toplam += n;
+                        int yuzde = beklenen > 0 ? (int)(toplam * 100 / beklenen) : 0;
+                        ilerleme.Ayarla(yuzde, bolum + ": " + (toplam / 1024 / 1024) + " MB" + (beklenen > 0 ? " / " + (beklenen / 1024 / 1024) + " MB" : ""));
+                    }
+                }
+            }
+            finally
+            {
+                ilerleme.Close();
+                ilerleme.Dispose();
+                Enabled = true;
+            }
             p.WaitForExit();
             return true;
         }
-        catch (Exception ex) { Log("Bölüm okuma hatası: " + ex.Message); return false; }
+        catch (Exception ex) { Enabled = true; Log("Bölüm okuma hatası: " + ex.Message); return false; }
+    }
+
+    // Bolumu cihaza yaz (adb shell stdin'e akit) - yuzde gosterilir
+    bool BolumYaz(string bolum, string dosya)
+    {
+        var ilerleme = new IlerlemeForm("Bölüm yazılıyor: " + bolum);
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            psi.Arguments = "-s \"" + secilen.Serial + "\" shell \"" + SuKomut("cat > /dev/block/by-name/" + bolum) + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardInput = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            var p = Process.Start(psi);
+            long boy = new FileInfo(dosya).Length;
+            Enabled = false;
+            ilerleme.Show(this);
+            using (var fs = File.OpenRead(dosya))
+            {
+                var tampon = new byte[1024 * 1024];
+                int n;
+                long toplam = 0;
+                while ((n = fs.Read(tampon, 0, tampon.Length)) > 0)
+                {
+                    p.StandardInput.BaseStream.Write(tampon, 0, n);
+                    p.StandardInput.BaseStream.Flush();
+                    toplam += n;
+                    ilerleme.Ayarla(boy > 0 ? (int)(toplam * 100 / boy) : 0, bolum + ": " + (toplam / 1024 / 1024) + " / " + (boy / 1024 / 1024) + " MB");
+                }
+            }
+            p.StandardInput.Close();
+            p.WaitForExit();
+            return p.ExitCode == 0;
+        }
+        catch (Exception ex) { Log("Bölüm yazma hatası: " + ex.Message); return false; }
+        finally
+        {
+            ilerleme.Close();
+            ilerleme.Dispose();
+            Enabled = true;
+        }
     }
 }

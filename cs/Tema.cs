@@ -464,6 +464,42 @@ class PilKontrol : Control
     }
 }
 
+// Yuzdeli ilerleme penceresi (uzun okuma/yazma islemleri icin)
+class IlerlemeForm : Form
+{
+    ProgressBar bar;
+    Label lbl;
+
+    public IlerlemeForm(string baslik)
+    {
+        Text = Tema.Baslik(baslik);
+        FormBorderStyle = FormBorderStyle.FixedToolWindow;
+        StartPosition = FormStartPosition.CenterParent;
+        Width = 470;
+        Height = 130;
+        ShowInTaskbar = false;
+        TopMost = true;
+        BackColor = Tema.Yuzey;
+        ForeColor = Tema.Metin;
+        Font = Tema.FontGovde;
+        lbl = new Label { Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 4), Text = baslik };
+        bar = new ProgressBar { Dock = DockStyle.Bottom, Height = 20, Maximum = 100, Style = ProgressBarStyle.Continuous };
+        Controls.Add(lbl);
+        Controls.Add(bar);
+    }
+
+    public void Ayarla(int yuzde, string metin)
+    {
+        if (yuzde < 0) yuzde = 0;
+        if (yuzde > 100) yuzde = 100;
+        bar.Value = yuzde;
+        if (!string.IsNullOrEmpty(metin)) lbl.Text = Tema.Baslik(metin);
+        Application.DoEvents();
+    }
+
+    public void Marquee() { bar.Style = ProgressBarStyle.Marquee; }
+}
+
 // Bos durum paneli
 class BosDurum : Panel
 {
