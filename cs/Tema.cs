@@ -180,7 +180,8 @@ static class Tema
             (int)Math.Round(a.B + (b.B - a.B) * oran));
     }
 
-    // Basligi guzel bicime cevir: yalnizca kucuk harfle baslayan sozcuklerin ilk harfini buyut
+    // Basligi guzel bicime cevir: her sozcugun (bastaki noktalama korunarak) ilk harfi buyuk.
+    // Yalnizca teknik kimlikler (yol/URL: / \ : @) ve saf sayilar oldugu gibi kalir.
     public static string Baslik(string s)
     {
         if (string.IsNullOrEmpty(s)) return s;
@@ -189,8 +190,13 @@ static class Tema
         {
             string k = kelimeler[i];
             if (k.Length == 0) continue;
-            if (Regex.IsMatch(k, "^[a-zçğıöşü]") && !Regex.IsMatch(k, "[0-9./\\\\:@]"))
-                kelimeler[i] = char.ToUpperInvariant(k[0]) + k.Substring(1);
+            var m = Regex.Match(k, "^([^\\p{L}\\p{N}]*)(.*)$");
+            string onek = m.Groups[1].Value;
+            string govde = m.Groups[2].Value;
+            if (govde.Length == 0) continue;
+            if (!Regex.IsMatch(govde, "^[a-zçğıöşü]")) continue;
+            if (Regex.IsMatch(govde, "[\\\\/:@]")) continue; // yol / URL / adres korunur
+            kelimeler[i] = onek + char.ToUpperInvariant(govde[0]) + govde.Substring(1);
         }
         return string.Join(" ", kelimeler);
     }
