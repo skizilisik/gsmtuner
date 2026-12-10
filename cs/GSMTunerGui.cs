@@ -1545,8 +1545,10 @@ partial class MainForm : Form
         else f.Controls.Add(new Label { Left = sagX, Top = 124, Text = "Ek mod yok (panelle aynı).", AutoSize = true, ForeColor = Tema.AltMetin });
 
         int altY = 122 + Math.Max(1, Math.Max(secenekler.Count, panelModlari.Count)) * 38 + 6;
-        var ok = new VurguButon { Text = "Uygula", Left = istemciGen - 16 - 100, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
-        var ipt = new IkincilButon { Text = "İptal", Left = istemciGen - 16 - 100 - 8 - 80, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        int butonToplam = 100 + 8 + 80;
+        int butonBas = (istemciGen - butonToplam) / 2;
+        var ipt = new IkincilButon { Text = "İptal", Left = butonBas, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = butonBas + 80 + 8, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
         f.Controls.Add(ok);
         f.Controls.Add(ipt);
         f.AcceptButton = ok;

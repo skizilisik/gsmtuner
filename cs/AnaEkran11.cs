@@ -5102,8 +5102,10 @@ partial class MainForm
             f.Controls.Add(c);
         }
         int altY = y + secenekler.Count * 40 + 6;
-        var ipt = new IkincilButon { Text = "İptal", Left = 16 + en - 80 - 100 - 8, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
-        var ok = new VurguButon { Text = "Uygula", Left = 16 + en - 100, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        int butonToplam = 100 + 8 + 80;
+        int butonBas = 16 + (en - butonToplam) / 2;
+        var ipt = new IkincilButon { Text = "İptal", Left = butonBas, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = butonBas + 80 + 8, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
         f.Controls.Add(ipt);
         f.Controls.Add(ok);
         f.AcceptButton = ok;
