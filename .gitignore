@@ -1,0 +1,21 @@
+# Derleme ciktilari
+GSMTunerGUI.exe
+GSMTuner.exe
+GSMTuner_native.exe
+
+# Calisma zamani verileri (otomatik olusur)
+gui_ayarlar.txt
+gsmtuner_log.txt
+hata_log.txt
+yedek/
+recovery/
+ekran/
+cache/
+secimler/
+
+# Gecici / test
+_temp/
+*.tmp
+
+# Heimdall kurulum zipi (acilmis suite zaten var)
+apks/heimdall/*.zip

@@ -1,0 +1,4662 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+
+// Komut paleti girdisi
+class Komut
+{
+    public string Ad;
+    public Action Islem;
+    public Komut(string ad, Action islem) { Ad = ad; Islem = islem; }
+    public override string ToString() { return Ad; }
+}
+
+// Geri yukleme listesi girdisi (APK + istege bagli veri yedegi)
+class YedekGirdi
+{
+    public string Uygulama;
+    public string Apks;
+    public string Veri;
+    public DateTime Tarih;
+}
+
+// Guncelleme kontrolu girdisi
+class GuncellemeGirdi
+{
+    public string Dosya;
+    public string Ad;
+    public string Yerel;
+    public string Uzak;
+    public string Durum;
+    public string Indir;
+    public bool Guncelle;
+}
+
+// Recovery (TWRP) gorseli girdisi
+class RecoveryGirdi
+{
+    public string Dosya;
+    public string Surum;
+    public string Kaynak;
+    public long Boyut;
+    public string Durum;
+    public string IndirUrl;
+    public string YerelYol;
+    public string Kod;
+}
+
+// GSMTuner 1.1 - yeni arayuz (MainForm'un partial parcasi)
+partial class MainForm
+{
+    // ---- 1.1 arayuz alanlari ----
+    ListView lvPaketler;
+    ImageList paketIkonlari;
+    Dictionary<string, int> ikonOnbellek = new Dictionary<string, int>();
+    Panel pnlIcerik;
+    Dictionary<string, Panel> ekranlar = new Dictionary<string, Panel>();
+    List<MenuButon> menuButonlari = new List<MenuButon>();
+    string aktifEkran = "paketler";
+    Label lblEkranBaslik;
+    ComboBox cbProfil;
+    Rozet rozetCihaz;
+    Label lblCihazKartModel, lblCihazKartAlt, lblCihazKartPazar, lblCihazKartRom, lblCihazKartPil;
+    PilKontrol pilCihaz;
+    FlowLayoutPanel pnlCihazKartlari;
+    TableLayoutPanel panoTablo;
+    Dictionary<string, Label> panoAlanlari = new Dictionary<string, Label>();
+    Label lblRiskSeviye;
+    Panel pnlToast;
+    Label lblToast;
+    Timer toastTimer;
+    IpucuKutusu txtAra11;
+    string cipGrup = "tumu";
+    bool cipDegisen, cipRiskli, cipKaldirilan;
+    bool dolduruyor;
+    bool temaIsleniyor;
+    int siralaKolon = -1;
+    bool siralaArtan = true;
+    List<Cip> cipler = new List<Cip>();
+    Button btnProfilKaydet, btnProfilYukle, btnProfilSil;
+    RadioButton rbAcik, rbKoyu;
+    List<Komut> komutlar;
+    SplitContainer bolPaket;
+    Button btnTema;
+    Form gomuluApp; string gomuluAppSeri;
+    Form gomuluHesap; string gomuluHesapSeri;
+    TableLayoutPanel sagYerlesim;
+    string bootMarka = "";
+    Label lblBootModel, lblBootDurum, lblBootOem;
+    TextBox txtBootAdimlar;
+    string apkBekleyen = "";
+    Label lblApkBekleyen;
+    Button btnApkSec, btnApkTemizle;
+    Panel pnlUygulamaGom;
+    KartPanel apkKarti;
+    string duzenlenenApk = "";
+    string sonDuzenlemeKlasoru = "";
+    string sonUretilenApk = "";
+    Label lblDuzenlenenApk;
+    TextBox txtApkRapor;
+    ListView lvKutu;
+    Label lblKutuYol;
+    ProgressBar pbKutu;
+    Label lblKutuIslem;
+    Button btnKutuUygula;
+    ListView lvBolumler;
+    Label lblBolumCihaz;
+    TextBox txtKomut, txtTerminalCikti, txtLogcatFiltre;
+    ListView lvDosyalar;
+    TextBox txtDosyaYol;
+    string dosyaYol = "/sdcard";
+    SplitContainer bolKutu;
+    TextBox txtKutuBilgi;
+    Dictionary<string, string> kutuBilgiOnbellek = new Dictionary<string, string>();
+    ListView lvRecovery;
+    Label lblRecModel, lblRecDurum, lblRecPart;
+    List<RecoveryGirdi> recoveryler = new List<RecoveryGirdi>();
+    string odinOnbellek;
+    Dictionary<string, string> modelKodOnbellek;
+    Dictionary<string, string> fabrikaModelOnbellek = new Dictionary<string, string>();
+    Dictionary<string, string> modelAdOnbellek = new Dictionary<string, string>();
+    Dictionary<string, string> modelAdTablosu;
+    List<string> sonCihazSerileri = new List<string>();
+    string sonSecilenSeri = "";
+    bool comboGuncelleniyor;
+    CheckBox cbTumYerel;
+    bool sonTaramaOnline;
+
+    // Paket adi -> GitHub deposu (bilinen root/KSU ekosistemi uygulamalari)
+    static Dictionary<string, string> repoEsleme = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "me.weishu.kernelsu", "tiann/KernelSU" },
+        { "com.rifsxd.ksunext", "KernelSU-Next/KernelSU-Next" },
+        { "com.topjohnwu.magisk", "topjohnwu/Magisk" },
+        { "me.bmax.apatch", "bmax121/APatch" },
+        { "moe.shizuku.privileged.api", "RikkaApps/Shizuku" },
+        { "org.lsposed.manager", "LSPosed/LSPosed" },
+        { "io.github.muntashirakon.AppManager", "MuntashirAkon/AppManager" },
+        { "com.aistra.hail", "aistra0528/Hail" },
+        { "com.aurora.store", "AuroraOSS/AuroraStore" },
+        { "com.termux", "termux/termux-app" },
+        { "org.fdroid.fdroid", "f-droid/fdroidclient" },
+        { "io.github.vvb2060.mahoshojo", "vvb2060/MaMo" }
+    };
+
+    // DEX icinde gecen ama uygulamanin kendi deposu olmayan yaygin kutuphaneler
+    static HashSet<string> yokSayRepo = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "google/gson", "square/okhttp", "square/retrofit", "facebook/fresco", "google/guava",
+        "bumptech/glide", "airbnb/lottie-android", "material-components/material-components-android",
+        "google/ExoPlayer", "androidx/androidx", "JetBrains/kotlin", "ReactiveX/RxJava",
+        "greenrobot/EventBus", "coil-kt/coil", "google/tink", "apache/commons-lang",
+        "facebook/react-native", "google/webrtc", "danikula/AndroidVideoCache", "yalantis/ucrop"
+    };
+
+    // =====================================================================
+    //  ANA YERLESIM
+    // =====================================================================
+    void KurArayuz11()
+    {
+        SuspendLayout();
+        Controls.Clear();
+        Text = "GSMTuner 1.1";
+        Font = Tema.FontGovde;
+        BackColor = Tema.Zemin;
+        ForeColor = Tema.Metin;
+        MinimumSize = new Size(1024, 640);
+        Size = new Size(1300, 820);
+        KeyPreview = true;
+
+        durum = new StatusStrip();
+        durumLabel = new ToolStripStatusLabel("Hazır");
+        durum.Items.Add(durumLabel);
+
+        var kok = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.Transparent };
+        kok.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236));
+        kok.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        kok.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Controls.Add(kok);
+        Controls.Add(durum);
+
+        // ---------- sol menu ----------
+        var sol = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Tag = "yuzey" };
+        kok.Controls.Add(sol, 0, 0);
+
+        var solY = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(10, 12, 10, 10) };
+        solY.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        solY.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        solY.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        solY.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        sol.Controls.Add(solY);
+
+        var logo = new Panel { Dock = DockStyle.Fill };
+        logo.Controls.Add(new Label { Text = "GSMTuner", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Location = new Point(4, 6) });
+        logo.Controls.Add(new Label { Text = "1.1", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(112, 19), ForeColor = Tema.Vurgu });
+        solY.Controls.Add(logo, 0, 0);
+
+        var kart = new CihazKartPanel { Dock = DockStyle.Fill, Margin = new Padding(2, 4, 2, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "BAĞLI CİHAZ", Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), AutoSize = true, Location = new Point(12, 10), ForeColor = Tema.AltMetin, Tag = "alt" });
+        lblCihazKartPil = new Label { Text = "", Font = new Font("Segoe UI", 8f, FontStyle.Bold), AutoSize = false, Width = 58, Height = 16, Location = new Point(136, 9), TextAlign = ContentAlignment.MiddleRight, Tag = "risk" };
+        pilCihaz = new PilKontrol { Location = new Point(108, 11) };
+        lblCihazKartModel = new Label { Text = "-", Font = Tema.FontAltBaslik, AutoSize = false, Width = 196, Height = 20, Location = new Point(12, 30), AutoEllipsis = true };
+        lblCihazKartPazar = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = false, Width = 196, Height = 16, Location = new Point(12, 50), AutoEllipsis = true };
+        lblCihazKartAlt = new Label { Text = "cihaz yok", Font = Tema.FontKucuk, AutoSize = false, Width = 196, Height = 16, Location = new Point(12, 68), AutoEllipsis = true, Tag = "alt" };
+        rozetCihaz = new Rozet { Location = new Point(12, 88) };
+        lblCihazKartRom = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = false, Width = 132, Height = 16, Location = new Point(66, 91), AutoEllipsis = true, ForeColor = Tema.Uyari };
+        rozetCihaz.Ayarla("YOK", Tema.AltMetin);
+        kart.Controls.Add(lblCihazKartModel);
+        kart.Controls.Add(lblCihazKartPazar);
+        kart.Controls.Add(lblCihazKartAlt);
+        kart.Controls.Add(lblCihazKartRom);
+        kart.Controls.Add(lblCihazKartPil);
+        kart.Controls.Add(pilCihaz);
+        kart.Controls.Add(rozetCihaz);
+        solY.Controls.Add(kart, 0, 1);
+
+        var menu = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
+        solY.Controls.Add(menu, 0, 2);
+        MenuEkle(menu, "cihazlar", "Cihazlar");
+        MenuEkle(menu, "paketler", "Paketler");
+        MenuEkle(menu, "araclar", "Araçlar");
+        MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
+        MenuEkle(menu, "apkduzenle", "APK Düzenle");
+        MenuEkle(menu, "apkkutusu", "APK Kutusu");
+        MenuEkle(menu, "recovery", "Recovery Yükle");
+        MenuEkle(menu, "bootloader", "Bootloader");
+        MenuEkle(menu, "bolumler", "Bölümler");
+        MenuEkle(menu, "terminal", "Terminal / Logcat");
+        MenuEkle(menu, "dosyalar", "Dosyalar");
+        MenuEkle(menu, "hesaplar", "Hesaplar");
+        MenuEkle(menu, "ayarlar", "Ayarlar");
+
+        btnTema = new IkincilButon { Text = Tema.Koyu ? "Açık tema" : "Koyu tema", Dock = DockStyle.Fill, Margin = new Padding(2, 10, 2, 0) };
+        btnTema.Click += delegate { TemaDegistir(!Tema.Koyu); };
+        solY.Controls.Add(btnTema, 0, 3);
+
+        // ---------- sag icerik ----------
+        var sag = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(14, 10, 14, 8), BackColor = Color.Transparent };
+        sag.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        sag.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        sag.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        sag.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        sag.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        kok.Controls.Add(sag, 1, 0);
+        sagYerlesim = sag;
+
+        // ust bar
+        var ust = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 400));
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
+        lblEkranBaslik = new Label { Text = "Paketler", Font = Tema.FontBaslik, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+        cbCihaz = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(6, 8, 6, 8) };
+        cbCihaz.SelectedIndexChanged += delegate { CihazSecildi(); };
+        cbCihaz.DropDown += delegate { CihazlariHizliKontrol(); };
+        btnYenile = new IkincilButon { Text = "Yenile", Dock = DockStyle.Fill, Margin = new Padding(4, 8, 0, 8) };
+        btnYenile.Click += delegate { CihazlariYenile(); };
+        ust.Controls.Add(lblEkranBaslik, 0, 0);
+        ust.Controls.Add(cbCihaz, 1, 0);
+        ust.Controls.Add(btnYenile, 2, 0);
+        sag.Controls.Add(ust, 0, 0);
+
+        // icerik alani
+        pnlIcerik = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        sag.Controls.Add(pnlIcerik, 0, 1);
+
+        ekranlar["paketler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["cihazlar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["araclar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["ayarlar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["uygulamalar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["hesaplar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["apkduzenle"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["apkkutusu"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["bolumler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["terminal"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["dosyalar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
+
+        // eylem cubugu
+        var eylem = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 6) };
+        btnUygula = new VurguButon { Text = "Uygula", Width = 130 };
+        btnUygula.Click += delegate { Uygula(); };
+        btnReklam = new IkincilButon { Text = "Tüm reklamları kapat", Width = 170 };
+        btnReklam.Click += delegate { TumReklamlar(); };
+        var btnKomut = new IkincilButon { Text = "Komutlar (Ctrl+K)", Width = 150 };
+        btnKomut.Click += delegate { KomutPaletiAc(); };
+        eylem.Controls.Add(btnUygula);
+        eylem.Controls.Add(btnReklam);
+        eylem.Controls.Add(btnKomut);
+        sag.Controls.Add(eylem, 0, 2);
+
+        // uyari seridi
+        lblUyari = new Label
+        {
+            Dock = DockStyle.Fill,
+            Font = Tema.FontKucuk,
+            Padding = new Padding(10, 8, 10, 6),
+            AutoSize = false,
+            Tag = "uyari",
+            BackColor = Tema.Koyu ? Color.FromArgb(54, 45, 18) : Color.FromArgb(255, 250, 230),
+            ForeColor = Tema.Koyu ? Color.FromArgb(255, 210, 120) : Color.FromArgb(140, 40, 20)
+        };
+        sag.Controls.Add(lblUyari, 0, 3);
+
+        // log paneli
+        var logPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Tema.Yuzey2, Tag = "yuzey2" };
+        logPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        logPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var logUst = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(4, 2, 0, 0) };
+        logUst.Controls.Add(new Label { Text = "LOG", Font = new Font("Segoe UI", 8f, FontStyle.Bold), AutoSize = true, Margin = new Padding(6, 7, 10, 0), ForeColor = Tema.AltMetin, Tag = "alt" });
+        var btnLogTemizle = new IkincilButon { Text = "Temizle", Width = 66, Height = 22, Margin = new Padding(2, 1, 2, 0) };
+        btnLogTemizle.Click += delegate { txtLog.Clear(); };
+        var btnLogKopyala = new IkincilButon { Text = "Kopyala", Width = 66, Height = 22, Margin = new Padding(2, 1, 2, 0) };
+        btnLogKopyala.Click += delegate
+        {
+            try { if (txtLog.TextLength > 0) { Clipboard.SetText(txtLog.Text); Toast("Log kopyalandı.", Tema.Basari); } }
+            catch { }
+        };
+        logUst.Controls.Add(btnLogTemizle);
+        logUst.Controls.Add(btnLogKopyala);
+        txtLog = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None };
+        logPanel.Controls.Add(logUst, 0, 0);
+        logPanel.Controls.Add(txtLog, 0, 1);
+        sag.Controls.Add(logPanel, 0, 4);
+
+        // toast
+        pnlToast = new Panel { Visible = false, Width = 400, Height = 46 };
+        lblToast = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 0, 0), Font = Tema.FontGovde };
+        pnlToast.Controls.Add(lblToast);
+        Controls.Add(pnlToast);
+        toastTimer = new Timer { Interval = 4200 };
+        toastTimer.Tick += delegate { pnlToast.Visible = false; toastTimer.Stop(); };
+        Resize += delegate { KonumlanToast(); };
+
+        // ekranlari kur
+        KurPaketEkrani();
+        KurCihazEkrani();
+        KurUygulamaEkrani();
+        KurApkDuzenleEkrani();
+        KurKutuEkrani();
+        KurRecoveryEkrani();
+        KurBootEkrani();
+        KurBolumEkrani();
+        KurTerminalEkrani();
+        KurDosyaEkrani();
+        KurAraclarEkrani();
+        KurAyarlarEkrani();
+
+        // kisayollar
+        KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.Control && e.KeyCode == Keys.K) { e.SuppressKeyPress = true; KomutPaletiAc(); }
+            else if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; CihazlariYenile(); }
+            else if (e.Control && e.KeyCode == Keys.F) { e.SuppressKeyPress = true; if (txtAra11 != null) txtAra11.Focus(); }
+            else if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Uygula(); }
+            else if (e.Control && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; ProfilKaydet(); }
+        };
+
+        // surukle-birak: APK
+        AllowDrop = true;
+        DragEnter += delegate(object s, DragEventArgs de) { if (de.Data.GetDataPresent(DataFormats.FileDrop)) de.Effect = DragDropEffects.Copy; };
+        DragDrop += delegate(object s, DragEventArgs de)
+        {
+            var d = de.Data.GetData(DataFormats.FileDrop) as string[];
+            if (d == null || d.Length == 0) return;
+            if (aktifEkran == "uygulamalar") ApkYukleSurukle(d[0]);
+            else if (aktifEkran == "apkduzenle") ApkDuzenleSurukle(d[0]);
+            else if (aktifEkran == "apkkutusu") KutuyaDosyaBirak(d);
+            else ApkKur(d[0]);
+        };
+
+        ProfilleriDoldur();
+        EkranSec("cihazlar");
+        Tema.Uygula(this);
+        ResumeLayout();
+        PerformLayout();
+    }
+
+    void MenuEkle(FlowLayoutPanel menu, string anahtar, string metin)
+    {
+        var b = new MenuButon { Text = "   " + metin, Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
+        b.Click += delegate
+        {
+            if (anahtar == "uygulamalar") { UygulamalarGom(); return; }
+            if (anahtar == "hesaplar") { HesaplarGom(); return; }
+            EkranSec(anahtar);
+        };
+        menu.Controls.Add(b);
+        menuButonlari.Add(b);
+    }
+
+    void EkranSec(string ad)
+    {
+        aktifEkran = ad;
+        foreach (var kv in ekranlar) kv.Value.Visible = kv.Key == ad;
+        foreach (var b in menuButonlari)
+        {
+            b.Aktif = (b.Tag as string) == ad;
+            b.Temala();
+        }
+        if (lblEkranBaslik != null)
+        {
+            string baslik = "Paketler";
+            if (ad == "cihazlar") baslik = "Cihazlar";
+            else if (ad == "araclar") baslik = "Araçlar";
+            else if (ad == "ayarlar") baslik = "Ayarlar";
+            else if (ad == "uygulamalar") baslik = "Uygulamalar (APK)";
+            else if (ad == "apkduzenle") baslik = "APK Düzenle";
+            else if (ad == "apkkutusu") baslik = "APK Kutusu";
+            else if (ad == "recovery") baslik = "Recovery Yükle";
+            else if (ad == "bootloader") baslik = "Bootloader";
+            else if (ad == "bolumler") baslik = "Bölümler";
+            else if (ad == "terminal") baslik = "Terminal / Logcat";
+            else if (ad == "dosyalar") baslik = "Dosya Yöneticisi";
+            else if (ad == "hesaplar") baslik = "Hesaplar";
+            lblEkranBaslik.Text = baslik;
+        }
+        if (sagYerlesim != null)
+        {
+            bool eylemGoster = ad == "paketler" || (ad == "uygulamalar" && apkBekleyen.Length > 0);
+            sagYerlesim.RowStyles[2].Height = eylemGoster ? 52 : 0;
+            sagYerlesim.RowStyles[3].Height = ad == "paketler" ? 58 : 0;
+        }
+        if (btnUygula != null)
+        {
+            if (ad == "uygulamalar" && apkBekleyen.Length > 0) btnUygula.Text = "APK'yı Uygula";
+            else
+            {
+                int deg = entries.Count(x => x.Hedef != x.On);
+                btnUygula.Text = deg > 0 ? "Uygula (" + deg + ")" : "Uygula";
+            }
+        }
+        if (btnReklam != null) btnReklam.Visible = ad == "paketler";
+        if (ad == "cihazlar") { CihazKartlariniDoldur(); PanoGuncelle(); }
+        if (ad == "apkkutusu") KutuYenile();
+        if (ad == "recovery") RecoveryTara(true);
+        if (ad == "bootloader") BootDurumOku();
+        if (ad == "bolumler") BolumleriYukle();
+        if (ad == "dosyalar") DosyaListele();
+    }
+
+    // =====================================================================
+    //  PAKET EKRANI
+    // =====================================================================
+    void KurPaketEkrani()
+    {
+        var p = ekranlar["paketler"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        p.Controls.Add(yer);
+
+        var filtre = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0, 2, 0, 0) };
+        txtAra11 = new IpucuKutusu { Width = 210, Ipucu = "Paket ara...", Margin = new Padding(0, 6, 8, 4) };
+        txtAra11.TextChanged += delegate { PaketleriDoldur11(); };
+        filtre.Controls.Add(txtAra11);
+        CipEkle(filtre, "Tümü", "tumu");
+        CipEkle(filtre, "Reklam", "reklam");
+        CipEkle(filtre, "Uygulama", "uygulama");
+        CipEkle(filtre, "Değişenler", "degisen");
+        CipEkle(filtre, "Riskli", "riskli");
+        CipEkle(filtre, "Kaldırılan", "kaldirilan");
+        cbProfil = new ComboBox { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(8, 7, 4, 4) };
+        btnProfilKaydet = new IkincilButon { Text = "Kaydet", Width = 64, Height = 26, Margin = new Padding(2, 7, 2, 4) };
+        btnProfilKaydet.Click += delegate { ProfilKaydet(); };
+        btnProfilYukle = new IkincilButon { Text = "Yükle", Width = 60, Height = 26, Margin = new Padding(2, 7, 2, 4) };
+        btnProfilYukle.Click += delegate { ProfilYukle(); };
+        btnProfilSil = new IkincilButon { Text = "Sil", Width = 44, Height = 26, Margin = new Padding(2, 7, 2, 4) };
+        btnProfilSil.Click += delegate { ProfilSil(); };
+        var btnDisa = new IkincilButon { Text = "Dışa aktar", Width = 80, Height = 26, Margin = new Padding(8, 7, 2, 4) };
+        btnDisa.Click += delegate { PaketleriDisaAktar(); };
+        filtre.Controls.Add(cbProfil);
+        filtre.Controls.Add(btnProfilKaydet);
+        filtre.Controls.Add(btnProfilYukle);
+        filtre.Controls.Add(btnProfilSil);
+        filtre.Controls.Add(btnDisa);
+        yer.Controls.Add(filtre, 0, 0);
+
+        bolPaket = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
+        yer.Controls.Add(bolPaket, 0, 1);
+
+        lvPaketler = new ListView
+        {
+            Dock = DockStyle.Fill,
+            View = View.Details,
+            CheckBoxes = true,
+            FullRowSelect = true,
+            HideSelection = false,
+            Font = Tema.FontGovde,
+            BorderStyle = BorderStyle.None,
+            HeaderStyle = ColumnHeaderStyle.Nonclickable
+        };
+        lvPaketler.Columns.Add("Paket", 300);
+        lvPaketler.Columns.Add("Grup", 76);
+        lvPaketler.Columns.Add("Durum", 82);
+        lvPaketler.Columns.Add("Risk", 120);
+        paketIkonlari = new ImageList { ImageSize = new Size(16, 16), ColorDepth = ColorDepth.Depth32Bit };
+        lvPaketler.SmallImageList = paketIkonlari;
+        lvPaketler.ItemChecked += LvItemChecked;
+        lvPaketler.ColumnClick += delegate(object s, ColumnClickEventArgs e)
+        {
+            if (siralaKolon == e.Column) siralaArtan = !siralaArtan;
+            else { siralaKolon = e.Column; siralaArtan = true; }
+            PaketListesiniSirala();
+        };
+        lvPaketler.SelectedIndexChanged += delegate { if (!dolduruyor) { DetayGoster11(); UyariGuncelle11(); } };
+        lvPaketler.AllowDrop = true;
+        lvPaketler.DragEnter += delegate(object s, DragEventArgs de) { if (de.Data.GetDataPresent(DataFormats.FileDrop)) de.Effect = DragDropEffects.Copy; };
+        lvPaketler.DragDrop += delegate(object s, DragEventArgs de)
+        {
+            var d = de.Data.GetData(DataFormats.FileDrop) as string[];
+            if (d != null && d.Length > 0) ApkKur(d[0]);
+        };
+        bolPaket.Panel1.Controls.Add(lvPaketler);
+
+        var detayKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0), BackColor = Tema.Yuzey, Padding = new Padding(10) };
+        var detayYer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        detayYer.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        detayYer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        detayYer.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        lblRiskSeviye = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Padding = new Padding(8, 0, 0, 0), Tag = "risk", AutoEllipsis = true };
+        lblDetay = new Label { Dock = DockStyle.Fill, AutoSize = false, Font = Tema.FontKucuk, Padding = new Padding(2) };
+        var detayAlt = new FlowLayoutPanel { Dock = DockStyle.Fill };
+        var btnAc = new IkincilButon { Text = "Aç", Width = 70, Height = 26 };
+        btnAc.Click += delegate { SeciliHedef(true); };
+        var btnKapat = new IkincilButon { Text = "Kapat", Width = 70, Height = 26 };
+        btnKapat.Click += delegate { SeciliHedef(false); };
+        detayAlt.Controls.Add(btnAc);
+        detayAlt.Controls.Add(btnKapat);
+        detayYer.Controls.Add(lblRiskSeviye, 0, 0);
+        detayYer.Controls.Add(lblDetay, 0, 1);
+        detayYer.Controls.Add(detayAlt, 0, 2);
+        detayKart.Controls.Add(detayYer);
+        bolPaket.Panel2.Controls.Add(detayKart);
+
+        Shown += delegate
+        {
+            try
+            {
+                bolPaket.SplitterDistance = Math.Max(320, (bolPaket.Width * 62) / 100);
+                bolPaket.Panel1MinSize = 300;
+                bolPaket.Panel2MinSize = 240;
+            }
+            catch { }
+        };
+    }
+
+    void CipEkle(FlowLayoutPanel pnl, string metin, string anahtar)
+    {
+        var c = new Cip { Text = metin, Tag = anahtar, Width = 76, Margin = new Padding(2, 7, 2, 4), Aktif = (anahtar == "tumu") };
+        c.Temala();
+        c.Click += delegate { CipTikla(c); };
+        cipler.Add(c);
+        pnl.Controls.Add(c);
+    }
+
+    void CipTikla(Cip c)
+    {
+        string k = c.Tag as string;
+        if (k == "tumu") { cipGrup = "tumu"; cipDegisen = false; cipRiskli = false; cipKaldirilan = false; }
+        else if (k == "degisen") cipDegisen = !cipDegisen;
+        else if (k == "riskli") cipRiskli = !cipRiskli;
+        else if (k == "kaldirilan") cipKaldirilan = !cipKaldirilan;
+        else cipGrup = (cipGrup == k ? "tumu" : k);
+        CipleriGuncelle();
+        PaketleriDoldur11();
+    }
+
+    void CipleriGuncelle()
+    {
+        foreach (var c in cipler)
+        {
+            string k = c.Tag as string;
+            if (k == "tumu") c.Aktif = cipGrup == "tumu" && !cipDegisen && !cipRiskli && !cipKaldirilan;
+            else if (k == "degisen") c.Aktif = cipDegisen;
+            else if (k == "riskli") c.Aktif = cipRiskli;
+            else if (k == "kaldirilan") c.Aktif = cipKaldirilan;
+            else c.Aktif = cipGrup == k;
+            c.Temala();
+        }
+    }
+
+    void PaketleriDoldur11()
+    {
+        if (lvPaketler == null) return;
+        if (secilen == null)
+        {
+            dolduruyor = true;
+            lvPaketler.Items.Clear();
+            dolduruyor = false;
+            if (lblDetay != null) lblDetay.Text = "Cihaz bağlı değil.\n\nCihazlar bölümünden cihaz seçip \"Yenile\" deyin.";
+            if (lblRiskSeviye != null) { lblRiskSeviye.Text = "BİLGİ · cihaz bağlı değil"; lblRiskSeviye.BackColor = Tema.Yuzey; lblRiskSeviye.ForeColor = Tema.AltMetin; }
+            if (durumLabel != null) durumLabel.Text = "Cihaz bağlı değil";
+            return;
+        }
+        dolduruyor = true;
+        lvPaketler.BeginUpdate();
+        lvPaketler.Items.Clear();
+        if (paketIkonlari != null) paketIkonlari.Images.Clear();
+        ikonOnbellek.Clear();
+        string metin = txtAra11 == null ? "" : (txtAra11.Text ?? "").Trim();
+        var sirali = entries.Where(x => x.Grup == "reklam").Concat(entries.Where(x => x.Grup != "reklam"));
+        foreach (var e in sirali)
+        {
+            if (!FiltreUygun(e, metin)) continue;
+            var it = new ListViewItem(e.Label);
+            it.SubItems.Add(e.Grup == "reklam" ? "Reklam" : "Uygulama");
+            it.SubItems.Add(e.Durum == "kaldirildi" ? "KALDIRILDI" : (e.On ? "Açık" : "Kapalı"));
+            it.SubItems.Add(Etki.Kisa(e));
+            it.Tag = e;
+            it.Checked = e.Hedef;
+            it.ImageIndex = IkonEkle(e);
+            it.ForeColor = EntRenk(e);
+            lvPaketler.Items.Add(it);
+        }
+        lvPaketler.EndUpdate();
+        dolduruyor = false;
+        int deg = entries.Count(x => x.Hedef != x.On);
+        if (btnUygula != null) btnUygula.Text = deg > 0 ? "Uygula (" + deg + ")" : "Uygula";
+        if (durumLabel != null) durumLabel.Text = entries.Count + " paket" + (deg > 0 ? ", " + deg + " değişiklik bekliyor" : "");
+        DetayGoster11();
+        UyariGuncelle11();
+    }
+
+    bool FiltreUygun(GuiEnt e, string metin)
+    {
+        if (metin.Length > 0 &&
+            e.Label.IndexOf(metin, StringComparison.OrdinalIgnoreCase) < 0 &&
+            e.PkgName.IndexOf(metin, StringComparison.OrdinalIgnoreCase) < 0) return false;
+        if (cipGrup != "tumu" && e.Grup != cipGrup) return false;
+        if (cipDegisen && e.Hedef == e.On) return false;
+        if (cipRiskli && Etki.Analiz(e).Derece < 2) return false;
+        if (cipKaldirilan && e.Durum != "kaldirildi") return false;
+        return true;
+    }
+
+    Color EntRenk(GuiEnt e)
+    {
+        if (e.Hedef != e.On) return Tema.Uyari;
+        if (e.Durum == "kaldirildi") return Tema.Karistir(Tema.Metin, Color.Magenta, 0.45);
+        if (e.Grup == "reklam") return Tema.Karistir(Tema.Metin, Color.Magenta, 0.45);
+        if (!string.IsNullOrEmpty(e.Risk)) return Tema.Hata;
+        return Tema.Metin;
+    }
+
+    Color GrupRengi(GuiEnt e)
+    {
+        if (e.Grup == "reklam") return Color.Magenta;
+        if (!string.IsNullOrEmpty(e.Risk)) return Tema.Hata;
+        if (e.Durum == "kaldirildi") return Color.Purple;
+        return Tema.Vurgu;
+    }
+
+    int IkonEkle(GuiEnt e)
+    {
+        string harf = e.Label.Length > 0 ? e.Label.Substring(0, 1).ToUpperInvariant() : "?";
+        string anahtar = (e.Grup ?? "") + "|" + harf;
+        int idx;
+        if (ikonOnbellek.TryGetValue(anahtar, out idx)) return idx;
+        Color renk = GrupRengi(e);
+        var bmp = new Bitmap(16, 16);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(Color.FromArgb(48, renk))) g.FillEllipse(b, 0, 0, 15, 15);
+            using (var b = new SolidBrush(renk))
+            using (var f = new Font("Segoe UI", 8f, FontStyle.Bold))
+            {
+                var boy = g.MeasureString(harf, f);
+                g.DrawString(harf, f, b, (16 - boy.Width) / 2f, (16 - boy.Height) / 2f);
+            }
+        }
+        paketIkonlari.Images.Add(bmp);
+        idx = paketIkonlari.Images.Count - 1;
+        ikonOnbellek[anahtar] = idx;
+        return idx;
+    }
+
+    void LvItemChecked(object sender, ItemCheckedEventArgs e)
+    {
+        if (dolduruyor) return;
+        var ent = e.Item.Tag as GuiEnt;
+        if (ent == null) return;
+        ent.Hedef = e.Item.Checked;
+        e.Item.ForeColor = EntRenk(ent);
+        int deg = entries.Count(x => x.Hedef != x.On);
+        if (btnUygula != null) btnUygula.Text = deg > 0 ? "Uygula (" + deg + ")" : "Uygula";
+        if (durumLabel != null) durumLabel.Text = entries.Count + " paket" + (deg > 0 ? ", " + deg + " değişiklik bekliyor" : "");
+        UyariGuncelle11();
+    }
+
+    void SeciliHedef(bool acik)
+    {
+        if (lvPaketler == null || lvPaketler.SelectedItems.Count == 0) return;
+        var it = lvPaketler.SelectedItems[0];
+        var e = it.Tag as GuiEnt;
+        if (e == null) return;
+        e.Hedef = acik;
+        dolduruyor = true;
+        it.Checked = acik;
+        dolduruyor = false;
+        it.ForeColor = EntRenk(e);
+        int deg = entries.Count(x => x.Hedef != x.On);
+        if (btnUygula != null) btnUygula.Text = deg > 0 ? "Uygula (" + deg + ")" : "Uygula";
+        UyariGuncelle11();
+    }
+
+    void DetayGoster11()
+    {
+        if (lblDetay == null) return;
+        if (lvPaketler == null || lvPaketler.SelectedItems.Count == 0)
+        {
+            if (lblRiskSeviye != null) { lblRiskSeviye.Text = "BİLGİ · bir paket seçin"; lblRiskSeviye.BackColor = Tema.Yuzey; lblRiskSeviye.ForeColor = Tema.AltMetin; }
+            lblDetay.Text = "Detay için soldaki listeden bir paket seçin.\n\nİpucu: APK/APKS dosyasını listeye sürükleyip bırakarak kurabilirsiniz.";
+            return;
+        }
+        var e = lvPaketler.SelectedItems[0].Tag as GuiEnt;
+        if (e == null) return;
+        var etki = Etki.Analiz(e);
+        if (lblRiskSeviye != null)
+        {
+            lblRiskSeviye.Text = Etki.Baslik(etki);
+            lblRiskSeviye.ForeColor = etki.Renk;
+            lblRiskSeviye.BackColor = Tema.Karistir(Tema.Yuzey, etki.Renk, 0.16);
+        }
+        var sb = new StringBuilder();
+        sb.AppendLine(e.Label);
+        sb.AppendLine("Paket: " + e.PkgName);
+        sb.AppendLine("Grup: " + (e.Grup == "reklam" ? "Reklam / takip" : "Uygulama")
+            + "    Durum: " + (e.Durum == "kaldirildi" ? "Kaldırıldı" : e.On ? "Açık" : "Kapalı")
+            + "    Hedef: " + (e.Hedef ? "Açık" : "Kapalı"));
+        sb.AppendLine();
+        if (!string.IsNullOrEmpty(etki.Aciklama))
+        {
+            sb.AppendLine("NE ETKİLENİR");
+            foreach (var satir in etki.Aciklama.Split('\n'))
+                if (satir.Trim().Length > 0) sb.AppendLine("  " + satir.Trim());
+            sb.AppendLine();
+        }
+        sb.AppendLine("ETKİLENECEK SERVİSLER");
+        foreach (var s in etki.Servisler) sb.AppendLine("  • " + s);
+        sb.AppendLine();
+        sb.AppendLine("GERİ ALMA");
+        sb.AppendLine("  " + etki.GeriAlma);
+        lblDetay.Text = sb.ToString();
+    }
+
+    void UyariGuncelle11()
+    {
+        if (lblUyari == null) return;
+        var kapatilacak = entries.Where(x => x.Hedef != x.On && !x.Hedef).ToList();
+        int acilacak = entries.Count(x => x.Hedef != x.On && x.Hedef);
+        var sb = new StringBuilder();
+        if (kapatilacak.Count == 0 && acilacak == 0)
+        {
+            sb.Append("Değişiklik yok. Kutu İŞARETLİ = paket açık kalır; işareti kaldır = kapatılır. Uygula öncesi otomatik yedek alınır.");
+        }
+        else
+        {
+            sb.Append(kapatilacak.Count + " paket KAPATILACAK");
+            if (acilacak > 0) sb.Append(", " + acilacak + " paket AÇILACAK");
+            sb.Append(". Uygula öncesi otomatik yedek alınır.");
+            var riskli = kapatilacak.Where(x => Etki.Analiz(x).Derece >= 2).ToList();
+            if (riskli.Count > 0) sb.Append("   DİKKAT: " + riskli.Count + " riskli paket seçili (" + riskli[0].Label + "...).");
+        }
+        lblUyari.Text = sb.ToString();
+    }
+
+    // =====================================================================
+    //  CIHAZ EKRANI
+    // =====================================================================
+    void KurCihazEkrani()
+    {
+        var p = ekranlar["cihazlar"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 292));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        p.Controls.Add(yer);
+
+        var pano = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        panoTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12, 36, 12, 8) };
+        panoTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        panoTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var panoBaslik = new Label { Text = "Cihaz bilgileri", Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = true, Location = new Point(14, 8) };
+        pano.Controls.Add(panoTablo);
+        pano.Controls.Add(panoBaslik);
+
+        string[] alanlar = { "Model", "Cihaz", "Üretici", "Marka", "Android sürümü", "SDK", "Build", "Seri No (SN)", "ADB bağlantısı", "Bağlantı türü", "Donanım", "Bootloader", "Çözünürlük", "Yoğunluk", "Depolama /data", "RAM", "CPU ABI", "Batarya", "Şarj / sıcaklık", "IP adresi", "Çekirdek", "Güvenlik yaması", "Boot durumu", "ADB kullanıcısı" };
+        int satirSay = (alanlar.Length + 1) / 2;
+        panoTablo.RowCount = satirSay;
+        for (int r = 0; r < satirSay; r++) panoTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / satirSay));
+        for (int i = 0; i < alanlar.Length; i++)
+        {
+            int sutun = i / satirSay;
+            int satirIdx = i % satirSay;
+            var l = new Label { Text = alanlar[i] + ": -", AutoSize = false, Dock = DockStyle.Fill, Font = Tema.FontKucuk, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+            panoTablo.Controls.Add(l, sutun, satirIdx);
+            panoAlanlari[alanlar[i]] = l;
+        }
+        yer.Controls.Add(pano, 0, 0);
+
+        var orta = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+        orta.Controls.Add(new Label { Text = "Bağlı cihazlar", Font = Tema.FontAltBaslik, AutoSize = true, Margin = new Padding(0, 8, 16, 0) });
+        var btnBagla = new IkincilButon { Text = "Yeni cihaz bağla", Width = 140, Height = 28 };
+        btnBagla.Click += delegate { YeniCihazBagla(); };
+        orta.Controls.Add(btnBagla);
+        yer.Controls.Add(orta, 0, 1);
+
+        pnlCihazKartlari = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 6, 0, 0) };
+        yer.Controls.Add(pnlCihazKartlari, 0, 2);
+    }
+
+    void CihazKartlariniDoldur()
+    {
+        if (pnlCihazKartlari == null) return;
+        pnlCihazKartlari.SuspendLayout();
+        pnlCihazKartlari.Controls.Clear();
+        for (int i = 0; i < cihazlar.Count; i++)
+        {
+            var c = cihazlar[i];
+            int idx = i;
+            string fab = FabrikaModel(c.Serial);
+            string ana = fab.Length > 0 ? fab : (c.Model.Length > 0 ? c.Model : c.Device);
+            bool aktif = secilen != null && string.Equals(c.Serial, secilen.Serial, StringComparison.OrdinalIgnoreCase);
+            KartPanel kart;
+            if (aktif) kart = new CihazKartPanel { VurguOrani = 0.26, SeritGenisligi = 6 };
+            else kart = new KartPanel();
+            kart.Width = 268;
+            kart.Height = 98;
+            kart.Margin = new Padding(0, 0, 10, 10);
+            kart.BackColor = Tema.Yuzey;
+            var bas = new Label { Text = ana, Font = Tema.FontAltBaslik, AutoSize = false, Width = 244, Height = 20, Location = new Point(12, 10), AutoEllipsis = true, BackColor = Color.Transparent };
+            var alt = new Label { Text = c.Serial + (fab.Length > 0 && c.Model.Length > 0 && !fab.Equals(c.Model, StringComparison.OrdinalIgnoreCase) ? "  ·  ROM: " + c.Model : ""), Font = Tema.FontKucuk, AutoSize = false, Width = 244, Height = 16, Location = new Point(12, 32), Tag = "alt", BackColor = Color.Transparent };
+            var r = new Rozet { Location = new Point(12, 54) };
+            if (c.AdbDurum == "unauthorized") r.Ayarla("YETKİSİZ", Tema.Hata);
+            else r.Ayarla(c.Tur, BaglantiRengi(c.Tur));
+            var sec = new IkincilButon { Text = aktif ? "Seçili" : "Seç", Width = 64, Height = 26, Location = new Point(190, 58), Enabled = !aktif };
+            sec.Click += delegate { if (idx < cbCihaz.Items.Count) cbCihaz.SelectedIndex = idx; };
+            if (aktif)
+                kart.Controls.Add(new Label { Text = "SEÇİLİ", Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), AutoSize = true, Location = new Point(204, 12), ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
+            kart.Controls.Add(bas);
+            kart.Controls.Add(alt);
+            kart.Controls.Add(r);
+            kart.Controls.Add(sec);
+            pnlCihazKartlari.Controls.Add(kart);
+        }
+        if (cihazlar.Count == 0)
+        {
+            var bos = new BosDurum(Tema.IkonCihaz, "Bağlı cihaz yok", "USB kablosuyla bağlayın veya \"Yeni cihaz bağla\" ile Wi-Fi adb kullanın.");
+            bos.Width = 520; bos.Height = 180;
+            pnlCihazKartlari.Controls.Add(bos);
+        }
+        pnlCihazKartlari.ResumeLayout();
+    }
+
+    void YeniCihazBagla()
+    {
+        var f = new Form
+        {
+            Text = "Kablosuz cihaz bağla",
+            Width = 500,
+            Height = 320,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var l1 = new Label { Left = 14, Top = 12, Width = 460, Height = 40, BackColor = Color.Transparent, Text = "1) Telefonda: Geliştirici seçenekleri > Kablosuz hata ayıklama > \"Cihazları eşleştir\"\nEkrandaki IP:port ve 6 haneli kodu girin:" };
+        var txtPair = new TextBox { Left = 14, Top = 58, Width = 280, Text = "192.168.1.10:41234" };
+        var txtKod = new TextBox { Left = 304, Top = 58, Width = 90 };
+        var bPair = new Button { Text = "Eşleştir", Left = 404, Top = 57, Width = 80, Height = 24 };
+        bPair.Click += delegate
+        {
+            string c = string.Join(" ", RunAdb("pair", txtPair.Text.Trim(), txtKod.Text.Trim())).Trim();
+            Log("adb pair -> " + c);
+            Toast(c.Length > 0 ? c : "Eşleştirme denendi.", c.ToLowerInvariant().Contains("success") ? Tema.Basari : Tema.Uyari);
+        };
+        var l2 = new Label { Left = 14, Top = 100, Width = 460, Height = 20, BackColor = Color.Transparent, Text = "2) Kablosuz hata ayıklama ana ekranındaki IP:port ile bağlan:" };
+        var txtConn = new TextBox { Left = 14, Top = 126, Width = 280, Text = "192.168.1.10:5555" };
+        var bConn = new Button { Text = "Bağlan", Left = 304, Top = 125, Width = 90, Height = 24 };
+        bConn.Click += delegate
+        {
+            string c = string.Join(" ", RunAdb("connect", txtConn.Text.Trim())).Trim();
+            Log("adb connect -> " + c);
+            Toast(c.Length > 0 ? c : "Bağlantı denendi.", c.ToLowerInvariant().Contains("connected") ? Tema.Basari : Tema.Uyari);
+            CihazlariYenile();
+        };
+        var kapat = new Button { Text = "Kapat", Left = 380, Top = 230, Width = 90, Height = 28, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(l1);
+        f.Controls.Add(txtPair);
+        f.Controls.Add(txtKod);
+        f.Controls.Add(bPair);
+        f.Controls.Add(l2);
+        f.Controls.Add(txtConn);
+        f.Controls.Add(bConn);
+        f.Controls.Add(kapat);
+        f.CancelButton = kapat;
+        f.ShowDialog(this);
+    }
+
+    void PanoAyarla(string anahtar, string deger)
+    {
+        Label l;
+        if (!panoAlanlari.TryGetValue(anahtar, out l)) return;
+        l.Text = anahtar + ": " + (string.IsNullOrEmpty(deger) ? "-" : deger);
+    }
+
+    string Bolum(Dictionary<string, string> b, string k)
+    {
+        string v;
+        return b.TryGetValue(k, out v) ? v.Trim() : "";
+    }
+
+    string TekSatir(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "-";
+        return Regex.Replace(s.Replace("\r", "").Replace("\n", " | "), "\\s+", " ").Trim(' ', '|');
+    }
+
+    void PanoGuncelle()
+    {
+        if (panoTablo == null) return;
+        if (secilen == null)
+        {
+            foreach (var k in panoAlanlari.Keys.ToList()) PanoAyarla(k, "-");
+            PanoAyarla("Model", "cihaz seçilmedi");
+            return;
+        }
+        PanoAyarla("Model", "okunuyor...");
+        string komut = "getprop; echo '---DF---'; df -h /data 2>/dev/null; " +
+                       "echo '---BAT---'; dumpsys battery 2>/dev/null; " +
+                       "echo '---WM---'; wm size 2>/dev/null; wm density 2>/dev/null; " +
+                       "echo '---MEM---'; head -1 /proc/meminfo 2>/dev/null; " +
+                       "echo '---IP---'; ip addr show wlan0 2>/dev/null | grep 'inet '; " +
+                       "echo '---KERNEL---'; cat /proc/version 2>/dev/null; " +
+                       "echo '---ID---'; id";
+        string ham = Shell(komut);
+        var bolum = new Dictionary<string, string>();
+        var props = new Dictionary<string, string>();
+        string aktif = "PROP";
+        var sb = new StringBuilder();
+        foreach (var satir in ham.Split('\n'))
+        {
+            string s = satir.Trim();
+            if (s.StartsWith("---") && s.EndsWith("---") && s.Length > 6)
+            {
+                bolum[aktif] = sb.ToString();
+                aktif = s.Trim('-');
+                sb = new StringBuilder();
+                continue;
+            }
+            if (aktif == "PROP")
+            {
+                var m = Regex.Match(s, @"^\[([^\]]+)\]: \[(.*)\]$");
+                if (m.Success) props[m.Groups[1].Value] = m.Groups[2].Value;
+            }
+            else sb.AppendLine(s);
+        }
+        bolum[aktif] = sb.ToString();
+
+        Func<string, string> pr = delegate(string k)
+        {
+            string v;
+            return props.TryGetValue(k, out v) && v.Trim().Length > 0 ? v.Trim() : "-";
+        };
+
+        string pModel = pr("ro.boot.em.model");
+        if (pModel == "-") pModel = pr("ro.product.vendor.model");
+        if (pModel == "-") pModel = pr("ro.product.model");
+        string pAd = PazarlamaAdi(pModel);
+        PanoAyarla("Model", pModel + (pAd.Length > 0 && !pAd.Equals(pModel, StringComparison.OrdinalIgnoreCase) ? "  (" + pAd + ")" : ""));
+        PanoAyarla("Cihaz", pr("ro.product.device"));
+        PanoAyarla("Üretici", pr("ro.product.manufacturer"));
+        PanoAyarla("Marka", pr("ro.product.brand"));
+        PanoAyarla("Android sürümü", pr("ro.build.version.release"));
+        PanoAyarla("SDK", pr("ro.build.version.sdk"));
+        PanoAyarla("Build", pr("ro.build.display.id"));
+        PanoAyarla("Seri No (SN)", pr("ro.serialno"));
+        PanoAyarla("ADB bağlantısı", secilen.Serial);
+        PanoAyarla("Bağlantı türü", secilen.Tur);
+        PanoAyarla("Donanım", pr("ro.hardware"));
+        PanoAyarla("Bootloader", pr("ro.bootloader"));
+
+        var wm = Bolum(bolum, "WM").Split('\n').Where(x => x.Trim().Length > 0).ToList();
+        PanoAyarla("Çözünürlük", TekSatir(string.Join(" | ", wm.Where(x => x.Contains("size")).Select(x => x.Trim()).ToArray())));
+        PanoAyarla("Yoğunluk", TekSatir(string.Join(" | ", wm.Where(x => x.Contains("density")).Select(x => x.Trim()).ToArray())));
+
+        var df = Bolum(bolum, "DF").Split('\n').FirstOrDefault(x => x.Contains("/data"));
+        PanoAyarla("Depolama /data", df == null ? "-" : Regex.Replace(df.Trim(), "\\s+", " "));
+
+        var mem = Regex.Match(Bolum(bolum, "MEM"), "MemTotal:\\s*(\\d+)");
+        PanoAyarla("RAM", mem.Success ? (Math.Round(int.Parse(mem.Groups[1].Value) / 1024.0 / 1024.0, 1) + " GB") : "-");
+        PanoAyarla("CPU ABI", pr("ro.product.cpu.abi"));
+
+        var bat = Bolum(bolum, "BAT");
+        var lvl = Regex.Match(bat, "level:\\s*(\\d+)");
+        var st = Regex.Match(bat, "status:\\s*(\\d+)");
+        var temp = Regex.Match(bat, "temperature:\\s*(\\d+)");
+        string stAd = st.Success ? (st.Groups[1].Value == "2" ? "şarj oluyor" : st.Groups[1].Value == "5" ? "dolu" : st.Groups[1].Value == "3" ? "boşalıyor" : st.Groups[1].Value) : "-";
+        PanoAyarla("Batarya", lvl.Success ? "%" + lvl.Groups[1].Value : "-");
+        PanoAyarla("Şarj / sıcaklık", stAd + (temp.Success ? " · " + (int.Parse(temp.Groups[1].Value) / 10.0).ToString("0.#") + "°C" : ""));
+
+        var ip = Regex.Match(Bolum(bolum, "IP"), "inet (\\S+)");
+        PanoAyarla("IP adresi", ip.Success ? ip.Groups[1].Value : "-");
+        PanoAyarla("Çekirdek", TekSatir(Bolum(bolum, "KERNEL")));
+        PanoAyarla("Güvenlik yaması", pr("ro.build.version.security_patch"));
+
+        string twrp = pr("ro.twrp.version");
+        string boot = pr("sys.boot.completed");
+        PanoAyarla("Boot durumu", twrp != "-" ? "TWRP recovery " + twrp : (boot == "1" ? "normal (tamamlandı)" : "kurtarma / download / fastboot olabilir"));
+        PanoAyarla("ADB kullanıcısı", TekSatir(Bolum(bolum, "ID")));
+    }
+
+    // USB = mavi, Wi-Fi = mor
+    Color BaglantiRengi(string tur)
+    {
+        if (!string.IsNullOrEmpty(tur) && tur.IndexOf("Wi", StringComparison.OrdinalIgnoreCase) >= 0) return Color.FromArgb(123, 97, 255);
+        return Tema.Vurgu;
+    }
+
+    // Herhangi bir telefon icin fabrika modeli (bootloader -> vendor -> product); oturum boyunca onbellek
+    string FabrikaModel(string serial)
+    {
+        if (string.IsNullOrEmpty(serial)) return "";
+        string hazir;
+        if (fabrikaModelOnbellek.TryGetValue(serial, out hazir)) return hazir;
+        string sonuc = "";
+        foreach (var s in RunAdb("-s", serial, "shell", "getprop ro.boot.em.model; getprop ro.product.vendor.model; getprop ro.product.model"))
+        {
+            string v = (s ?? "").Trim();
+            if (v.Length > 0) { sonuc = v; break; }
+        }
+        fabrikaModelOnbellek[serial] = sonuc;
+        return sonuc;
+    }
+
+    // Telefonun şarj yüzdesi (sysfs, olmazsa dumpsys)
+    string PilYuzdesi(string serial)
+    {
+        foreach (var s in RunAdb("-s", serial, "shell", "cat /sys/class/power_supply/battery/capacity"))
+        {
+            int v;
+            if (int.TryParse((s ?? "").Trim(), out v) && v >= 0 && v <= 100) return "%" + v;
+        }
+        foreach (var s in RunAdb("-s", serial, "shell", "dumpsys battery"))
+        {
+            var m = Regex.Match(s ?? "", "level:\\s*(\\d+)");
+            if (m.Success) return "%" + m.Groups[1].Value;
+        }
+        return "-";
+    }
+
+    // Model kodundan pazarlama adi (SM-G973F -> Galaxy S10)
+    string PazarlamaAdi(string model)
+    {
+        if (string.IsNullOrEmpty(model)) return "";
+        string hazir;
+        if (modelAdOnbellek.TryGetValue(model, out hazir)) return hazir;
+        string sonuc = "";
+        foreach (var x in GuiDb.Cihazlar)
+            if (GuiDb.StrArr(x, "modeller").Any(m => string.Equals(m, model, StringComparison.OrdinalIgnoreCase)))
+            {
+                sonuc = GuiDb.Str(x, "ad");
+                if (sonuc.Length > 0) break;
+            }
+        if (sonuc.Length == 0)
+        {
+            if (modelAdTablosu == null) modelAdTablosu = CsvModelAdlari();
+            string ad;
+            if (modelAdTablosu.TryGetValue(model, out ad)) sonuc = ad;
+        }
+        modelAdOnbellek[model] = sonuc;
+        return sonuc;
+    }
+
+    Dictionary<string, string> CsvModelAdlari()
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string yol = Path.Combine(KOK, "cache", "supported_devices.csv");
+        if (!File.Exists(yol)) return d;
+        try
+        {
+            string icerik = File.ReadAllText(yol, Encoding.Unicode);
+            foreach (var satir in icerik.Split('\n'))
+            {
+                var m = Regex.Match(satir.Trim(), "^\"([^\"]*)\",\"([^\"]*)\",\"([^\"]*)\",\"([^\"]*)\"$");
+                if (!m.Success) continue;
+                string ad = m.Groups[2].Value.Trim();
+                string model = m.Groups[4].Value.Trim();
+                if (ad.Length == 0 || model.Length == 0) continue;
+                if (!d.ContainsKey(model)) d[model] = ad;
+            }
+        }
+        catch { }
+        return d;
+    }
+
+    void CihazKartiGuncelle()
+    {
+        if (lblCihazKartModel == null) return;
+        if (secilen == null)
+        {
+            lblCihazKartModel.Text = "-";
+            lblCihazKartAlt.Text = "cihaz yok";
+            if (lblCihazKartPazar != null) lblCihazKartPazar.Text = "";
+            if (lblCihazKartRom != null) lblCihazKartRom.Text = "";
+            if (lblCihazKartPil != null) lblCihazKartPil.Text = "";
+            if (pilCihaz != null) { pilCihaz.Yuzde = -1; pilCihaz.Invalidate(); }
+            rozetCihaz.Ayarla("YOK", Tema.AltMetin);
+            return;
+        }
+        var props = TumProplar();
+        string fabrika = Prop(props, "ro.boot.em.model");
+        if (fabrika.Length == 0) fabrika = Prop(props, "ro.product.vendor.model");
+        string rom = Prop(props, "ro.product.model");
+        if (fabrika.Length == 0) fabrika = rom;
+        if (fabrika.Length == 0) fabrika = secilen.Model.Length > 0 ? secilen.Model : secilen.Device;
+        lblCihazKartModel.Text = fabrika;
+        lblCihazKartPazar.Text = PazarlamaAdi(fabrika);
+        lblCihazKartAlt.Text = secilen.Serial + "  ·  " + secilen.Tur + (secilen.AdbDurum == "unauthorized" ? "  ·  telefonda izin verin" : "");
+        string fp = Prop(props, "ro.build.fingerprint");
+        string romIzi = "";
+        if (rom.Length > 0 && !rom.Equals(fabrika, StringComparison.OrdinalIgnoreCase)) romIzi = "ROM: " + rom;
+        else
+        {
+            var fpM = Regex.Match(fp, "/([A-Z]\\d{3})[A-Z0-9]*:");
+            string fpKod = fpM.Success ? fpM.Groups[1].Value : "";
+            string bootKod = Regex.Match(fabrika, "([A-Z]\\d{3})").Groups[1].Value;
+            if (fpKod.Length > 0 && bootKod.Length > 0 && !fpKod.Equals(bootKod, StringComparison.OrdinalIgnoreCase)) romIzi = "ROM yapısı: " + fpKod;
+        }
+        lblCihazKartRom.Text = romIzi;
+        if (lblCihazKartPil != null)
+        {
+            string pil = PilYuzdesi(secilen.Serial);
+            lblCihazKartPil.Text = pil;
+            int v = 0;
+            var pm = Regex.Match(pil ?? "", "(\\d+)");
+            if (pm.Success) v = int.Parse(pm.Groups[1].Value);
+            lblCihazKartPil.ForeColor = pil == "-" ? Tema.AltMetin : (v <= 20 ? Tema.Hata : (v <= 50 ? Tema.Uyari : Tema.Basari));
+            if (pilCihaz != null) { pilCihaz.Yuzde = pil == "-" ? -1 : v; pilCihaz.Invalidate(); }
+        }
+        if (secilen.AdbDurum == "unauthorized") rozetCihaz.Ayarla("YETKİSİZ", Tema.Hata);
+        else rozetCihaz.Ayarla(secilen.Tur.ToUpperInvariant(), BaglantiRengi(secilen.Tur));
+    }
+
+    // =====================================================================
+    //  ARACLAR EKRANI
+    // =====================================================================
+    void KurAraclarEkrani()
+    {
+        var p = ekranlar["araclar"];
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
+        p.Controls.Add(akis);
+
+        AracKarti(akis, Tema.IkonArac, "Çözünürlük", "Fiziksel ekran modları, fabrika/aktif değer.", delegate { CozunurlukDialog(); });
+        AracKarti(akis, Tema.IkonAyar, "Yazı boyutu", "Sistem yazı ölçeğini ayarla.", delegate { YaziDialog(); });
+        AracKarti(akis, Tema.IkonUygulama, "AOD aç/kapat", "Always On Display paketini değiştir.", delegate { AodDress(true); });
+        AracKarti(akis, Tema.IkonUygulama, "Dressroom aç/kapat", "Tema/duvar kağıdı servisini değiştir.", delegate { AodDress(false); });
+        AracKarti(akis, Tema.IkonCihaz, "Cihaz Durumu", "Boot durumunu ve modu kontrol et.", delegate { CihazDurumu(); });
+        AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Normal / Recovery / Download / Fastboot.", delegate { YenidenBaslatMenu(); });
+        AracKarti(akis, Tema.IkonYenile, "Reklam engelleme (DNS) aç", "Özel DNS dns.adguard.com ile reklamları engelle.", delegate { DnsAyarla(true); });
+        AracKarti(akis, Tema.IkonYenile, "Reklam engelleme (DNS) kapat", "Özel DNS'i kapat, sağlayıcı DNS'ine dön.", delegate { DnsAyarla(false); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "Recovery modunda adb backup.", delegate { KurtarmaYedekle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache sil.", delegate { KurtarmaCacheTemizle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "APK/APKS dosyasını /sdcard altına gönder.", delegate { KurtarmaDosyaYukle(); });
+        AracKarti(akis, Tema.IkonPaket, "Uygulamalar (APK)", "Kurulu uygulamaları gör, APK yedekle.", delegate { Uygulamalar(); });
+        AracKarti(akis, Tema.IkonHesap, "Hesaplar", "Hesap listesi, DB yedekle/geri yükle.", delegate { Hesaplar(); });
+        AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Telefonun test/diagnostik kodlarını aç.", delegate { GizliKodlar(); });
+        AracKarti(akis, Tema.IkonUygulama, "Ekran görüntüsü al", "Telefonun ekranını PNG olarak kaydet.", delegate { EkranGoruntusu(); });
+        AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "scrcpy kuruluysa ekranı yansıt.", delegate { ScrcpyCalistir(); });
+    }
+
+    void AracKarti(FlowLayoutPanel pnl, string ikon, string baslik, string aciklama, Action islem)
+    {
+        var kart = new KartPanel { Width = 246, Height = 112, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey };
+        var lIkon = new Label { Text = ikon, Font = Tema.FontIkon, AutoSize = true, Location = new Point(14, 14), ForeColor = Tema.Vurgu };
+        var lBas = new Label { Text = baslik, Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true };
+        var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 34, Location = new Point(14, 44), Tag = "alt" };
+        var btn = new IkincilButon { Text = "Aç", Width = 90, Height = 28, Location = new Point(14, 76) };
+        btn.Click += delegate { try { islem(); } catch (Exception ex) { Log("HATA: " + ex.Message); } };
+        kart.Controls.Add(lIkon);
+        kart.Controls.Add(lBas);
+        kart.Controls.Add(lAck);
+        kart.Controls.Add(btn);
+        pnl.Controls.Add(kart);
+    }
+
+    // =====================================================================
+    //  AYARLAR EKRANI
+    // =====================================================================
+    void KurAyarlarEkrani()
+    {
+        var p = ekranlar["ayarlar"];
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
+        p.Controls.Add(akis);
+
+        var gorunum = new KartPanel { Width = 620, Height = 140, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        gorunum.Controls.Add(new Label { Text = "Görünüm", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        rbAcik = new RadioButton { Text = "Açık tema", Location = new Point(18, 44), AutoSize = true, Checked = !Tema.Koyu };
+        rbKoyu = new RadioButton { Text = "Koyu tema", Location = new Point(18, 72), AutoSize = true, Checked = Tema.Koyu };
+        rbAcik.CheckedChanged += delegate { if (rbAcik.Checked) TemaDegistir(false); };
+        rbKoyu.CheckedChanged += delegate { if (rbKoyu.Checked) TemaDegistir(true); };
+        gorunum.Controls.Add(rbAcik);
+        gorunum.Controls.Add(rbKoyu);
+        akis.Controls.Add(gorunum);
+
+        var hakkinda = new KartPanel { Width = 620, Height = 132, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        hakkinda.Controls.Add(new Label { Text = "C# WinForms · .NET Framework 4.x · adb tabanlı", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38), Tag = "alt" });
+        hakkinda.Controls.Add(new Label { Text = "Klasör: " + KOK, Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
+        var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 90, Height = 28, Location = new Point(14, 84) };
+        btnKlasor.Click += delegate { try { Process.Start("explorer.exe", KOK); } catch { } };
+        hakkinda.Controls.Add(btnKlasor);
+        akis.Controls.Add(hakkinda);
+
+        var veri = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        veri.Controls.Add(new Label { Text = "Veri ve yedekler", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        veri.Controls.Add(new Label { Text = "Yedekler: " + Path.Combine(KOK, "yedek"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 38), AutoEllipsis = true, Tag = "alt" });
+        veri.Controls.Add(new Label { Text = "Profiller: " + Path.Combine(KOK, "secimler"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
+        var btnYedek = new IkincilButon { Text = "Yedek klasörünü aç", Width = 150, Height = 28, Location = new Point(14, 80) };
+        btnYedek.Click += delegate { try { Directory.CreateDirectory(Path.Combine(KOK, "yedek")); Process.Start("explorer.exe", Path.Combine(KOK, "yedek")); } catch { } };
+        veri.Controls.Add(btnYedek);
+        akis.Controls.Add(veri);
+    }
+
+    void TemaDegistir(bool koyu)
+    {
+        if (temaIsleniyor) return;
+        temaIsleniyor = true;
+        try
+        {
+            Tema.Koyu = koyu;
+            Tema.AyarlariKaydet(KOK);
+            Tema.Uygula(this);
+            if (rbAcik != null) rbAcik.Checked = !koyu;
+            if (rbKoyu != null) rbKoyu.Checked = koyu;
+            if (btnTema != null) btnTema.Text = koyu ? "Açık tema" : "Koyu tema";
+            if (lblUyari != null)
+            {
+                lblUyari.BackColor = koyu ? Color.FromArgb(54, 45, 18) : Color.FromArgb(255, 250, 230);
+                lblUyari.ForeColor = koyu ? Color.FromArgb(255, 210, 120) : Color.FromArgb(140, 40, 20);
+            }
+            if (durumLabel != null) durumLabel.ForeColor = Tema.Metin;
+            if (pnlIcerik != null) pnlIcerik.Invalidate(true);
+            DetayGoster11();
+            Invalidate(true);
+        }
+        finally { temaIsleniyor = false; }
+    }
+
+    // =====================================================================
+    //  TOAST
+    // =====================================================================
+    void Toast(string mesaj, Color renk)
+    {
+        if (pnlToast == null) return;
+        lblToast.Text = mesaj;
+        pnlToast.BackColor = Tema.Karistir(Tema.Yuzey, renk, 0.22);
+        lblToast.ForeColor = renk;
+        pnlToast.Visible = true;
+        pnlToast.BringToFront();
+        KonumlanToast();
+        toastTimer.Stop();
+        toastTimer.Start();
+    }
+
+    void KonumlanToast()
+    {
+        if (pnlToast == null) return;
+        pnlToast.Location = new Point(Math.Max(8, ClientSize.Width - pnlToast.Width - 26), 14);
+    }
+
+    // =====================================================================
+    //  PROFIL SABLONLARI
+    // =====================================================================
+    void ProfilleriDoldur()
+    {
+        if (cbProfil == null) return;
+        cbProfil.Items.Clear();
+        string dir = Path.Combine(KOK, "secimler");
+        if (Directory.Exists(dir))
+            foreach (var d in Directory.GetFiles(dir, "*.json").OrderBy(x => x))
+                cbProfil.Items.Add(Path.GetFileNameWithoutExtension(d));
+        if (cbProfil.Items.Count > 0) cbProfil.SelectedIndex = 0;
+    }
+
+    void ProfilKaydet()
+    {
+        var isaret = entries.Where(e => e.Hedef != e.On).ToList();
+        if (isaret.Count == 0) { Toast("Kaydedilecek işaret yok.", Tema.Uyari); return; }
+        string ad = InputBox("Profil adı:", "Profil kaydet", "profil");
+        if (string.IsNullOrEmpty(ad)) return;
+        string dir = Path.Combine(KOK, "secimler");
+        Directory.CreateDirectory(dir);
+        var liste = isaret.Select(e => new Dictionary<string, object> { { "pkg", e.PkgName }, { "hedef", e.Hedef } }).ToList();
+        string dosya = Path.Combine(dir, Regex.Replace(ad, "[^\\w\\s-]+", "_").Trim() + ".json");
+        File.WriteAllText(dosya, new JavaScriptSerializer().Serialize(liste), new UTF8Encoding(false));
+        ProfilleriDoldur();
+        Toast("Profil kaydedildi: " + ad, Tema.Basari);
+    }
+
+    void ProfilYukle()
+    {
+        string ad = cbProfil == null ? null : cbProfil.SelectedItem as string;
+        if (ad == null) { Toast("Kayıtlı profil yok.", Tema.Uyari); return; }
+        string dosya = Path.Combine(KOK, "secimler", ad + ".json");
+        if (!File.Exists(dosya)) { Toast("Profil bulunamadı: " + ad, Tema.Hata); return; }
+        var veri = new JavaScriptSerializer().Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(dosya, Encoding.UTF8));
+        int adet = 0;
+        foreach (var v in veri)
+        {
+            string pkg = v["pkg"].ToString();
+            bool hedef = Convert.ToBoolean(v["hedef"]);
+            foreach (var e in entries)
+                if (e.PkgName == pkg && e.On != hedef) { e.Hedef = hedef; adet++; }
+        }
+        PaketleriDoldur11();
+        Toast(adet + " paket işaretlendi. Uygula ile uygula.", Tema.Vurgu);
+    }
+
+    void ProfilSil()
+    {
+        string ad = cbProfil == null ? null : cbProfil.SelectedItem as string;
+        if (ad == null) return;
+        if (MessageBox.Show("\"" + ad + "\" profili silinsin mi?", "Profil sil", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { File.Delete(Path.Combine(KOK, "secimler", ad + ".json")); } catch { }
+        ProfilleriDoldur();
+        Toast("Profil silindi: " + ad, Tema.Uyari);
+    }
+
+    // =====================================================================
+    //  KOMUT PALETI
+    // =====================================================================
+    void KomutlariKur()
+    {
+        komutlar = new List<Komut>();
+        komutlar.Add(new Komut("Cihazları yenile (F5)", CihazlariYenile));
+        komutlar.Add(new Komut("Değişiklikleri uygula (Ctrl+Enter)", Uygula));
+        komutlar.Add(new Komut("Tüm reklamları kapat", TumReklamlar));
+        komutlar.Add(new Komut("Seçim kaydet (eski)", SecimKaydet));
+        komutlar.Add(new Komut("Seçim yükle (eski)", SecimYukle));
+        komutlar.Add(new Komut("Çözünürlük ayarla", CozunurlukDialog));
+        komutlar.Add(new Komut("Yazı boyutu", YaziDialog));
+        komutlar.Add(new Komut("AOD aç/kapat", delegate { AodDress(true); }));
+        komutlar.Add(new Komut("Dressroom aç/kapat", delegate { AodDress(false); }));
+        komutlar.Add(new Komut("Cihaz durumu", CihazDurumu));
+        komutlar.Add(new Komut("Yeniden başlat menüsü", YenidenBaslatMenu));
+        komutlar.Add(new Komut("TWRP: dosya yükle", KurtarmaDosyaYukle));
+        komutlar.Add(new Komut("TWRP: yedekle", KurtarmaYedekle));
+        komutlar.Add(new Komut("TWRP: cache temizle", KurtarmaCacheTemizle));
+        komutlar.Add(new Komut("Uygulamalar (APK)", UygulamalarGom));
+        komutlar.Add(new Komut("Hesaplar", HesaplarGom));
+        komutlar.Add(new Komut("Ekran: Cihazlar", delegate { EkranSec("cihazlar"); }));
+        komutlar.Add(new Komut("Ekran: Paketler", delegate { EkranSec("paketler"); }));
+        komutlar.Add(new Komut("Ekran: Araçlar", delegate { EkranSec("araclar"); }));
+        komutlar.Add(new Komut("Ekran: Ayarlar", delegate { EkranSec("ayarlar"); }));
+        komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
+        komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));
+        komutlar.Add(new Komut("Logu kopyala", delegate { try { Clipboard.SetText(txtLog.Text); } catch { } }));
+        komutlar.Add(new Komut("Profil kaydet", ProfilKaydet));
+        komutlar.Add(new Komut("Profil yükle", ProfilYukle));
+    }
+
+    void KomutPaletiAc()
+    {
+        if (komutlar == null) KomutlariKur();
+        var f = new Form
+        {
+            Text = "Komut paleti",
+            Width = 540,
+            Height = 420,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ShowInTaskbar = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin,
+            KeyPreview = true
+        };
+        var tb = new TextBox { Dock = DockStyle.Top, Font = new Font("Segoe UI", 11f), BorderStyle = BorderStyle.FixedSingle, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        var lb = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Font = Tema.FontGovde, IntegralHeight = false, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        f.Controls.Add(lb);
+        f.Controls.Add(tb);
+        Action doldur = delegate
+        {
+            string q = tb.Text.Trim().ToLowerInvariant();
+            lb.BeginUpdate();
+            lb.Items.Clear();
+            foreach (var k in komutlar)
+                if (q.Length == 0 || k.Ad.ToLowerInvariant().Contains(q)) lb.Items.Add(k);
+            lb.EndUpdate();
+            if (lb.Items.Count > 0) lb.SelectedIndex = 0;
+        };
+        tb.TextChanged += delegate { doldur(); };
+        Action calistir = delegate
+        {
+            var k = lb.SelectedItem as Komut;
+            if (k == null) return;
+            f.Close();
+            try { k.Islem(); } catch (Exception ex) { Log("HATA: " + ex.Message); }
+        };
+        tb.KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; calistir(); }
+            else if (e.KeyCode == Keys.Down)
+            {
+                e.SuppressKeyPress = true;
+                if (lb.Items.Count > 0) lb.SelectedIndex = Math.Min(lb.SelectedIndex + 1, lb.Items.Count - 1);
+            }
+            else if (e.KeyCode == Keys.Up)
+            {
+                e.SuppressKeyPress = true;
+                if (lb.Items.Count > 0) lb.SelectedIndex = Math.Max(lb.SelectedIndex - 1, 0);
+            }
+            else if (e.KeyCode == Keys.Escape) f.Close();
+        };
+        lb.DoubleClick += delegate { calistir(); };
+        doldur();
+        f.ShowDialog(this);
+    }
+
+    // =====================================================================
+    //  APK SURUKLE-BIRAK / KUR
+    // =====================================================================
+    bool ApkKur(string dosya)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Hata); Log("APK kurulum: cihaz seçilmedi."); return false; }
+        bool apk = dosya.EndsWith(".apk", StringComparison.OrdinalIgnoreCase);
+        bool apks = dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase);
+        if (!apk && !apks) { Toast("Yalnızca .apk / .apks sürükleyebilirsiniz.", Tema.Uyari); return false; }
+        if (MessageBox.Show(Path.GetFileName(dosya) + "\n\n" + secilen.Serial + " cihazına kurulsun mu?", "APK kur", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        string ozet = "";
+        if (apks)
+        {
+            string gecici = Path.Combine(Path.GetTempPath(), "gsm_apks_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(gecici);
+            try
+            {
+                ZipFile.ExtractToDirectory(dosya, gecici);
+                var apklar = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).ToList();
+                if (apklar.Count == 0) { Toast("APKS içinde APK yok.", Tema.Hata); return false; }
+                var args = new List<string> { "-s", secilen.Serial, "install-multiple" };
+                args.AddRange(apklar);
+                ozet = string.Join(" | ", RunAdb(args.ToArray()).Where(x => !string.IsNullOrEmpty(x)));
+            }
+            catch (Exception ex) { Toast("APKS açma hatası.", Tema.Hata); Log("APKS açma hatası: " + ex.Message); return false; }
+            finally { try { Directory.Delete(gecici, true); } catch { } }
+        }
+        else
+        {
+            ozet = string.Join(" | ", RunAdb("-s", secilen.Serial, "install", "-r", dosya).Where(x => !string.IsNullOrEmpty(x)));
+        }
+        Log("APK kurulum: " + ozet);
+        bool tamam = ozet.ToLowerInvariant().Contains("success");
+        Toast(tamam ? "APK kuruldu." : "Kurulum tamamlanmadı (logu kontrol et).", tamam ? Tema.Basari : Tema.Uyari);
+        PaketleriYukle();
+        return tamam;
+    }
+
+    // =====================================================================
+    //  YEDEK ONIZLEME
+    // =====================================================================
+    bool YedekOnizle(List<GuiEnt> plan)
+    {
+        var f = new Form
+        {
+            Text = "Değişiklik önizlemesi",
+            Width = 580,
+            Height = 500,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        f.Controls.Add(yer);
+
+        var ust = new Label
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+            Text = "Aşağıdaki " + plan.Count + " paket değişecek. Uygula öncesi otomatik yedek alınacak.\nYedek: yedek\\<Marka>\\<SN>_<Model>\\paket_degisikligi_<zaman>.txt"
+        };
+        yer.Controls.Add(ust, 0, 0);
+
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        lv.Columns.Add("Paket", 380);
+        lv.Columns.Add("İşlem", 130);
+        foreach (var e in plan)
+        {
+            var it = new ListViewItem(e.Label);
+            it.SubItems.Add(e.Hedef ? "AÇILACAK" : "KAPATILACAK");
+            it.ForeColor = e.Hedef ? Tema.Basari : Tema.Uyari;
+            lv.Items.Add(it);
+        }
+        yer.Controls.Add(lv, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 8, 0, 0) };
+        var evet = new VurguButon { Text = "Yedekle ve uygula", Width = 150, DialogResult = DialogResult.OK };
+        var hayir = new IkincilButon { Text = "Vazgeç", Width = 90, DialogResult = DialogResult.Cancel };
+        alt.Controls.Add(evet);
+        alt.Controls.Add(hayir);
+        yer.Controls.Add(alt, 0, 2);
+        f.AcceptButton = evet;
+        f.CancelButton = hayir;
+        return f.ShowDialog(this) == DialogResult.OK;
+    }
+
+    // =====================================================================
+    //  GOMULU EKRANLAR (ayri pencere yerine icerik alaninda, sekme gibi)
+    // =====================================================================
+    void UygulamalarGom()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (gomuluApp == null || gomuluApp.IsDisposed || gomuluAppSeri != secilen.Serial)
+        {
+            GomuluTemizle("uygulamalar", ref gomuluApp, ref gomuluAppSeri);
+            var f = new AppForm(KOK, secilen.Serial, ApkYukleSurukle);
+            Gom(f, "uygulamalar");
+            gomuluApp = f;
+            gomuluAppSeri = secilen.Serial;
+        }
+        EkranSec("uygulamalar");
+    }
+
+    void HesaplarGom()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (gomuluHesap == null || gomuluHesap.IsDisposed || gomuluHesapSeri != secilen.Serial)
+        {
+            GomuluTemizle("hesaplar", ref gomuluHesap, ref gomuluHesapSeri);
+            var f = new HesapForm(KOK, secilen.Serial);
+            Gom(f, "hesaplar");
+            gomuluHesap = f;
+            gomuluHesapSeri = secilen.Serial;
+        }
+        EkranSec("hesaplar");
+    }
+
+    void Gom(Form f, string ekran)
+    {
+        f.TopLevel = false;
+        f.FormBorderStyle = FormBorderStyle.None;
+        f.Dock = DockStyle.Fill;
+        f.FormClosed += delegate
+        {
+            try { var y = GomYer(ekran); if (y != null) y.Controls.Remove(f); } catch { }
+            if (gomuluApp == f) { gomuluApp = null; gomuluAppSeri = null; }
+            if (gomuluHesap == f) { gomuluHesap = null; gomuluHesapSeri = null; }
+        };
+        var yer = GomYer(ekran);
+        if (yer == null) return;
+        yer.Controls.Add(f);
+        f.Show();
+        Tema.Uygula(f);
+        if (ekran == "uygulamalar")
+        {
+            SurukleBirak(f, ApkYukleSurukle);
+            foreach (Control k in TumKontroller(f)) SurukleBirak(k, ApkYukleSurukle);
+        }
+    }
+
+    void GomuluTemizle(string ekran, ref Form gomulu, ref string seri)
+    {
+        if (gomulu != null)
+        {
+            try { gomulu.Dispose(); } catch { }
+            gomulu = null;
+        }
+        seri = null;
+        var yer = GomYer(ekran);
+        if (yer != null) yer.Controls.Clear();
+    }
+
+    Panel GomYer(string ekran)
+    {
+        if (ekran == "uygulamalar" && pnlUygulamaGom != null) return pnlUygulamaGom;
+        Panel p;
+        return ekranlar.TryGetValue(ekran, out p) ? p : null;
+    }
+
+    void GomuluCihazDegisti()
+    {
+        bool uyg = aktifEkran == "uygulamalar";
+        bool hes = aktifEkran == "hesaplar";
+        GomuluTemizle("uygulamalar", ref gomuluApp, ref gomuluAppSeri);
+        GomuluTemizle("hesaplar", ref gomuluHesap, ref gomuluHesapSeri);
+        if (uyg) UygulamalarGom();
+        else if (hes) HesaplarGom();
+    }
+
+    // =====================================================================
+    //  APK YUKLEME ALANI (Uygulamalar ekraninin ustu)
+    // =====================================================================
+    void KurUygulamaEkrani()
+    {
+        var p = ekranlar["uygulamalar"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        p.Controls.Add(yer);
+
+        apkKarti = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        var baslik = new Label { Text = "APK Yükle", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) };
+        var ipucu = new Label { Text = "APK/APKS dosyasını bu alana sürükleyip bırakın; ardından Uygula ile kurun.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 32), Tag = "alt" };
+        lblApkBekleyen = new Label { Text = "Bekleyen dosya yok.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 56), ForeColor = Tema.AltMetin };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, Padding = new Padding(0, 10, 8, 0) };
+        btnApkSec = new IkincilButon { Text = "Gözat", Width = 86, Height = 28 };
+        btnApkSec.Click += delegate { ApkSecDialog(); };
+        btnApkTemizle = new IkincilButon { Text = "Temizle", Width = 80, Height = 28, Enabled = false };
+        btnApkTemizle.Click += delegate { apkBekleyen = ""; ApkAlaniniGuncelle(); };
+        sag.Controls.Add(btnApkSec);
+        sag.Controls.Add(btnApkTemizle);
+        apkKarti.Controls.Add(sag);
+        apkKarti.Controls.Add(baslik);
+        apkKarti.Controls.Add(ipucu);
+        apkKarti.Controls.Add(lblApkBekleyen);
+        SurukleBirak(apkKarti, ApkYukleSurukle);
+        SurukleBirak(lblApkBekleyen, ApkYukleSurukle);
+        yer.Controls.Add(apkKarti, 0, 0);
+
+        pnlUygulamaGom = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        yer.Controls.Add(pnlUygulamaGom, 0, 1);
+    }
+
+    void ApkSecDialog()
+    {
+        var ofd = new OpenFileDialog { Filter = "APK / APKS|*.apk;*.apks|Tüm dosyalar|*.*", Title = "Kurulacak APK/APKS seçin" };
+        if (ofd.ShowDialog(this) == DialogResult.OK) ApkYukleSurukle(ofd.FileName);
+    }
+
+    void ApkYukleSurukle(string dosya)
+    {
+        if (string.IsNullOrEmpty(dosya)) return;
+        bool apk = dosya.EndsWith(".apk", StringComparison.OrdinalIgnoreCase);
+        bool apks = dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase);
+        if (!apk && !apks) { Toast("Yalnızca .apk / .apks bırakabilirsiniz.", Tema.Uyari); return; }
+        apkBekleyen = dosya;
+        ApkAlaniniGuncelle();
+        Toast("APK hazır: " + Path.GetFileName(dosya) + " · Uygula ile kur.", Tema.Vurgu);
+    }
+
+    void ApkAlaniniGuncelle()
+    {
+        if (lblApkBekleyen != null)
+        {
+            lblApkBekleyen.Text = apkBekleyen.Length == 0 ? "Bekleyen dosya yok." : "Bekleyen: " + Path.GetFileName(apkBekleyen) + "   ·   Uygula ile kur";
+            lblApkBekleyen.ForeColor = apkBekleyen.Length == 0 ? Tema.AltMetin : Tema.Vurgu;
+        }
+        if (btnApkTemizle != null) btnApkTemizle.Enabled = apkBekleyen.Length > 0;
+        EkranSec(aktifEkran);
+    }
+
+    void SurukleBirak(Control c, Action<string> islem)
+    {
+        if (c == null) return;
+        c.AllowDrop = true;
+        c.DragEnter += delegate(object s, DragEventArgs de)
+        {
+            de.Effect = de.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        };
+        c.DragDrop += delegate(object s, DragEventArgs de)
+        {
+            var d = de.Data.GetData(DataFormats.FileDrop) as string[];
+            if (d != null && d.Length > 0) islem(d[0]);
+        };
+    }
+
+    IEnumerable<Control> TumKontroller(Control c)
+    {
+        foreach (Control k in c.Controls)
+        {
+            yield return k;
+            foreach (var alt in TumKontroller(k)) yield return alt;
+        }
+    }
+
+    // =====================================================================
+    //  APK DUZENLE / ANALIZ EKRANI
+    // =====================================================================
+    void KurApkDuzenleEkrani()
+    {
+        var p = ekranlar["apkduzenle"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        var baslik = new Label { Text = "APK Düzenle / Analiz", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) };
+        var ipucu = new Label { Text = "APK/APKS seçin veya sürükleyip bırakın: izinler, reklam SDK'ları, izleyiciler, ABI ve imza bilgisi çıkar.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 32), Tag = "alt" };
+        lblDuzenlenenApk = new Label { Text = "Dosya seçilmedi.", Font = Tema.FontKucuk, AutoSize = false, Width = 600, Height = 18, Location = new Point(14, 56), ForeColor = Tema.AltMetin, AutoEllipsis = true };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, Padding = new Padding(0, 10, 8, 0) };
+        var btnSec = new IkincilButon { Text = "Gözat", Width = 86, Height = 28 };
+        btnSec.Click += delegate { ApkDuzenleSecDialog(); };
+        var btnTemizle = new IkincilButon { Text = "Temizle", Width = 80, Height = 28 };
+        btnTemizle.Click += delegate
+        {
+            duzenlenenApk = "";
+            if (lblDuzenlenenApk != null) lblDuzenlenenApk.Text = "Dosya seçilmedi.";
+            if (txtApkRapor != null) txtApkRapor.Text = "Bir APK seçin veya sürükleyip bırakın.";
+        };
+        sag.Controls.Add(btnSec);
+        sag.Controls.Add(btnTemizle);
+        kart.Controls.Add(sag);
+        kart.Controls.Add(baslik);
+        kart.Controls.Add(ipucu);
+        kart.Controls.Add(lblDuzenlenenApk);
+        SurukleBirak(kart, ApkDuzenleSurukle);
+        SurukleBirak(lblDuzenlenenApk, ApkDuzenleSurukle);
+        yer.Controls.Add(kart, 0, 0);
+
+        var raporKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey, Padding = new Padding(10) };
+        txtApkRapor = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None, Text = "Bir APK seçin veya sürükleyip bırakın." };
+        raporKart.Controls.Add(txtApkRapor);
+        SurukleBirak(txtApkRapor, ApkDuzenleSurukle);
+        yer.Controls.Add(raporKart, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+        var btnKur = new IkincilButon { Text = "Cihaza kur", Width = 90, Height = 28 };
+        btnKur.Click += delegate { if (duzenlenenApk.Length > 0) ApkKur(duzenlenenApk); else Toast("Önce APK seçin.", Tema.Uyari); };
+        var btnDuzenle = new IkincilButon { Text = "Düzenle (APKEditor)", Width = 120, Height = 28 };
+        btnDuzenle.Click += delegate { ApkEditorAc(); };
+        var btnDerle = new IkincilButon { Text = "Derle", Width = 60, Height = 28 };
+        btnDerle.Click += delegate { ApkEditorDerle(); };
+        var btnSmaliAc = new IkincilButon { Text = "Smali aç", Width = 84, Height = 28 };
+        btnSmaliAc.Click += delegate { SmaliAc(); };
+        var btnSmaliDerle = new IkincilButon { Text = "Smali derle", Width = 96, Height = 28 };
+        btnSmaliDerle.Click += delegate { SmaliDerle(); };
+        var btnImzala = new IkincilButon { Text = "İmzala", Width = 64, Height = 28 };
+        btnImzala.Click += delegate { Imzala(); };
+        var btnGeri = new IkincilButon { Text = "APKS geri yükle", Width = 110, Height = 28 };
+        btnGeri.Click += delegate { ApksGeriYukle(); };
+        var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 86, Height = 28 };
+        btnKlasor.Click += delegate
+        {
+            if (sonDuzenlemeKlasoru.Length > 0 && Directory.Exists(sonDuzenlemeKlasoru)) { try { Process.Start("explorer.exe", sonDuzenlemeKlasoru); } catch { } }
+            else Toast("Henüz düzenleme klasörü yok - önce Düzenle/Smali aç.", Tema.Uyari);
+        };
+        var btnKopyala = new IkincilButon { Text = "Raporu kopyala", Width = 100, Height = 28 };
+        btnKopyala.Click += delegate { try { Clipboard.SetText(txtApkRapor.Text); Toast("Rapor kopyalandı.", Tema.Basari); } catch { } };
+        alt.Controls.Add(btnKur);
+        alt.Controls.Add(btnDuzenle);
+        alt.Controls.Add(btnDerle);
+        alt.Controls.Add(btnSmaliAc);
+        alt.Controls.Add(btnSmaliDerle);
+        alt.Controls.Add(btnImzala);
+        alt.Controls.Add(btnGeri);
+        alt.Controls.Add(btnKlasor);
+        alt.Controls.Add(btnKopyala);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void ApkDuzenleSecDialog()
+    {
+        var ofd = new OpenFileDialog { Filter = "APK / APKS|*.apk;*.apks|Tüm dosyalar|*.*", Title = "İncelenecek APK/APKS seçin" };
+        if (ofd.ShowDialog(this) == DialogResult.OK) ApkDuzenleSurukle(ofd.FileName);
+    }
+
+    void ApkDuzenleSurukle(string dosya)
+    {
+        if (string.IsNullOrEmpty(dosya) || !File.Exists(dosya)) return;
+        bool apk = dosya.EndsWith(".apk", StringComparison.OrdinalIgnoreCase);
+        bool apks = dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase);
+        if (!apk && !apks) { Toast("Yalnızca .apk / .apks inceleyebilirsiniz.", Tema.Uyari); return; }
+        duzenlenenApk = dosya;
+        if (lblDuzenlenenApk != null) lblDuzenlenenApk.Text = Path.GetFileName(dosya);
+        ApkDuzenleRapor();
+    }
+
+    void ApkDuzenleRapor()
+    {
+        if (txtApkRapor == null) return;
+        if (duzenlenenApk.Length == 0 || !File.Exists(duzenlenenApk)) { txtApkRapor.Text = "Bir APK seçin veya sürükleyip bırakın."; return; }
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            string incelenecek = duzenlenenApk;
+            string gecici = null;
+            if (duzenlenenApk.EndsWith(".apks", StringComparison.OrdinalIgnoreCase))
+            {
+                gecici = Path.Combine(Path.GetTempPath(), "gsm_analiz_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(gecici);
+                ZipFile.ExtractToDirectory(duzenlenenApk, gecici);
+                var ilk = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).FirstOrDefault();
+                if (ilk != null) incelenecek = ilk;
+            }
+            var r = ApkAnaliz.Incele(incelenecek);
+            txtApkRapor.Text = RaporMetni(r);
+            if (gecici != null) { try { Directory.Delete(gecici, true); } catch { } }
+        }
+        catch (Exception ex) { txtApkRapor.Text = "HATA: " + ex.Message; }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    static bool TehlikeliIzin(string iz)
+    {
+        string[] t = { "CAMERA", "RECORD_AUDIO", "READ_SMS", "SEND_SMS", "RECEIVE_SMS", "READ_CONTACTS", "WRITE_CONTACTS", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "READ_PHONE_STATE", "READ_CALL_LOG", "MANAGE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "REQUEST_INSTALL_PACKAGES", "BIND_ACCESSIBILITY_SERVICE", "QUERY_ALL_PACKAGES", "POST_NOTIFICATIONS", "READ_MEDIA" };
+        return t.Any(x => iz.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    string RaporMetni(ApkRapor r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("DOSYA");
+        sb.AppendLine("  " + Path.GetFileName(r.Dosya));
+        sb.AppendLine("  " + (r.Boyut / 1024.0 / 1024.0).ToString("0.0") + " MB · " + r.DosyaSayisi + " dosya · " + r.DexSayisi + " dex" + (r.KaynakVar ? " · resources.arsc" : ""));
+        if (r.Hata.Length > 0) { sb.AppendLine(); sb.AppendLine("HATA: " + r.Hata); }
+        sb.AppendLine();
+        sb.AppendLine("PAKET");
+        sb.AppendLine("  Ad: " + r.PaketAdi);
+        sb.AppendLine("  Sürüm: " + r.SurumAdi + " (" + r.SurumKodu + ")");
+        sb.AppendLine("  Min SDK: " + (r.MinSdk < 0 ? "-" : r.MinSdk.ToString()) + "   Hedef SDK: " + (r.TargetSdk < 0 ? "-" : r.TargetSdk.ToString()));
+        sb.AppendLine("  İmza: " + (r.Imzalar.Count == 0 ? "META-INF imzası yok (v2/v3 imzalı olabilir)" : string.Join(", ", r.Imzalar.ToArray())));
+        sb.AppendLine("  ABI: " + (r.AbiListesi.Count == 0 ? "-" : string.Join(", ", r.AbiListesi.ToArray())));
+        sb.AppendLine();
+        sb.AppendLine("İZİNLER (" + r.Izinler.Count + ")");
+        if (r.Izinler.Count == 0) sb.AppendLine("  okunamadı / izin yok");
+        foreach (var iz in r.Izinler)
+            sb.AppendLine("  " + (TehlikeliIzin(iz) ? "[!] " : "    ") + iz.Replace("android.permission.", ""));
+        sb.AppendLine();
+        sb.AppendLine("REKLAM SDK'LARI (" + r.ReklamSdk.Count + ")");
+        if (r.ReklamSdk.Count == 0) sb.AppendLine("  tespit edilmedi");
+        foreach (var s in r.ReklamSdk) sb.AppendLine("  • " + s);
+        sb.AppendLine();
+        sb.AppendLine("İZLEME / ANALİTİK (" + r.Izleyici.Count + ")");
+        if (r.Izleyici.Count == 0) sb.AppendLine("  tespit edilmedi");
+        foreach (var s in r.Izleyici) sb.AppendLine("  • " + s);
+        sb.AppendLine();
+        sb.AppendLine("DÜZENLEME ARAÇLARI");
+        sb.AppendLine("  Java: " + (KomutVar("java") ? "VAR" : "yok"));
+        sb.AppendLine("  APKEditor.jar: " + (ApkEditorJar() != null ? "VAR" : "yok"));
+        sb.AppendLine("  apktool (smali açma): " + (ApktoolJar() != null ? "VAR (jar)" : (KomutVar("apktool") ? "VAR" : "yok")));
+        sb.AppendLine("  apksigner / uber-apk-signer (imzalama): " + (UberApkSigner() != null ? "VAR (jar)" : (KomutVar("apksigner") ? "VAR" : "yok")));
+        sb.AppendLine();
+        sb.AppendLine("NOTLAR");
+        sb.AppendLine("  • [!] = hassas izin (kamera, mikrofon, SMS, konum vb.)");
+        sb.AppendLine("  • Reklam SDK'sını kaldırmak smali düzenleme + yeniden imzalama gerektirir.");
+        sb.AppendLine("  • Ücretli özellik / lisans kısıtlamalarını aşma desteği verilmez.");
+        sb.AppendLine("  • En etkili reklam çözümü: Araçlar > Reklam engelleme (DNS).");
+        return sb.ToString();
+    }
+
+    // =====================================================================
+    //  DNS REKLAM ENGELLEME
+    // =====================================================================
+    void DnsAyarla(bool ac)
+    {
+        if (secilen == null) { Log("Önce cihaz seçin."); return; }
+        string mod = Shell("settings get global private_dns_mode").Trim();
+        string host = Shell("settings get global private_dns_specifier").Trim();
+        string mevcut = "Mevcut: " + (mod.Length > 0 ? mod : "-") + (host.Length > 0 ? " / " + host : "");
+        string soru = ac
+            ? "Özel DNS ile reklam engelleme AÇILSIN mı?\ndns.adguard.com\n\n" + mevcut
+            : "Özel DNS reklam engelleme KAPATILSIN mı?\n\n" + mevcut;
+        if (MessageBox.Show(soru, "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        Yedekle(ac ? "dns_ac" : "dns_kapat");
+        if (ac)
+        {
+            Invoke("settings put global private_dns_mode hostname");
+            Invoke("settings put global private_dns_specifier dns.adguard.com");
+            Log("Özel DNS açıldı: dns.adguard.com (reklam engelleme).");
+            Toast("Reklam engelleme açıldı (özel DNS).", Tema.Basari);
+        }
+        else
+        {
+            Invoke("settings put global private_dns_mode off");
+            Log("Özel DNS kapatıldı.");
+            Toast("Reklam engelleme kapatıldı.", Tema.Uyari);
+        }
+    }
+
+    // =====================================================================
+    //  APK DUZENLEME ARACLARI (APKEditor)
+    // =====================================================================
+    bool AracCalistir(string dosya, string argumanlar, out string cikti)
+    {
+        cikti = "";
+        try
+        {
+            var psi = new ProcessStartInfo(dosya, argumanlar);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            var p = Process.Start(psi);
+            var tOut = p.StandardOutput.ReadToEndAsync();
+            var tErr = p.StandardError.ReadToEndAsync();
+            p.WaitForExit();
+            string o = "", e = "";
+            try { o = tOut.Result; } catch { }
+            try { e = tErr.Result; } catch { }
+            cikti = (o + "\n" + e).Trim();
+            return p.ExitCode == 0;
+        }
+        catch (Exception ex) { cikti = ex.Message; return false; }
+    }
+
+    bool KomutVar(string ad)
+    {
+        string cikti;
+        return AracCalistir("where.exe", ad, out cikti);
+    }
+
+    string ApkEditorJar()
+    {
+        string j = Path.Combine(KOK, "apks", "APKEditor.jar");
+        if (File.Exists(j)) return j;
+        j = Path.Combine(Path.GetDirectoryName(KOK) ?? "", "apks", "APKEditor.jar");
+        return File.Exists(j) ? j : null;
+    }
+
+    string UberApkSigner()
+    {
+        string j = Path.Combine(KOK, "apks", "uber-apk-signer.jar");
+        return File.Exists(j) ? j : null;
+    }
+
+    void ApkEditorAc()
+    {
+        if (duzenlenenApk.Length == 0 || !File.Exists(duzenlenenApk)) { Toast("Önce APK seçin.", Tema.Uyari); return; }
+        string jar = ApkEditorJar();
+        if (jar == null) { Toast("APKEditor.jar bulunamadı.", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        string hedef = Path.Combine(Path.GetDirectoryName(duzenlenenApk), Path.GetFileNameWithoutExtension(duzenlenenApk) + "_duzenle");
+        if (Directory.Exists(hedef))
+        {
+            if (MessageBox.Show("Düzenleme klasörü zaten var:\n" + hedef + "\n\nÜzerine yazılsın mı?", "APKEditor", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            try { Directory.Delete(hedef, true); } catch (Exception ex) { Toast("Klasör silinemedi: " + ex.Message, Tema.Hata); return; }
+        }
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" d -i \"" + duzenlenenApk + "\" -o \"" + hedef + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("APKEditor aç: " + (ok ? "tamam" : "HATA") + " -> " + hedef);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (!ok) { Toast("APKEditor ile açılamadı (log).", Tema.Hata); return; }
+        sonDuzenlemeKlasoru = hedef;
+        Toast("Düzenleme klasörü hazır.", Tema.Basari);
+        try { Process.Start("explorer.exe", hedef); } catch { }
+    }
+
+    void ApkEditorDerle()
+    {
+        if (sonDuzenlemeKlasoru.Length == 0 || !Directory.Exists(sonDuzenlemeKlasoru)) { Toast("Önce 'Düzenle' ile klasör oluşturun.", Tema.Uyari); return; }
+        string jar = ApkEditorJar();
+        if (jar == null) { Toast("APKEditor.jar bulunamadı.", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        string hedef = sonDuzenlemeKlasoru.TrimEnd('\\') + "_yeni.apk";
+        if (File.Exists(hedef) && MessageBox.Show("Çıktı zaten var:\n" + hedef + "\n\nÜzerine yazılsın mı?", "APKEditor", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" b -i \"" + sonDuzenlemeKlasoru + "\" -o \"" + hedef + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("APKEditor derle: " + (ok ? "tamam" : "HATA") + " -> " + hedef);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (!ok) { Toast("Derleme başarısız (log).", Tema.Hata); return; }
+        sonUretilenApk = hedef;
+        ImzalaDosya(hedef);
+    }
+
+    string ApktoolJar()
+    {
+        string j = Path.Combine(KOK, "apks", "apktool.jar");
+        if (File.Exists(j)) return j;
+        j = Path.Combine(Path.GetDirectoryName(KOK) ?? "", "apks", "apktool.jar");
+        return File.Exists(j) ? j : null;
+    }
+
+    void SmaliAc()
+    {
+        if (duzenlenenApk.Length == 0 || !File.Exists(duzenlenenApk)) { Toast("Önce APK seçin.", Tema.Uyari); return; }
+        string jar = ApktoolJar();
+        if (jar == null) { Toast("apktool.jar bulunamadı.", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        string hedef = Path.Combine(Path.GetDirectoryName(duzenlenenApk), Path.GetFileNameWithoutExtension(duzenlenenApk) + "_smali");
+        if (Directory.Exists(hedef))
+        {
+            if (MessageBox.Show("Smali klasörü zaten var:\n" + hedef + "\n\nÜzerine yazılsın mı?", "apktool", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            try { Directory.Delete(hedef, true); } catch (Exception ex) { Toast("Klasör silinemedi: " + ex.Message, Tema.Hata); return; }
+        }
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" d -f -o \"" + hedef + "\" \"" + duzenlenenApk + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("Smali aç: " + (ok ? "tamam" : "HATA") + " -> " + hedef);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (!ok) { Toast("apktool ile açılamadı (log).", Tema.Hata); return; }
+        sonDuzenlemeKlasoru = hedef;
+        sonUretilenApk = "";
+        Toast("Smali klasörü hazır. Reklam kodunu burada düzenleyin.", Tema.Basari);
+        try { Process.Start("explorer.exe", hedef); } catch { }
+    }
+
+    void SmaliDerle()
+    {
+        if (sonDuzenlemeKlasoru.Length == 0 || !Directory.Exists(sonDuzenlemeKlasoru)) { Toast("Önce 'Smali aç' ile klasör oluşturun.", Tema.Uyari); return; }
+        string jar = ApktoolJar();
+        if (jar == null) { Toast("apktool.jar bulunamadı.", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        string hedef = sonDuzenlemeKlasoru.TrimEnd('\\') + "_smali.apk";
+        if (File.Exists(hedef) && MessageBox.Show("Çıktı zaten var:\n" + hedef + "\n\nÜzerine yazılsın mı?", "apktool", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" b -o \"" + hedef + "\" \"" + sonDuzenlemeKlasoru + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("Smali derle: " + (ok ? "tamam" : "HATA") + " -> " + hedef);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (!ok) { Toast("Derleme başarısız (log).", Tema.Hata); return; }
+        sonUretilenApk = hedef;
+        ImzalaDosya(hedef);
+    }
+
+    void Imzala()
+    {
+        if (sonUretilenApk.Length == 0 || !File.Exists(sonUretilenApk))
+        {
+            if (duzenlenenApk.Length > 0 && File.Exists(duzenlenenApk)) sonUretilenApk = duzenlenenApk;
+            else { Toast("İmzalanacak APK yok - önce Derle / Smali derle.", Tema.Uyari); return; }
+        }
+        ImzalaDosya(sonUretilenApk);
+    }
+
+    void ImzalaDosya(string apk)
+    {
+        string jar = UberApkSigner();
+        if (jar == null) { Toast("uber-apk-signer.jar bulunamadı.", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" -a \"" + apk + "\" -o \"" + Path.GetDirectoryName(apk) + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("İmzalama: " + (ok ? "tamam" : "HATA") + " -> " + apk);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (ok) Toast("APK imzalandı - imzalı dosya log'da.", Tema.Basari);
+        else Toast("İmzalama başarısız (log).", Tema.Hata);
+    }
+
+    // Yedek listesini goster; secilen yedegi APK + veri olarak geri yukle
+    void ApksGeriYukle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var girdiler = new List<YedekGirdi>();
+        string kok = Path.Combine(KOK, "yedek");
+        if (Directory.Exists(kok))
+        {
+            foreach (var apks in Directory.GetFiles(kok, "*.apks", SearchOption.AllDirectories))
+            {
+                string klasor = Path.GetDirectoryName(apks);
+                string veri = Directory.Exists(Path.Combine(klasor, "veri"))
+                    ? Directory.GetFiles(Path.Combine(klasor, "veri"), "*.tgz").OrderByDescending(x => File.GetLastWriteTime(x)).FirstOrDefault()
+                    : null;
+                girdiler.Add(new YedekGirdi { Uygulama = Path.GetFileName(klasor), Apks = apks, Veri = veri, Tarih = File.GetLastWriteTime(apks) });
+            }
+        }
+        girdiler = girdiler.OrderByDescending(x => x.Tarih).ToList();
+        if (girdiler.Count == 0) { Toast("yedek klasöründe .apks yedeği bulunamadı.", Tema.Uyari); return; }
+
+        var f = new Form
+        {
+            Text = "Yedekten geri yükle",
+            Width = 800,
+            Height = 480,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(10) };
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        f.Controls.Add(yer);
+
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        lv.Columns.Add("Uygulama", 320);
+        lv.Columns.Add("APK", 60);
+        lv.Columns.Add("Veri", 190);
+        lv.Columns.Add("Tarih", 130);
+        foreach (var g in girdiler)
+        {
+            var it = new ListViewItem(g.Uygulama);
+            it.SubItems.Add("var");
+            it.SubItems.Add(g.Veri != null ? Path.GetFileName(g.Veri) : "-");
+            it.SubItems.Add(g.Tarih.ToString("dd.MM.yyyy HH:mm"));
+            it.Tag = g;
+            lv.Items.Add(it);
+        }
+        if (lv.Items.Count > 0) lv.Items[0].Selected = true;
+        yer.Controls.Add(lv, 0, 0);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill };
+        var btnGeri = new VurguButon { Text = "Geri yükle", Width = 110 };
+        var btnGozat = new IkincilButon { Text = "Gözat...", Width = 90 };
+        var btnIptal = new IkincilButon { Text = "Vazgeç", Width = 90, DialogResult = DialogResult.Cancel };
+        alt.Controls.Add(btnGeri);
+        alt.Controls.Add(btnGozat);
+        alt.Controls.Add(btnIptal);
+        yer.Controls.Add(alt, 0, 1);
+        f.CancelButton = btnIptal;
+
+        Action<string, bool, string> islem = delegate(string apks, bool otomatik, string veri)
+        {
+            f.Hide();
+            try { ApksGeriYukleDosya(apks, otomatik, veri); }
+            finally { f.Close(); }
+        };
+        btnGeri.Click += delegate
+        {
+            if (lv.SelectedItems.Count == 0) { Toast("Listeden bir yedek seçin.", Tema.Uyari); return; }
+            var g = lv.SelectedItems[0].Tag as YedekGirdi;
+            if (g == null) return;
+            string mesaj = g.Uygulama + "\n\nAPK geri yüklenecek";
+            mesaj += g.Veri != null ? " ve uygulama verisi de (root ile) geri yüklenecek." : " (veri yedeği yok).";
+            mesaj += "\n\nDevam edilsin mi?";
+            if (MessageBox.Show(mesaj, "Geri yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            islem(g.Apks, true, g.Veri);
+        };
+        lv.DoubleClick += delegate { btnGeri.PerformClick(); };
+        btnGozat.Click += delegate
+        {
+            var ofd = new OpenFileDialog { Filter = "APKS arşivi|*.apks|Tüm dosyalar|*.*", Title = "Geri yüklenecek .apks seçin" };
+            if (ofd.ShowDialog(f) == DialogResult.OK) islem(ofd.FileName, false, null);
+        };
+        f.ShowDialog(this);
+    }
+
+    // Tek bir .apks dosyasini (imza korunarak) geri yukle. otomatik=true: onay sorulmadan, hazir veri varsa veriyi de yukle.
+    void ApksGeriYukleDosya(string apksDosya, bool otomatik, string hazirVeri)
+    {
+        string gecici = Path.Combine(Path.GetTempPath(), "gsm_restore_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(gecici);
+            ZipFile.ExtractToDirectory(apksDosya, gecici);
+            var tumu = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).ToList();
+            if (tumu.Count == 0) { Toast("Arşivde APK yok.", Tema.Hata); return; }
+            var apklar = CihazaUygunApklar(tumu);
+            string baseApk = tumu.FirstOrDefault(x => Path.GetFileName(x).Equals("base.apk", StringComparison.OrdinalIgnoreCase)) ?? tumu[0];
+            string pkg = ApkAnaliz.Incele(baseApk).PaketAdi;
+            if (!otomatik && MessageBox.Show(apklar.Count + " parça " + secilen.Serial + " cihazına geri yüklensin mi?\n\n(İmza korunur; aynı imzalı sürüm üzerine kurulur)", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Cursor = Cursors.WaitCursor;
+            var args = new List<string> { "-s", secilen.Serial, "install-multiple", "-r" };
+            args.AddRange(apklar);
+            string cikti = string.Join(" | ", RunAdb(args.ToArray()).Where(x => !string.IsNullOrEmpty(x)));
+            bool ok = cikti.ToLowerInvariant().Contains("success");
+            if (!ok && cikti.IndexOf("VERSION_DOWNGRADE", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (MessageBox.Show("Sürüm düşürme reddedildi. Zorla (downgrade) denenensin mi?\n\nVeri kaybı / uyumsuzluk riski var.", "Sürüm düşürme", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                {
+                    var args2 = new List<string> { "-s", secilen.Serial, "install-multiple", "-r", "-d" };
+                    args2.AddRange(apklar);
+                    cikti = string.Join(" | ", RunAdb(args2.ToArray()).Where(x => !string.IsNullOrEmpty(x)));
+                    ok = cikti.ToLowerInvariant().Contains("success");
+                }
+            }
+            if (!ok && cikti.IndexOf("UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                Log("İmza uyuşmuyor: cihazdaki sürüm farklı imzalı. Aynı imzalı sürümü geri kurun veya uygulamayı kaldırın (veri kaybı).");
+            if (ok && pkg.Length > 0)
+            {
+                string tgz = hazirVeri;
+                if (!otomatik)
+                {
+                    string veriKlasor = Path.Combine(Path.GetDirectoryName(apksDosya), "veri");
+                    tgz = Directory.Exists(veriKlasor)
+                        ? Directory.GetFiles(veriKlasor, "*.tgz").OrderByDescending(x => File.GetLastWriteTime(x)).FirstOrDefault()
+                        : null;
+                    if (tgz != null && MessageBox.Show("Yedekten veriler de yüklensin mi?\n\n" + Path.GetFileName(tgz), "Veri geri yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) tgz = null;
+                }
+                if (tgz != null)
+                {
+                    if (RootVar()) VeriDosyasindanGeriYukle(pkg, tgz);
+                    else Log("Veri geri yükleme atlandı: root yok.");
+                }
+            }
+            Cursor = Cursors.Default;
+            Log("APKS geri yükle: " + cikti);
+            Toast(ok ? "Geri yükleme tamam." : "Geri yükleme tamamlanmadı (log).", ok ? Tema.Basari : Tema.Uyari);
+        }
+        catch (Exception ex) { Cursor = Cursors.Default; Toast("APKS açma hatası.", Tema.Hata); Log("APKS açma hatası: " + ex.Message); }
+        finally { try { Directory.Delete(gecici, true); } catch { } }
+    }
+
+    // Arşivdeki parçalardan cihaza uymayan ABI / yoğunluk parçalarını ele
+    List<string> CihazaUygunApklar(List<string> apklar)
+    {
+        string abiList = Shell("getprop ro.product.cpu.abilist").Trim();
+        if (abiList.Length == 0) abiList = Shell("getprop ro.product.cpu.abi").Trim();
+        var abiler = abiList.Split(',').Select(x => x.Trim().ToLowerInvariant().Replace('-', '_')).Where(x => x.Length > 0).ToList();
+        var m = Regex.Match(Shell("wm density"), "(\\d+)");
+        int dpi = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+        string bucket = dpi >= 560 ? "xxxhdpi" : dpi >= 400 ? "xxhdpi" : dpi >= 280 ? "xhdpi" : dpi >= 200 ? "hdpi" : "mdpi";
+        string[] abiToken = { "arm64_v8a", "armeabi_v7a", "armeabi", "x86_64", "x86" };
+        string[] yogToken = { "ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi", "tvdpi" };
+        var sonuc = new List<string>();
+        int atilan = 0;
+        foreach (var a in apklar)
+        {
+            string ad = Path.GetFileNameWithoutExtension(a).ToLowerInvariant().Replace('-', '_');
+            string abi = abiToken.FirstOrDefault(x => Regex.IsMatch(ad, "(^|_)" + Regex.Escape(x) + "($|_)"));
+            if (abi != null && !abiler.Contains(abi)) { atilan++; continue; }
+            string yog = yogToken.FirstOrDefault(x => Regex.IsMatch(ad, "(^|_)" + Regex.Escape(x) + "($|_)"));
+            if (yog != null && yog != bucket) { atilan++; continue; }
+            sonuc.Add(a);
+        }
+        if (sonuc.Count == 0) return apklar;
+        if (atilan > 0) Log("Geri yükleme: cihaza uymayan " + atilan + " parça atlandı (ABI/yoğunluk). Cihaz: " + (abiler.Count > 0 ? string.Join(",", abiler.ToArray()) : "?") + " / " + bucket);
+        return sonuc;
+    }
+
+    // Veri tgz dosyasini root ile geri yukle (force-stop + tar + restorecon)
+    void VeriDosyasindanGeriYukle(string pkg, string tgz)
+    {
+        if (!RootVar()) { Toast("Veri geri yükleme için root gerekir.", Tema.Uyari); Log("Veri geri yükleme: root yok."); return; }
+        string uzak = "/sdcard/GSMTuner_restore_" + Guid.NewGuid().ToString("N") + ".tgz";
+        RunAdb("-s", secilen.Serial, "push", tgz, uzak);
+        RunAdb("-s", secilen.Serial, "shell", "am force-stop " + pkg);
+        var r = RunAdb("-s", secilen.Serial, "shell", "su -c 'tar -xzf " + uzak + " -C /'");
+        RunAdb("-s", secilen.Serial, "shell", "su -c 'restorecon -R /data/data/" + pkg + " /data/user_de/0/" + pkg + "'");
+        RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
+        Log("Veri geri yükleme tamam: " + pkg + "  (" + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)) + ")");
+        Toast("Veri geri yükleme tamam.", Tema.Basari);
+    }
+
+    // =====================================================================
+    //  APK KUTUSU (yerel klasordeki APK/APKS/ZIP dosyalarini telefona kur)
+    // =====================================================================
+    string ApkKutusuKlasoru()
+    {
+        string ust = Path.Combine(Path.GetDirectoryName(KOK) ?? "", "Apk-Ksu-vs");
+        string ic = Path.Combine(KOK, "Apk-Ksu-vs");
+        if (Directory.Exists(ust)) return ust;
+        if (Directory.Exists(ic)) return ic;
+        try { Directory.CreateDirectory(ust); return ust; } catch { }
+        return ic;
+    }
+
+    void KurKutuEkrani()
+    {
+        var p = ekranlar["apkkutusu"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        var baslik = new Label { Text = "APK Kutusu", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) };
+        lblKutuYol = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = false, Width = 620, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 300, Padding = new Padding(0, 10, 8, 0) };
+        var bYenile = new IkincilButon { Text = "Yenile", Width = 72, Height = 28 };
+        bYenile.Click += delegate { KutuYenile(); };
+        var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
+        bAc.Click += delegate { try { Process.Start("explorer.exe", ApkKutusuKlasoru()); } catch { } };
+        var bTum = new IkincilButon { Text = "Tümünü seç", Width = 96, Height = 28 };
+        bTum.Click += delegate { KutuSecim(true); };
+        sag.Controls.Add(bYenile);
+        sag.Controls.Add(bAc);
+        sag.Controls.Add(bTum);
+        kart.Controls.Add(sag);
+        kart.Controls.Add(baslik);
+        kart.Controls.Add(lblKutuYol);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvKutu = new ListView { Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvKutu.Columns.Add("Dosya", 360);
+        lvKutu.Columns.Add("Tür", 90);
+        lvKutu.Columns.Add("Boyut", 90);
+        lvKutu.Columns.Add("Tarih", 130);
+        lvKutu.AllowDrop = true;
+        lvKutu.DragEnter += delegate(object s, DragEventArgs de) { if (de.Data.GetDataPresent(DataFormats.FileDrop)) de.Effect = DragDropEffects.Copy; };
+        lvKutu.DragDrop += delegate(object s, DragEventArgs de)
+        {
+            var d = de.Data.GetData(DataFormats.FileDrop) as string[];
+            if (d != null) KutuyaDosyaBirak(d);
+        };
+        lvKutu.SelectedIndexChanged += delegate { KutuBilgiGoster(); };
+        bolKutu = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
+        yer.Controls.Add(bolKutu, 0, 1);
+        bolKutu.Panel1.Controls.Add(lvKutu);
+        var bilgiKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0), BackColor = Tema.Yuzey, Padding = new Padding(8) };
+        txtKutuBilgi = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None, Text = "Bir dosya seçin: içerik bilgisi burada görünür." };
+        bilgiKart.Controls.Add(txtKutuBilgi);
+        bolKutu.Panel2.Controls.Add(bilgiKart);
+        Shown += delegate
+        {
+            try
+            {
+                bolKutu.SplitterDistance = Math.Max(320, (bolKutu.Width * 64) / 100);
+                bolKutu.Panel1MinSize = 280;
+                bolKutu.Panel2MinSize = 240;
+            }
+            catch { }
+        };
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        btnKutuUygula = new VurguButon { Text = "Seçilenleri uygula", Width = 150 };
+        btnKutuUygula.Click += delegate { KutuUygula(); };
+        var bHic = new IkincilButon { Text = "Hiçbirini seçme", Width = 120 };
+        bHic.Click += delegate { KutuSecim(false); };
+        var bGuncelle = new IkincilButon { Text = "Güncelleme kontrolü", Width = 140 };
+        bGuncelle.Click += delegate { GuncellemeKontrol(); };
+        var bIpu = new Label { Text = "APK/APKS kurulur · ZIP/MP3 /sdcard/Download'a gönderilir", Font = Tema.FontKucuk, AutoSize = true, Margin = new Padding(12, 8, 0, 0), Tag = "alt" };
+        alt.Controls.Add(btnKutuUygula);
+        alt.Controls.Add(bHic);
+        alt.Controls.Add(bGuncelle);
+        alt.Controls.Add(bIpu);
+        lblKutuIslem = new Label { Text = "", AutoSize = true, Margin = new Padding(10, 8, 4, 0), Tag = "alt" };
+        pbKutu = new ProgressBar { Width = 180, Height = 18, Visible = false, Margin = new Padding(4, 6, 0, 0) };
+        alt.Controls.Add(lblKutuIslem);
+        alt.Controls.Add(pbKutu);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void KutuYenile()
+    {
+        if (lvKutu == null) return;
+        string klasor = ApkKutusuKlasoru();
+        if (lblKutuYol != null) lblKutuYol.Text = klasor;
+        lvKutu.BeginUpdate();
+        lvKutu.Items.Clear();
+        if (Directory.Exists(klasor))
+        {
+            foreach (var d in Directory.GetFiles(klasor).OrderByDescending(x => File.GetLastWriteTime(x)))
+            {
+                string ext = Path.GetExtension(d).ToLowerInvariant();
+                if (ext != ".apk" && ext != ".apks" && ext != ".zip" && ext != ".mp3") continue;
+                var it = new ListViewItem(Path.GetFileName(d));
+                it.SubItems.Add(ext == ".apk" ? "APK" : (ext == ".apks" ? "APKS" : (ext == ".mp3" ? "MP3" : "ZIP (TWRP)")));
+                it.SubItems.Add((new FileInfo(d).Length / 1024.0 / 1024.0).ToString("0.0") + " MB");
+                it.SubItems.Add(File.GetLastWriteTime(d).ToString("dd.MM.yyyy HH:mm"));
+                it.Tag = d;
+                lvKutu.Items.Add(it);
+            }
+        }
+        lvKutu.EndUpdate();
+    }
+
+    void KutuSecim(bool hepsi)
+    {
+        if (lvKutu == null) return;
+        foreach (ListViewItem it in lvKutu.Items) it.Checked = hepsi;
+    }
+
+    void KutuUygula()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var dosyalar = lvKutu.CheckedItems.Cast<ListViewItem>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+        if (dosyalar.Count == 0) { Toast("Listeden seçim yapın.", Tema.Uyari); return; }
+        string liste = string.Join("\n", dosyalar.Select(Path.GetFileName).Take(12).ToArray()) + (dosyalar.Count > 12 ? "\n..." : "");
+        if (MessageBox.Show(dosyalar.Count + " dosya işlenecek:\n\n" + liste + "\n\nAPK/APKS kurulacak, ZIP/MP3 /sdcard/Download'a gönderilecek. Devam?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        int ok = 0, fail = 0;
+        Cursor = Cursors.WaitCursor;
+        if (btnKutuUygula != null) btnKutuUygula.Enabled = false;
+        if (pbKutu != null) { pbKutu.Visible = true; pbKutu.Minimum = 0; pbKutu.Maximum = dosyalar.Count; pbKutu.Value = 0; }
+        int sira = 0;
+        foreach (var d in dosyalar)
+        {
+            sira++;
+            if (lblKutuIslem != null) lblKutuIslem.Text = sira + "/" + dosyalar.Count + ": " + Path.GetFileName(d);
+            if (pbKutu != null) pbKutu.Value = sira - 1;
+            Application.DoEvents();
+            string ext = Path.GetExtension(d).ToLowerInvariant();
+            if (ext == ".zip" || ext == ".mp3")
+            {
+                RunAdb("-s", secilen.Serial, "shell", "mkdir -p /sdcard/Download");
+                var r = RunAdb("-s", secilen.Serial, "push", d, "/sdcard/Download/");
+                bool z = r.Any(x => x.IndexOf("pushed", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (z) ok++; else fail++;
+                Log((z ? "Gönderildi" : "HATA") + ": " + Path.GetFileName(d) + " -> /sdcard/Download/ " + (z ? "" : string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2))));
+            }
+            else
+            {
+                string ozet;
+                bool b = ApkDosyasiKur(d, out ozet);
+                if (b) ok++; else fail++;
+                Log((b ? "Kuruldu" : "HATA") + ": " + Path.GetFileName(d) + " - " + ozet);
+            }
+            if (pbKutu != null) pbKutu.Value = sira;
+        }
+        if (pbKutu != null) pbKutu.Visible = false;
+        if (lblKutuIslem != null) lblKutuIslem.Text = "";
+        if (btnKutuUygula != null) btnKutuUygula.Enabled = true;
+        Cursor = Cursors.Default;
+        Toast(ok + " başarılı, " + fail + " hatalı.", fail == 0 ? Tema.Basari : Tema.Uyari);
+        PaketleriYukle();
+    }
+
+    // Tek APK/APKS dosyasini kur (onaysiz, toplu islem icin)
+    bool ApkDosyasiKur(string dosya, out string ozet)
+    {
+        ozet = "";
+        if (dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase))
+        {
+            string gecici = Path.Combine(Path.GetTempPath(), "gsm_kutu_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(gecici);
+            try
+            {
+                ZipFile.ExtractToDirectory(dosya, gecici);
+                var apklar = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).ToList();
+                if (apklar.Count == 0) { ozet = "arşivde APK yok"; return false; }
+                var args = new List<string> { "-s", secilen.Serial, "install-multiple", "-r" };
+                args.AddRange(apklar);
+                ozet = string.Join(" | ", RunAdb(args.ToArray()).Where(x => !string.IsNullOrEmpty(x)));
+            }
+            catch (Exception ex) { ozet = ex.Message; return false; }
+            finally { try { Directory.Delete(gecici, true); } catch { } }
+        }
+        else
+        {
+            ozet = string.Join(" | ", RunAdb("-s", secilen.Serial, "install", "-r", dosya).Where(x => !string.IsNullOrEmpty(x)));
+        }
+        return ozet.ToLowerInvariant().Contains("success");
+    }
+
+    void KutuyaDosyaBirak(string[] dosyalar)
+    {
+        if (dosyalar == null || dosyalar.Length == 0) return;
+        string klasor = ApkKutusuKlasoru();
+        foreach (var d in dosyalar)
+        {
+            try
+            {
+                string hedef = Path.Combine(klasor, Path.GetFileName(d));
+                if (File.Exists(hedef) && MessageBox.Show(Path.GetFileName(d) + " zaten var. Üzerine yazılsın mı?", "APK Kutusu", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) continue;
+                File.Copy(d, hedef, true);
+                Log("APK Kutusu'na eklendi: " + hedef);
+            }
+            catch (Exception ex) { Log("Kopyalama hatası: " + ex.Message); }
+        }
+        KutuYenile();
+    }
+
+    void KutuBilgiGoster()
+    {
+        if (txtKutuBilgi == null) return;
+        if (lvKutu.SelectedItems.Count == 0)
+        {
+            txtKutuBilgi.Text = "Bir dosya seçin: içerik bilgisi burada görünür.";
+            return;
+        }
+        string yol = lvKutu.SelectedItems[0].Tag as string;
+        if (yol == null || !File.Exists(yol)) return;
+        string anahtar = yol + "|" + File.GetLastWriteTime(yol).Ticks + "|" + new FileInfo(yol).Length;
+        string hazir;
+        if (kutuBilgiOnbellek.TryGetValue(anahtar, out hazir)) { txtKutuBilgi.Text = hazir; return; }
+        Cursor = Cursors.WaitCursor;
+        string bilgi;
+        try { bilgi = DosyaBilgisi(yol); }
+        catch (Exception ex) { bilgi = "Bilgi alınamadı: " + ex.Message; }
+        Cursor = Cursors.Default;
+        kutuBilgiOnbellek[anahtar] = bilgi;
+        txtKutuBilgi.Text = bilgi;
+    }
+
+    string DosyaBilgisi(string yol)
+    {
+        var sb = new StringBuilder();
+        var fi = new FileInfo(yol);
+        string ext = fi.Extension.ToLowerInvariant();
+        sb.AppendLine(fi.Name);
+        sb.AppendLine("Tür: " + (ext == ".apk" ? "APK" : ext == ".apks" ? "APKS (split arşivi)" : ext == ".zip" ? "ZIP" : ext == ".mp3" ? "MP3 (ses)" : ext));
+        sb.AppendLine("Boyut: " + (fi.Length / 1024.0 / 1024.0).ToString("0.00") + " MB");
+        sb.AppendLine("Tarih: " + fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm"));
+        sb.AppendLine("Yol: " + yol);
+        sb.AppendLine();
+        if (ext == ".apk" || ext == ".apks")
+        {
+            string gecici = null;
+            try
+            {
+                string incelenecek = yol;
+                if (ext == ".apks")
+                {
+                    gecici = Path.Combine(Path.GetTempPath(), "gsm_kutubilgi_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(gecici);
+                    ZipFile.ExtractToDirectory(yol, gecici);
+                    var ilk = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).FirstOrDefault();
+                    if (ilk != null) incelenecek = ilk;
+                }
+                var r = ApkAnaliz.Incele(incelenecek);
+                sb.AppendLine("Paket: " + r.PaketAdi);
+                sb.AppendLine("Sürüm: " + r.SurumAdi + " (" + r.SurumKodu + ")");
+                sb.AppendLine("SDK: min " + (r.MinSdk < 0 ? "-" : r.MinSdk.ToString()) + " / hedef " + (r.TargetSdk < 0 ? "-" : r.TargetSdk.ToString()));
+                sb.AppendLine("İzin: " + r.Izinler.Count);
+                sb.AppendLine("Reklam SDK: " + (r.ReklamSdk.Count == 0 ? "yok" : string.Join(", ", r.ReklamSdk.ToArray())));
+                sb.AppendLine("İzleyici: " + (r.Izleyici.Count == 0 ? "yok" : string.Join(", ", r.Izleyici.ToArray())));
+            }
+            catch (Exception ex) { sb.AppendLine("Analiz hatası: " + ex.Message); }
+            finally { if (gecici != null) { try { Directory.Delete(gecici, true); } catch { } } }
+        }
+        else if (ext == ".zip")
+        {
+            try
+            {
+                using (var z = ZipFile.OpenRead(yol))
+                {
+                    var girisler = z.Entries.Select(x => x.FullName).ToList();
+                    sb.AppendLine("İçerik: " + girisler.Count + " dosya");
+                    bool twrp = girisler.Any(x => x.StartsWith("META-INF/com/google/android/", StringComparison.OrdinalIgnoreCase));
+                    bool magisk = girisler.Any(x => x.EndsWith("module.prop", StringComparison.OrdinalIgnoreCase));
+                    string adKucuk = fi.Name.ToLowerInvariant();
+                    bool ksu = girisler.Any(x => x.IndexOf("kernelsu", StringComparison.OrdinalIgnoreCase) >= 0) || adKucuk.Contains("ksu") || adKucuk.Contains("kernelsu");
+                    bool boot = girisler.Any(x => x.EndsWith("boot.img", StringComparison.OrdinalIgnoreCase));
+                    if (twrp) sb.AppendLine("Tür: Recovery (TWRP) ile kurulabilir zip");
+                    if (magisk) sb.AppendLine("Tür: Magisk / KernelSU modülü olabilir");
+                    if (ksu) sb.AppendLine("İçinde KernelSU izleri var");
+                    if (boot) sb.AppendLine("İçinde boot.img var (boot yamalama - dikkat)");
+                    sb.AppendLine();
+                    sb.AppendLine("İlk dosyalar:");
+                    foreach (var g in girisler.Take(15)) sb.AppendLine("  " + g);
+                    if (girisler.Count > 15) sb.AppendLine("  ... (+" + (girisler.Count - 15) + ")");
+                    var modProp = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("module.prop", StringComparison.OrdinalIgnoreCase));
+                    if (modProp != null)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine("module.prop:");
+                        using (var s = modProp.Open())
+                        using (var sr = new StreamReader(s))
+                        {
+                            for (int i = 0; i < 10; i++)
+                            {
+                                string satir = sr.ReadLine();
+                                if (satir == null) break;
+                                if (satir.Trim().Length > 0) sb.AppendLine("  " + satir.Trim());
+                            }
+                        }
+                    }
+                    if (magisk)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine("KURULUM NOTU (KSU / Magisk modülü)");
+                        sb.AppendLine("  TWRP yerine telefondaki KernelSU uygulamasından ekleyin:");
+                        sb.AppendLine("  KernelSU > Modüller > \"Depolamadan yükle\" > bu zip.");
+                        sb.AppendLine("  Zip'i telefona göndermek için listede seçip \"Seçilenleri uygula\" deyin.");
+                    }
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("ZIP okunamadı: " + ex.Message); }
+        }
+        else if (ext == ".mp3")
+        {
+            sb.AppendLine("MP3 ses dosyası.");
+            sb.AppendLine("Seçip uygularsan telefonda /sdcard/Download klasörüne kopyalanır.");
+            try
+            {
+                using (var fs = File.OpenRead(yol))
+                {
+                    var bas = new byte[10];
+                    if (fs.Read(bas, 0, 10) == 10 && bas[0] == (byte)'I' && bas[1] == (byte)'D' && bas[2] == (byte)'3')
+                        sb.AppendLine("ID3 etiketi: var (v2." + bas[3] + ")");
+                    else
+                        sb.AppendLine("ID3 etiketi: yok (eski MPEG formatı olabilir)");
+                }
+            }
+            catch { }
+        }
+        return sb.ToString();
+    }
+
+    // =====================================================================
+    //  GUNCELLEME KONTROLU (APK: telefonla karsilastir, ZIP/KSU modul: updateJson)
+    // =====================================================================
+    void GuncellemeKontrol()
+    {
+        if (lvKutu == null) return;
+        var sonuc = new List<GuncellemeGirdi>();
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            foreach (ListViewItem it in lvKutu.Items)
+            {
+                string yol = it.Tag as string;
+                if (yol == null || !File.Exists(yol)) continue;
+                string ext = Path.GetExtension(yol).ToLowerInvariant();
+                var g = new GuncellemeGirdi { Dosya = yol, Ad = Path.GetFileName(yol) };
+                if (ext == ".apk" || ext == ".apks")
+                {
+                    string gecici = null;
+                    try
+                    {
+                        string incelenecek = yol;
+                        if (ext == ".apks")
+                        {
+                            gecici = Path.Combine(Path.GetTempPath(), "gsm_gunc_" + Guid.NewGuid().ToString("N"));
+                            Directory.CreateDirectory(gecici);
+                            ZipFile.ExtractToDirectory(yol, gecici);
+                            var ilk = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).FirstOrDefault();
+                            if (ilk != null) incelenecek = ilk;
+                        }
+                        var r = ApkAnaliz.Incele(incelenecek);
+                        g.Yerel = "kutu: " + r.SurumAdi + " (" + r.SurumKodu + ")";
+                        int kurulu = CihazdakiSurum(r.PaketAdi);
+                        g.Uzak = kurulu >= 0 ? "telefon: " + kurulu : "telefonda yok";
+                        g.Durum = kurulu < 0 ? "kurulabilir" : (r.SurumKodu > kurulu ? "güncelleme var" : (r.SurumKodu < kurulu ? "kutu eski" : "güncel"));
+                        g.Guncelle = kurulu >= 0 && r.SurumKodu > kurulu;
+                        // GitHub'da daha yeni sürüm var mı?
+                        string repo = RepoBul(r.PaketAdi, incelenecek);
+                        if (repo != null)
+                        {
+                            string indir, tag;
+                            tag = GithubSurum(repo, out indir, out tag);
+                            if (tag != null)
+                            {
+                                g.Uzak = (g.Uzak ?? "-") + " · GitHub " + repo + ": " + tag;
+                                if (SurumKiyas(r.SurumAdi, tag) < 0)
+                                {
+                                    g.Durum = "GitHub: güncelleme var";
+                                    g.Guncelle = true;
+                                    g.Indir = indir;
+                                }
+                                else if (g.Durum == "güncel") g.Durum = "güncel (GitHub)";
+                            }
+                        }
+                    }
+                    catch (Exception ex) { g.Durum = "hata: " + ex.Message; }
+                    finally { if (gecici != null) { try { Directory.Delete(gecici, true); } catch { } } }
+                }
+                else if (ext == ".zip")
+                {
+                    var mp = ModulePropOku(yol);
+                    string yerelV, yerelC, ad, updateJson;
+                    mp.TryGetValue("version", out yerelV);
+                    mp.TryGetValue("versionCode", out yerelC);
+                    mp.TryGetValue("name", out ad);
+                    mp.TryGetValue("updateJson", out updateJson);
+                    g.Yerel = ((ad ?? "-") + " " + (yerelV ?? "") + (yerelC != null ? " (" + yerelC + ")" : "")).Trim();
+                    if (string.IsNullOrEmpty(updateJson)) g.Durum = "güncelleme kaynağı yok";
+                    else
+                    {
+                        string indir, uzakV, uzakC;
+                        uzakC = UzakModuleSurum(updateJson, out indir, out uzakV);
+                        g.Uzak = "uzak: " + (uzakV ?? uzakC ?? "-");
+                        g.Indir = indir;
+                        string cmp = uzakC ?? uzakV;
+                        if (cmp == null) g.Durum = "kontrol edilemedi (ağ?)";
+                        else
+                        {
+                            int k = SurumKiyas(yerelC ?? yerelV ?? "0", cmp);
+                            g.Durum = k < 0 ? "güncelleme var" : "güncel";
+                            g.Guncelle = k < 0 && !string.IsNullOrEmpty(indir);
+                        }
+                    }
+                }
+                else continue;
+                sonuc.Add(g);
+            }
+        }
+        finally { Cursor = Cursors.Default; }
+
+        if (sonuc.Count == 0) { Toast("Kontrol edilecek APK/modül yok.", Tema.Uyari); return; }
+
+        var f = new Form
+        {
+            Text = "Güncelleme kontrolü",
+            Width = 820,
+            Height = 460,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(10) };
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        f.Controls.Add(yer);
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        lv.Columns.Add("Dosya", 260);
+        lv.Columns.Add("Yerel", 200);
+        lv.Columns.Add("Uzak / Telefon", 170);
+        lv.Columns.Add("Durum", 140);
+        foreach (var g in sonuc)
+        {
+            var it = new ListViewItem(g.Ad);
+            it.SubItems.Add(g.Yerel ?? "-");
+            it.SubItems.Add(g.Uzak ?? "-");
+            it.SubItems.Add(g.Durum ?? "-");
+            if (g.Guncelle) it.ForeColor = Tema.Basari;
+            else if ((g.Durum ?? "").StartsWith("hata") || (g.Durum ?? "").Contains("edilemedi")) it.ForeColor = Tema.Hata;
+            else if (g.Durum == "kutu eski") it.ForeColor = Tema.Uyari;
+            it.Tag = g;
+            lv.Items.Add(it);
+        }
+        yer.Controls.Add(lv, 0, 0);
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill };
+        var btnUyg = new VurguButon { Text = "Güncelle", Width = 100 };
+        var btnKapat = new IkincilButon { Text = "Kapat", Width = 90, DialogResult = DialogResult.Cancel };
+        alt.Controls.Add(btnUyg);
+        alt.Controls.Add(btnKapat);
+        yer.Controls.Add(alt, 0, 1);
+        f.CancelButton = btnKapat;
+        btnUyg.Click += delegate
+        {
+            var gunceller = sonuc.Where(x => x.Guncelle).ToList();
+            if (gunceller.Count == 0) { Toast("Uygulanacak güncelleme yok.", Tema.Uyari); return; }
+            string not = gunceller.Any(x => x.Dosya.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                ? "\n\nNot: KSU/Magisk modülleri telefonda KernelSU uygulamasından kurulmalıdır (TWRP önerilmez)."
+                : "";
+            if (MessageBox.Show(gunceller.Count + " güncelleme bulundu. Şimdi güncellensin mi?\n\n" + string.Join("\n", gunceller.Select(x => x.Ad).Take(10).ToArray()) + not, "Güncelleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            f.Hide();
+            try { GuncellemeleriUygula(gunceller); }
+            finally { f.Close(); }
+        };
+        f.ShowDialog(this);
+    }
+
+    int CihazdakiSurum(string pkg)
+    {
+        if (secilen == null || string.IsNullOrEmpty(pkg)) return -1;
+        foreach (var s in RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + pkg))
+        {
+            var m = Regex.Match(s, "versionCode=(\\d+)");
+            if (m.Success) return int.Parse(m.Groups[1].Value);
+        }
+        return -1;
+    }
+
+    Dictionary<string, string> ModulePropOku(string zipYolu)
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using (var z = ZipFile.OpenRead(zipYolu))
+            {
+                var e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("module.prop", StringComparison.OrdinalIgnoreCase));
+                if (e == null) return d;
+                using (var s = e.Open())
+                using (var sr = new StreamReader(s))
+                {
+                    string satir;
+                    while ((satir = sr.ReadLine()) != null)
+                    {
+                        int i = satir.IndexOf('=');
+                        if (i <= 0) continue;
+                        d[satir.Substring(0, i).Trim()] = satir.Substring(i + 1).Trim();
+                    }
+                }
+            }
+        }
+        catch { }
+        return d;
+    }
+
+    // updateJson'dan uzak versionCode/version ve zipUrl oku
+    string UzakModuleSurum(string updateJson, out string indirUrl, out string uzakSurum)
+    {
+        indirUrl = null; uzakSurum = null;
+        if (string.IsNullOrEmpty(updateJson)) return null;
+        try
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; } catch { }
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "GSMTuner");
+                string json = wc.DownloadString(updateJson);
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+                object v;
+                if (d.TryGetValue("zipUrl", out v) && v != null) indirUrl = v.ToString();
+                if (d.TryGetValue("version", out v) && v != null) uzakSurum = v.ToString();
+                if (d.TryGetValue("versionCode", out v) && v != null) return v.ToString();
+            }
+        }
+        catch { }
+        return uzakSurum;
+    }
+
+    int SurumKarsilastir(string yerel, string uzak)
+    {
+        double a, b;
+        if (double.TryParse(yerel, out a) && double.TryParse(uzak, out b)) return a.CompareTo(b);
+        return string.Compare(yerel, uzak, StringComparison.OrdinalIgnoreCase);
+    }
+
+    void GuncellemeleriUygula(List<GuncellemeGirdi> gunceller)
+    {
+        int ok = 0, fail = 0;
+        Cursor = Cursors.WaitCursor;
+        foreach (var g in gunceller)
+        {
+            try
+            {
+                if (g.Dosya.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(g.Dosya, g.Dosya + ".eski", true);
+                    using (var wc = new System.Net.WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "GSMTuner");
+                        wc.DownloadFile(g.Indir, g.Dosya);
+                    }
+                    ok++;
+                    Log("Modül güncellendi: " + g.Ad + "  (eski: .eski uzantılı)");
+                }
+                else if (!string.IsNullOrEmpty(g.Indir))
+                {
+                    string yeni = Path.Combine(Path.GetDirectoryName(g.Dosya), Path.GetFileNameWithoutExtension(g.Dosya) + "_github.apk");
+                    File.Copy(g.Dosya, g.Dosya + ".eski", true);
+                    using (var wc = new System.Net.WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "GSMTuner");
+                        wc.DownloadFile(g.Indir, yeni);
+                    }
+                    ok++;
+                    Log("GitHub güncellemesi indirildi: " + yeni);
+                    if (secilen != null)
+                    {
+                        string ozet2;
+                        if (ApkDosyasiKur(yeni, out ozet2)) Log("Kuruldu: " + ozet2);
+                        else Log("Kurulum başarısız: " + ozet2);
+                    }
+                }
+                else
+                {
+                    string ozet;
+                    if (ApkDosyasiKur(g.Dosya, out ozet)) ok++;
+                    else fail++;
+                    Log("APK güncelleme: " + g.Ad + " - " + ozet);
+                }
+            }
+            catch (Exception ex) { fail++; Log("Güncelleme hatası: " + g.Ad + " - " + ex.Message); }
+        }
+        Cursor = Cursors.Default;
+        Toast(ok + " güncellendi, " + fail + " hatalı.", fail == 0 ? Tema.Basari : Tema.Uyari);
+        KutuYenile();
+    }
+
+    // Paket adina gore bilinen depo; yoksa APK icindeki github adresinden tahmin
+    string RepoBul(string paketAdi, string apkYolu)
+    {
+        string repo;
+        if (!string.IsNullOrEmpty(paketAdi) && repoEsleme.TryGetValue(paketAdi, out repo)) return repo;
+        try
+        {
+            foreach (var aday in ApkAnaliz.GithubDepolari(apkYolu))
+            {
+                if (yokSayRepo.Contains(aday)) continue;
+                return aday;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    // GitHub son release: tag + (varsa) APK asset baglantisi
+    string GithubSurum(string repo, out string indirUrl, out string tag)
+    {
+        indirUrl = null;
+        tag = null;
+        try
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; } catch { }
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "GSMTuner");
+                string json = wc.DownloadString("https://api.github.com/repos/" + repo + "/releases/latest");
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+                object v;
+                if (d.TryGetValue("tag_name", out v) && v != null) tag = v.ToString();
+                if (d.TryGetValue("assets", out v) && v != null)
+                {
+                    var liste = v as IEnumerable;
+                    if (liste != null)
+                        foreach (var o in liste)
+                        {
+                            var ad = o as Dictionary<string, object>;
+                            if (ad == null) continue;
+                            object nm, du;
+                            if (ad.TryGetValue("name", out nm) && ad.TryGetValue("browser_download_url", out du) && nm != null && du != null)
+                            {
+                                if (nm.ToString().ToLowerInvariant().EndsWith(".apk")) { indirUrl = du.ToString(); break; }
+                            }
+                        }
+                }
+            }
+        }
+        catch { }
+        return tag;
+    }
+
+    // "v1.2.3" / "1.2.3 (456)" gibi sürümleri sayısal parça bazında karşılaştır
+    int SurumKiyas(string a, string b)
+    {
+        if (a == null) a = "0";
+        if (b == null) b = "0";
+        var pa = Regex.Matches(a, "\\d+").Cast<Match>().Select(x => long.Parse(x.Value)).ToList();
+        var pb = Regex.Matches(b, "\\d+").Cast<Match>().Select(x => long.Parse(x.Value)).ToList();
+        int n = Math.Max(pa.Count, pb.Count);
+        for (int i = 0; i < n; i++)
+        {
+            long x = i < pa.Count ? pa[i] : 0;
+            long y = i < pb.Count ? pb[i] : 0;
+            if (x != y) return x.CompareTo(y);
+        }
+        return 0;
+    }
+
+    // =====================================================================
+    //  RECOVERY (TWRP) YUKLEME EKRANI
+    // =====================================================================
+    void KurRecoveryEkrani()
+    {
+        var p = ekranlar["recovery"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        lblRecModel = new Label { Text = "Cihaz seçilmedi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 10) };
+        lblRecDurum = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38) };
+        lblRecPart = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = false, Width = 900, Height = 18, Location = new Point(14, 62), Tag = "alt", AutoEllipsis = true };
+        kart.Controls.Add(lblRecModel);
+        kart.Controls.Add(lblRecDurum);
+        kart.Controls.Add(lblRecPart);
+        kart.Controls.Add(new Label { Text = "Yerel görseller GSMTuner ve üst klasörde aranır · Resmi: dl.twrp.me · yoksa GitHub.\nÇift tık = indir · Odin'siz yazma için Heimdall: " + (HeimdallExe() != null ? "hazır (apks\\heimdall)" : "yok"), Font = Tema.FontKucuk, AutoSize = false, Width = 920, Height = 36, Location = new Point(14, 86), Tag = "alt" });
+        yer.Controls.Add(kart, 0, 0);
+
+        lvRecovery = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvRecovery.Columns.Add("Dosya", 300);
+        lvRecovery.Columns.Add("Sürüm", 180);
+        lvRecovery.Columns.Add("Kaynak", 160);
+        lvRecovery.Columns.Add("Boyut", 80);
+        lvRecovery.Columns.Add("Durum", 160);
+        lvRecovery.DoubleClick += delegate { RecoveryIndir(); };
+        var lvMenu = new ContextMenuStrip();
+        lvMenu.Items.Add(new ToolStripMenuItem("Seçili dosyayı sil", null, delegate { RecoveryDosyaSil(); }));
+        lvRecovery.ContextMenuStrip = lvMenu;
+        yer.Controls.Add(lvRecovery, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bYenile = new IkincilButon { Text = "Tara / Yenile", Width = 110, Height = 28 };
+        bYenile.Click += delegate { RecoveryTara(true); };
+        var bGozat = new IkincilButon { Text = "Gözat...", Width = 80, Height = 28 };
+        bGozat.Click += delegate { RecoveryGozat(); };
+        var bIndir = new IkincilButon { Text = "İndir", Width = 70, Height = 28 };
+        bIndir.Click += delegate { RecoveryIndir(); };
+        var bFast = new IkincilButon { Text = "Fastboot ile yükle", Width = 130, Height = 28 };
+        bFast.Click += delegate { RecoveryFastboot(); };
+        var bDd = new IkincilButon { Text = "Root ile yükle (dd)", Width = 130, Height = 28 };
+        bDd.Click += delegate { RecoveryDd(); };
+        var bSd = new IkincilButon { Text = "/sdcard'a gönder", Width = 120, Height = 28 };
+        bSd.Click += delegate { RecoverySdcard(); };
+        var bOdin = new IkincilButon { Text = "Odin .tar hazırla", Width = 120, Height = 28 };
+        bOdin.Click += delegate { RecoveryOdinTar(); };
+        var bYedek = new IkincilButon { Text = "Recovery'yi yedekle", Width = 130, Height = 28 };
+        bYedek.Click += delegate { RecoveryYedekle(); };
+        var bDownload = new IkincilButon { Text = "Download modu", Width = 110, Height = 28 };
+        bDownload.Click += delegate { DownloadModunaAl(); };
+        var bOdinAc = new IkincilButon { Text = "Odin'i aç", Width = 90, Height = 28 };
+        bOdinAc.Click += delegate { OdinAc(); };
+        alt.Controls.Add(bYenile);
+        alt.Controls.Add(bGozat);
+        alt.Controls.Add(bIndir);
+        alt.Controls.Add(bFast);
+        alt.Controls.Add(bDd);
+        alt.Controls.Add(bSd);
+        alt.Controls.Add(bOdin);
+        alt.Controls.Add(bYedek);
+        alt.Controls.Add(bDownload);
+        alt.Controls.Add(bOdinAc);
+        if (HeimdallExe() != null)
+        {
+            var bHeimdall = new IkincilButon { Text = "Heimdall ile yükle", Width = 130, Height = 28 };
+            bHeimdall.Click += delegate { HeimdallYukle(); };
+            alt.Controls.Add(bHeimdall);
+        }
+        cbTumYerel = new CheckBox { Text = "Farklı modelleri de göster", AutoSize = true, Margin = new Padding(10, 9, 0, 0) };
+        cbTumYerel.CheckedChanged += delegate { RecoveryTara(sonTaramaOnline); };
+        alt.Controls.Add(cbTumYerel);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    Dictionary<string, string> TumProplar()
+    {
+        var d = new Dictionary<string, string>();
+        if (secilen == null) return d;
+        foreach (var s in RunAdb("-s", secilen.Serial, "shell", "getprop"))
+        {
+            var m = Regex.Match(s.Trim(), "^\\[([^\\]]+)\\]: \\[(.*)\\]$");
+            if (m.Success) d[m.Groups[1].Value] = m.Groups[2].Value;
+        }
+        return d;
+    }
+
+    string Prop(Dictionary<string, string> d, string ad)
+    {
+        string v;
+        return d.TryGetValue(ad, out v) ? v.Trim() : "";
+    }
+
+    // Orijinal donanim kod adi: once tam model eslemesi, sonra fabrika/vendor bolumu
+    List<string> CihazKodAdaylari(Dictionary<string, string> props, bool internet)
+    {
+        var l = new List<string>();
+        string model = Prop(props, "ro.boot.em.model");
+        if (model.Length == 0) model = Prop(props, "ro.product.vendor.model");
+        if (model.Length == 0) model = Prop(props, "ro.product.model");
+        string modelden = ModeldenKod(model, internet);
+        if (GecerliKod(modelden)) l.Add(modelden);
+        if (l.Count == 0)
+        {
+            string vendor = Prop(props, "ro.product.vendor.device");
+            if (!GecerliKod(vendor)) vendor = Prop(props, "ro.product.vendor_dlkm.device");
+            if (GecerliKod(vendor)) l.Add(vendor);
+        }
+        if (l.Count == 0)
+        {
+            string[] yedek = { "ro.product.odm.device", "ro.product.device", "ro.product.system.device", "ro.product.product.device", "ro.boot.device" };
+            foreach (var pr in yedek)
+            {
+                string v = Prop(props, pr);
+                if (GecerliKod(v) && !l.Contains(v, StringComparer.OrdinalIgnoreCase)) l.Add(v);
+            }
+        }
+        if (l.Count == 0 && secilen != null && GecerliKod(secilen.Device)) l.Add(secilen.Device);
+        return l;
+    }
+
+    bool GecerliKod(string v)
+    {
+        return !string.IsNullOrEmpty(v) && !Regex.IsMatch(v, "^(generic|unknown|default)$", RegexOptions.IgnoreCase);
+    }
+
+    string CihazKodAdi()
+    {
+        var l = CihazKodAdaylari(TumProplar(), false);
+        return l.Count > 0 ? l[0] : "";
+    }
+
+    // TWRP bazen kod adinin lte/qlte varyantini kullanir (beyond1 -> beyond1lte)
+    List<string> KodVaryantlari(List<string> kodlar)
+    {
+        var l = new List<string>();
+        foreach (var k in kodlar)
+        {
+            VaryantEkle(l, k);
+            VaryantEkle(l, k + "lte");
+            VaryantEkle(l, k + "qlte");
+            VaryantEkle(l, k + "q");
+            if (k.EndsWith("lte", StringComparison.OrdinalIgnoreCase)) VaryantEkle(l, k.Substring(0, k.Length - 3));
+        }
+        return l;
+    }
+
+    void VaryantEkle(List<string> l, string v)
+    {
+        if (v.Length > 0 && !l.Contains(v, StringComparer.OrdinalIgnoreCase)) l.Add(v);
+    }
+
+    // Dosya adini parcalayip kod adini TAM parca olarak arar (alt dize degil):
+    // "20261210_d1_recovery.img" -> d1 eslesir; baska telefonun yedegi eslesmez.
+    bool AdEslesti(string dosyaAdi, List<string> kodlar)
+    {
+        return EslestirilenKod(dosyaAdi, kodlar) != null;
+    }
+
+    string EslestirilenKod(string dosyaAdi, List<string> kodlar)
+    {
+        var tokenlar = Regex.Split(dosyaAdi.ToLowerInvariant(), "[^a-z0-9]+").ToList();
+        foreach (var k in kodlar)
+            if (k.Length > 0 && tokenlar.Contains(k.ToLowerInvariant())) return k;
+        return null;
+    }
+
+    // Yeni baglanan cihazi otomatik sec; yoksa onceki secimi koru
+    void CihazSeciminiAyarla()
+    {
+        if (cihazlar == null || cihazlar.Count == 0) { sonCihazSerileri.Clear(); return; }
+        int secIndex = -1;
+        string yeni = null;
+        foreach (var c in cihazlar)
+            if (!sonCihazSerileri.Contains(c.Serial, StringComparer.OrdinalIgnoreCase)) { yeni = c.Serial; break; }
+        if (yeni != null) secIndex = cihazlar.FindIndex(x => x.Serial == yeni);
+        else if (sonSecilenSeri.Length > 0) secIndex = cihazlar.FindIndex(x => x.Serial == sonSecilenSeri);
+        if (secIndex < 0) secIndex = 0;
+        sonCihazSerileri = cihazlar.Select(x => x.Serial).ToList();
+        cbCihaz.SelectedIndex = secIndex;
+        sonSecilenSeri = cihazlar[secIndex].Serial;
+        Log("Seçilen cihaz: " + sonSecilenSeri + "  (toplam " + cihazlar.Count + ")");
+    }
+
+    string CihazModu()
+    {
+        if (secilen == null) return "cihaz yok";
+        string twrp = Shell("getprop ro.twrp.version").Trim();
+        if (twrp.Length > 0) return "TWRP " + twrp;
+        string boot = Shell("getprop sys.boot.completed").Trim();
+        if (boot == "1") return "normal sistem";
+        return "recovery / download / fastboot olabilir";
+    }
+
+    string RecoveryBolumu()
+    {
+        if (secilen == null) return null;
+        string p = Shell("readlink -f /dev/block/by-name/recovery").Trim();
+        if (p.Length > 0 && p.StartsWith("/dev/block/")) return p;
+        foreach (var s in RunAdb("-s", secilen.Serial, "shell", "ls -l /dev/block/by-name/recovery"))
+        {
+            var m = Regex.Match(s, "->\\s*(\\S+)");
+            if (m.Success) return m.Groups[1].Value.Trim();
+        }
+        return null;
+    }
+
+    List<string> RecoveryKlasorleri()
+    {
+        var l = new List<string>();
+        l.Add(KOK);
+        string rec = Path.Combine(KOK, "recovery");
+        l.Add(rec);
+        if (Directory.Exists(rec))
+            foreach (var d in Directory.GetDirectories(rec)) l.Add(d);
+        l.Add(Path.Combine(KOK, "yedek", "recovery"));
+        string ust = Path.GetDirectoryName(KOK);
+        if (!string.IsNullOrEmpty(ust))
+        {
+            l.Add(ust);
+            l.Add(Path.Combine(ust, "recovery"));
+        }
+        return l.Distinct().ToList();
+    }
+
+    string HttpGet(string url)
+    {
+        try
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; } catch { }
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "GSMTuner");
+                return wc.DownloadString(url);
+            }
+        }
+        catch { return null; }
+    }
+
+    void RecoveryTara(bool online)
+    {
+        if (lvRecovery == null) return;
+        sonTaramaOnline = online;
+        recoveryler = new List<RecoveryGirdi>();
+        if (secilen == null)
+        {
+            if (lblRecModel != null) lblRecModel.Text = "Cihaz seçilmedi";
+            if (lblRecDurum != null) lblRecDurum.Text = "";
+            if (lblRecPart != null) lblRecPart.Text = "";
+            RecoveryListeDoldur();
+            return;
+        }
+        var props = TumProplar();
+        var kodlar = CihazKodAdaylari(props, online);
+        var aramaKodlari = KodVaryantlari(kodlar);
+        string kod = kodlar.Count > 0 ? kodlar[0] : "";
+        string romKod = Prop(props, "ro.product.device");
+        string emModel = Prop(props, "ro.boot.em.model");
+        if (emModel.Length == 0) emModel = Prop(props, "ro.product.vendor.model");
+        string gosterModel = emModel.Length > 0 ? emModel : secilen.Model;
+        string gosterAd = PazarlamaAdi(gosterModel);
+        if (lblRecModel != null) lblRecModel.Text = "Model: " + gosterModel + (gosterAd.Length > 0 ? " (" + gosterAd + ")" : "") + (emModel.Length > 0 && !emModel.Equals(secilen.Model, StringComparison.OrdinalIgnoreCase) ? "   (ROM: " + secilen.Model + ")" : "")
+            + "   ·   ADB: " + secilen.Serial + "   ·   Kod adı: " + (kod.Length > 0 ? kod + " (sistem)" : "-")
+            + (romKod.Length > 0 && !romKod.Equals(kod, StringComparison.OrdinalIgnoreCase) ? "   ·   ROM kod: " + romKod : "");
+        if (lblRecDurum != null) lblRecDurum.Text = "Durum: " + CihazModu();
+        string recPart = RecoveryBolumu();
+        if (lblRecPart != null) lblRecPart.Text = "Recovery bölümü: " + (recPart ?? "okunamadı") + "   ·   TWRP adı: aranıyor...";
+        Log("Kod adı adayları: " + (aramaKodlari.Count > 0 ? string.Join(", ", aramaKodlari.ToArray()) : "-"));
+
+        // 1) yerel .img dosyalari
+        foreach (var klasor in RecoveryKlasorleri())
+        {
+            if (!Directory.Exists(klasor)) continue;
+            foreach (var img in Directory.GetFiles(klasor, "*.img"))
+            {
+                string ad = Path.GetFileName(img);
+                string adk = ad.ToLowerInvariant();
+                if (!adk.Contains("twrp") && !adk.Contains("recovery")) continue;
+                long boyut = new FileInfo(img).Length;
+                string neden;
+                bool gecerli = RecoveryDosyaGecerli(img, out neden);
+                bool uygun = gecerli && AdEslesti(ad, aramaKodlari);
+                // gecersiz dosyalar her zaman gorunur (silinebilsin), uymayanlar ise secime bagli
+                if (!uygun && gecerli && !(cbTumYerel != null && cbTumYerel.Checked)) continue;
+                bool yedekKlasor = klasor.EndsWith(Path.Combine("yedek", "recovery"), StringComparison.OrdinalIgnoreCase);
+                recoveryler.Add(new RecoveryGirdi
+                {
+                    Dosya = ad,
+                    Surum = ad,
+                    Kaynak = yedekKlasor ? "Yerel yedek" : "Yerel",
+                    Boyut = boyut,
+                    Durum = !gecerli ? "geçersiz (" + neden + ")" : (uygun ? (yedekKlasor ? "uygun (yedek)" : "uygun") : "farklı model olabilir"),
+                    YerelYol = img,
+                    Kod = EslestirilenKod(ad, aramaKodlari)
+                });
+            }
+        }
+
+        // 2) resmi / GitHub - aday kod adlarini sirayla dene
+        string eslesenKod = null;
+        if (online && kodlar.Count > 0)
+        {
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                string eslesen = null;
+                var adaylar = new List<string>();
+                foreach (var k in aramaKodlari)
+                {
+                    string html = HttpGet("https://dl.twrp.me/" + k + "/");
+                    if (html == null) continue;
+                    foreach (Match m in Regex.Matches(html, "twrp-[0-9][^\"'<>\\s]*"))
+                    {
+                        string s = m.Value;
+                        if (s.EndsWith(".img") && !adaylar.Contains(s)) adaylar.Add(s);
+                    }
+                    if (adaylar.Count > 0) { eslesen = k; eslesenKod = k; break; }
+                }
+                foreach (var s in adaylar.Take(15))
+                    recoveryler.Add(new RecoveryGirdi
+                    {
+                        Dosya = s,
+                        Surum = s,
+                        Kaynak = "Resmi (dl.twrp.me/" + eslesen + ")",
+                        Durum = "indirilebilir",
+                        IndirUrl = "https://dl.twrp.me/" + eslesen + "/" + s,
+                        Kod = eslesen
+                    });
+                if (adaylar.Count == 0)
+                {
+                    foreach (var k in aramaKodlari)
+                    {
+                        var gh = RecoveryGithub(k);
+                        if (gh.Count == 0) continue;
+                        Log("GitHub sonuçları: " + k);
+                        eslesenKod = k;
+                        foreach (var g in gh)
+                        {
+                            var par = g.Split('|');
+                            if (par.Length < 3) continue;
+                            recoveryler.Add(new RecoveryGirdi
+                            {
+                                Dosya = par[1],
+                                Surum = par[1],
+                                Kaynak = "GitHub: " + par[0],
+                                Durum = "indirilebilir (resmi değil)",
+                                IndirUrl = par[2],
+                                Kod = k
+                            });
+                        }
+                        break;
+                    }
+                }
+            }
+            finally { Cursor = Cursors.Default; }
+        }
+        if (lblRecPart != null)
+            lblRecPart.Text = "Recovery bölümü: " + (recPart ?? "okunamadı") + (eslesenKod == null && online ? "   ·   TWRP adı bulunamadı" : "");
+        if (lblRecModel != null && eslesenKod != null)
+        {
+            string temel = "Model: " + gosterModel + (gosterAd.Length > 0 ? " (" + gosterAd + ")" : "") + "   ·   ADB: " + secilen.Serial + "   ·   Kod adı: " + eslesenKod;
+            if (!eslesenKod.Equals(kod, StringComparison.OrdinalIgnoreCase)) temel += "   (sistem: " + kod + ")";
+            lblRecModel.Text = temel;
+        }
+        RecoveryListeDoldur();
+    }
+
+    List<string> RecoveryGithub(string kod)
+    {
+        var sonuc = new List<string>();
+        try
+        {
+            string json = HttpGet("https://api.github.com/search/repositories?q=twrp+" + kod + "&sort=stars&per_page=4");
+            if (json == null) return sonuc;
+            var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+            object v;
+            if (!d.TryGetValue("items", out v) || v == null) return sonuc;
+            var liste = v as IEnumerable;
+            if (liste == null) return sonuc;
+            int say = 0;
+            foreach (var o in liste)
+            {
+                if (say++ >= 3) break;
+                var repo = o as Dictionary<string, object>;
+                if (repo == null) continue;
+                object fn;
+                if (!repo.TryGetValue("full_name", out fn) || fn == null) continue;
+                string tam = fn.ToString();
+                string rel = HttpGet("https://api.github.com/repos/" + tam + "/releases/latest");
+                if (rel == null) continue;
+                var rd = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(rel);
+                object assets;
+                if (!rd.TryGetValue("assets", out assets) || assets == null) continue;
+                var al = assets as IEnumerable;
+                if (al == null) continue;
+                foreach (var a in al)
+                {
+                    var aa = a as Dictionary<string, object>;
+                    if (aa == null) continue;
+                    object nm, du;
+                    if (aa.TryGetValue("name", out nm) && aa.TryGetValue("browser_download_url", out du) && nm != null && du != null
+                        && nm.ToString().ToLowerInvariant().EndsWith(".img"))
+                        sonuc.Add(tam + "|" + nm + "|" + du);
+                }
+            }
+        }
+        catch { }
+        return sonuc;
+    }
+
+    void RecoveryListeDoldur()
+    {
+        if (lvRecovery == null) return;
+        lvRecovery.BeginUpdate();
+        lvRecovery.Items.Clear();
+        foreach (var g in recoveryler)
+        {
+            var it = new ListViewItem(g.Dosya);
+            it.SubItems.Add(g.Surum);
+            it.SubItems.Add(g.Kaynak);
+            it.SubItems.Add(g.Boyut > 0 ? (g.Boyut / 1024 / 1024) + " MB" : "-");
+            it.SubItems.Add(g.Durum);
+            if (g.Durum != null && g.Durum.StartsWith("geçersiz")) it.ForeColor = Tema.Hata;
+            else if (g.Durum != null && g.Durum.StartsWith("uygun")) it.ForeColor = Tema.Basari;
+            else if (g.Durum != null && g.Durum.StartsWith("farklı")) it.ForeColor = Tema.Uyari;
+            else if (g.IndirUrl != null) it.ForeColor = Tema.Vurgu;
+            it.Tag = g;
+            lvRecovery.Items.Add(it);
+        }
+        lvRecovery.EndUpdate();
+    }
+
+    RecoveryGirdi SeciliRecovery()
+    {
+        if (lvRecovery == null || lvRecovery.SelectedItems.Count == 0) return null;
+        return lvRecovery.SelectedItems[0].Tag as RecoveryGirdi;
+    }
+
+    void RecoveryIndir()
+    {
+        var g = SeciliRecovery();
+        if (g == null) { Toast("Listeden bir görsel seçin.", Tema.Uyari); return; }
+        if (string.IsNullOrEmpty(g.IndirUrl)) { Toast("Bu satır yerel / indirilemez.", Tema.Uyari); return; }
+        string model = !string.IsNullOrEmpty(g.Kod) ? g.Kod : CihazKodAdi();
+        if (model.Length == 0) model = "bilinmeyen";
+        model = Regex.Replace(model, "[^A-Za-z0-9._-]+", "_");
+        string klasor = Path.Combine(KOK, "recovery", model);
+        Directory.CreateDirectory(klasor);
+        string dosya = Path.Combine(klasor, g.Dosya);
+        if (File.Exists(dosya) && MessageBox.Show("Zaten var:\n" + dosya + "\n\nÜzerine indirilsin mi?", "İndir", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        bool basarili = false;
+        try
+        {
+            using (var wc = new System.Net.WebClient())
+            {
+                // TWRP sunucusu düz istekte HTML sayfası döndürür; doğru başlıklar gerekir
+                wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
+                wc.Headers.Add("Referer", g.IndirUrl + ".html");
+                wc.DownloadFile(g.IndirUrl, dosya);
+            }
+            var fi = new FileInfo(dosya);
+            bool html = false;
+            if (fi.Length < 1024 * 1024)
+            {
+                string bas = File.ReadAllText(dosya, Encoding.ASCII);
+                html = bas.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0 || bas.IndexOf("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            if (html || fi.Length < 1024)
+            {
+                try { File.Delete(dosya); } catch { }
+                Toast("İndirme geçersiz (HTML sayfası geldi).", Tema.Hata);
+                Log("İndirme geçersiz: sunucu dosya yerine sayfa döndürdü.");
+            }
+            else
+            {
+                string hashSonuc = HashDogrula(dosya, g.IndirUrl);
+                if (hashSonuc == "HASH UYUŞMUYOR")
+                {
+                    try { File.Delete(dosya); } catch { }
+                    Toast("HASH UYUŞMUYOR - indirilen dosya silindi.", Tema.Hata);
+                    Log("HASH UYUŞMUYOR: " + dosya + " silindi.");
+                }
+                else
+                {
+                    basarili = true;
+                    g.YerelYol = dosya;
+                    g.Durum = "indirildi" + (hashSonuc != null ? " (" + hashSonuc + ")" : " (hash kaynağı yok)");
+                    Toast("İndirildi: " + g.Dosya + " (" + (fi.Length / 1024 / 1024) + " MB)", Tema.Basari);
+                    Log("Recovery indirildi: " + dosya + (hashSonuc != null ? "  [" + hashSonuc + "]" : ""));
+                }
+            }
+        }
+        catch (Exception ex) { Toast("İndirme hatası: " + ex.Message, Tema.Hata); Log("İndirme hatası: " + ex.Message); }
+        finally { Cursor = Cursors.Default; }
+        if (basarili)
+        {
+            if (!recoveryler.Any(x => x.YerelYol == dosya))
+                recoveryler.Insert(0, new RecoveryGirdi { Dosya = g.Dosya, Surum = g.Surum, Kaynak = "İndirilen", Boyut = new FileInfo(dosya).Length, Durum = "uygun", YerelYol = dosya, Kod = model });
+            try { Process.Start("explorer.exe", klasor); } catch { }
+        }
+        RecoveryListeDoldur();
+        foreach (ListViewItem it in lvRecovery.Items)
+            if (it.Tag == g) { it.Selected = true; it.EnsureVisible(); break; }
+    }
+
+    bool RecoveryKodAdiUygun(string dosya)
+    {
+        string neden;
+        if (!RecoveryDosyaGecerli(dosya, out neden))
+        {
+            MessageBox.Show("Seçilen dosya geçerli bir recovery imajı değil:\n\n" + neden + "\n\nYazma işlemi yapılmaz.", "Geçersiz dosya", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+        var kodlar = KodVaryantlari(CihazKodAdaylari(TumProplar(), false));
+        if (kodlar.Count == 0) return true;
+        string ad = Path.GetFileName(dosya).ToLowerInvariant();
+        if (AdEslesti(dosya, kodlar)) return true;
+        return MessageBox.Show("DİKKAT: Dosya adında cihaz kod adlarından biri (" + string.Join(", ", kodlar.ToArray()) + ") yok.\n\nYanlış model için yazmak cihazı bozabilir. Yine de devam edilsin mi?", "Model kontrolü", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+    }
+
+    void RecoveryFastboot()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol)) { Toast("Önce bir görsel seçin/indirin.", Tema.Uyari); return; }
+        if (!KomutVar("fastboot")) { Toast("fastboot bulunamadı.", Tema.Hata); return; }
+        if (!RecoveryKodAdiUygun(g.YerelYol)) return;
+        if (MessageBox.Show("Cihaz fastboot moduna alınıp recovery yazılacak.\n\nDosya: " + Path.GetFileName(g.YerelYol) + "\n\nDevam?", "Fastboot ile yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Log("Fastboot: cihaz bootloader'a alınıyor...");
+        RunAdb("-s", secilen.Serial, "reboot", "bootloader");
+        Cursor = Cursors.WaitCursor;
+        bool hazir = false;
+        for (int i = 0; i < 15; i++)
+        {
+            System.Threading.Thread.Sleep(2000);
+            string c;
+            AracCalistir("fastboot", "devices", out c);
+            if (c.IndexOf("fastboot", StringComparison.OrdinalIgnoreCase) >= 0) { hazir = true; break; }
+        }
+        if (!hazir)
+        {
+            Cursor = Cursors.Default;
+            Toast("Fastboot cihazı bulunamadı (Samsung'da genellikle Download/Odin gerekir).", Tema.Hata);
+            Log("Fastboot: cihaz bulunamadı. Samsung cihazlarda fastboot yoktur; Odin .tar kullanın.");
+            return;
+        }
+        string cikti;
+        bool ok = AracCalistir("fastboot", "flash recovery \"" + g.YerelYol + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("Fastboot flash: " + (ok ? "tamam" : "HATA") + "  " + (cikti.Length > 400 ? cikti.Substring(0, 400) : cikti));
+        Toast(ok ? "Recovery yazıldı." : "Fastboot yazma başarısız (log).", ok ? Tema.Basari : Tema.Hata);
+        if (ok && MessageBox.Show("Recovery yazıldı. Telefon recovery moduna yeniden başlatılsın mı?", "Recovery'den başlat", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            string c2;
+            AracCalistir("fastboot", "reboot recovery", out c2);
+            Log("fastboot reboot recovery: " + c2);
+        }
+    }
+
+    void RecoveryDd()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol)) { Toast("Önce bir görsel seçin/indirin.", Tema.Uyari); return; }
+        string part = RecoveryBolumu();
+        if (part == null) { Toast("Recovery bölümü okunamadı.", Tema.Hata); return; }
+        if (!RootVar()) { Toast("Root gerekir (su erişimi yok).", Tema.Hata); return; }
+        if (!RecoveryKodAdiUygun(g.YerelYol)) return;
+        string uyari = "DİKKAT - GERİ DÖNÜŞÜ ZOR:\n\n" + Path.GetFileName(g.YerelYol) + "\n-> " + part + "\n\nÖnce mevcut recovery yedeklenecek. Devam edilsin mi?";
+        if (CihazModu().IndexOf("TWRP", StringComparison.OrdinalIgnoreCase) >= 0)
+            uyari += "\n\nŞu an TWRP çalışıyor: çalışırken recovery yazmak risklidir.";
+        if (MessageBox.Show(uyari, "Recovery yaz (dd)", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            MevcutRecoveryYedekle();
+            RunAdb("-s", secilen.Serial, "push", g.YerelYol, "/sdcard/GSMTuner_twrp_yeni.img");
+            var r = RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/sdcard/GSMTuner_twrp_yeni.img of=" + part + " bs=4M'");
+            RunAdb("-s", secilen.Serial, "shell", "su -c 'sync'");
+            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSMTuner_twrp_yeni.img");
+            Log("Recovery yazma: " + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)));
+            Toast("Recovery yazıldı. Yeniden başlatıp recovery'e girerek doğrula.", Tema.Basari);
+            if (MessageBox.Show("Telefon recovery moduna yeniden başlatılsın mı?", "Recovery'den başlat", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                RunAdb("-s", secilen.Serial, "reboot", "recovery");
+                Log("Recovery moduna yeniden başlatma komutu gönderildi.");
+            }
+        }
+        catch (Exception ex) { Toast("Yazma hatası: " + ex.Message, Tema.Hata); Log("Recovery yazma hatası: " + ex.Message); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    void RecoverySdcard()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol)) { Toast("Önce bir görsel seçin/indirin.", Tema.Uyari); return; }
+        if (!RecoveryKodAdiUygun(g.YerelYol)) return;
+        RunAdb("-s", secilen.Serial, "shell", "mkdir -p /sdcard/Download");
+        RunAdb("-s", secilen.Serial, "push", g.YerelYol, "/sdcard/Download/");
+        Log("Gönderildi: /sdcard/Download/" + Path.GetFileName(g.YerelYol));
+        Toast("Recovery görseli telefona gönderildi.", Tema.Basari);
+    }
+
+    void RecoveryOdinTar()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol)) { Toast("Önce bir görsel seçin/indirin.", Tema.Uyari); return; }
+        string klasor = Path.Combine(KOK, "recovery");
+        Directory.CreateDirectory(klasor);
+        string gecici = Path.Combine(Path.GetTempPath(), "gsm_odin_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(gecici);
+        try
+        {
+            File.Copy(g.YerelYol, Path.Combine(gecici, "recovery.img"), true);
+            string tar = Path.Combine(klasor, Path.GetFileNameWithoutExtension(g.YerelYol) + ".tar");
+            string cikti;
+            bool ok = AracCalistir("tar", "-cf \"" + tar + "\" -C \"" + gecici + "\" recovery.img", out cikti);
+            if (ok)
+            {
+                Log("Odin tar hazır: " + tar);
+                Toast("Odin .tar hazırlandı.", Tema.Basari);
+                try { Process.Start("explorer.exe", klasor); } catch { }
+            }
+            else { Toast("tar oluşturulamadı.", Tema.Hata); Log("tar hatası: " + cikti); }
+        }
+        catch (Exception ex) { Toast("Odin tar hatası: " + ex.Message, Tema.Hata); }
+        finally { try { Directory.Delete(gecici, true); } catch { } }
+    }
+
+    void DownloadModunaAl()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("Telefon Download (Odin) moduna alınsın mı?\n\nBu modda adb bağlantısı kesilir.", "Download modu", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        RunAdb("-s", secilen.Serial, "reboot", "download");
+        Log("Download moduna alınıyor: " + secilen.Serial);
+        Toast("Download moduna alınıyor...", Tema.Vurgu);
+    }
+
+    string OdinExe()
+    {
+        if (!string.IsNullOrEmpty(odinOnbellek) && File.Exists(odinOnbellek)) return odinOnbellek;
+        var adaylar = new List<string>();
+        foreach (var k in new string[] { @"D:\S8", Path.GetDirectoryName(KOK), KOK })
+        {
+            if (string.IsNullOrEmpty(k) || !Directory.Exists(k)) continue;
+            try { adaylar.AddRange(Directory.GetFiles(k, "Odin*.exe", SearchOption.AllDirectories)); } catch { }
+        }
+        odinOnbellek = adaylar.OrderByDescending(x => x).FirstOrDefault();
+        return odinOnbellek;
+    }
+
+    void OdinAc()
+    {
+        string o = OdinExe();
+        if (o == null) { Toast("Odin bulunamadı.", Tema.Hata); return; }
+        try
+        {
+            Process.Start(o);
+            Log("Odin açıldı: " + o);
+            Toast("Odin açıldı. AP kutusuna hazırlanan .tar dosyasını seçin.", Tema.Vurgu);
+        }
+        catch (Exception ex) { Toast("Odin açılamadı: " + ex.Message, Tema.Hata); }
+    }
+
+    void HeimdallYukle()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol)) { Toast("Önce bir görsel seçin/indirin.", Tema.Uyari); return; }
+        if (!RecoveryKodAdiUygun(g.YerelYol)) return;
+        if (MessageBox.Show("Cihaz Download modunda olmalı.\n\nHeimdall ile recovery yazılsın mı?\n" + Path.GetFileName(g.YerelYol), "Heimdall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        string h = HeimdallExe();
+        if (h == null) { Toast("Heimdall bulunamadı.", Tema.Hata); return; }
+        string cikti;
+        bool ok = AracCalistir(h, "flash --RECOVERY \"" + g.YerelYol + "\"", out cikti);
+        Log("Heimdall flash: " + (ok ? "tamam" : "HATA") + "  " + (cikti.Length > 400 ? cikti.Substring(0, 400) : cikti));
+        Toast(ok ? "Recovery yazıldı (Heimdall)." : "Heimdall yazma başarısız (log).", ok ? Tema.Basari : Tema.Hata);
+    }
+
+    string HeimdallExe()
+    {
+        string yol = Path.Combine(KOK, "apks", "heimdall", "Heimdall Suite", "heimdall.exe");
+        if (File.Exists(yol)) return yol;
+        yol = Path.Combine(KOK, "apks", "heimdall", "heimdall.exe");
+        if (File.Exists(yol)) return yol;
+        return KomutVar("heimdall") ? "heimdall" : null;
+    }
+
+    // Farklı cihaz seçildiğinde recovery listesini yenile
+    void RecoveryCihazDegisti()
+    {
+        if (aktifEkran == "recovery" && ekranlar.ContainsKey("recovery")) RecoveryTara(true);
+    }
+
+    // Yerel diskten herhangi bir .img seç; uyumsuzsa uyar
+    void RecoveryGozat()
+    {
+        var ofd = new OpenFileDialog { Filter = "Recovery görseli (*.img)|*.img|Tüm dosyalar|*.*", Title = "TWRP / recovery .img seçin" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        string ad = Path.GetFileName(ofd.FileName);
+        string adk = ad.ToLowerInvariant();
+        var kodlar = KodVaryantlari(CihazKodAdaylari(TumProplar(), false));
+        string neden;
+        if (!RecoveryDosyaGecerli(ofd.FileName, out neden))
+        {
+            MessageBox.Show("Seçilen dosya geçerli bir recovery imajı değil:\n\n" + neden, "Geçersiz dosya", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        bool uygun = kodlar.Count == 0 || AdEslesti(ad, kodlar);
+        var g = new RecoveryGirdi
+        {
+            Dosya = ad,
+            Surum = ad,
+            Kaynak = "Seçilen dosya",
+            Boyut = new FileInfo(ofd.FileName).Length,
+            Durum = uygun ? "uygun" : "farklı model olabilir",
+            YerelYol = ofd.FileName,
+            Kod = EslestirilenKod(ad, kodlar)
+        };
+        recoveryler.Insert(0, g);
+        RecoveryListeDoldur();
+        if (uygun)
+        {
+            Toast("Recovery görseli eklendi: " + ad, Tema.Basari);
+            Log("Recovery görseli seçildi: " + ofd.FileName);
+        }
+        else
+        {
+            Toast("UYARI: Dosya adında cihaz kod adı yok - yanlış model olabilir!", Tema.Uyari);
+            Log("UYARI: " + ad + " cihazla eşleşmiyor olabilir. Aday kod adları: " + (kodlar.Count > 0 ? string.Join(", ", kodlar.ToArray()) : "-"));
+            MessageBox.Show("Seçilen dosya bu cihazla uyumlu olmayabilir.\n\nDosya: " + ad + "\nCihaz kod adları: " + (kodlar.Count > 0 ? string.Join(", ", kodlar.ToArray()) : "-") + "\n\nYanlış model için yazmak cihazı bozabilir.", "Uyumsuz olabilir", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // Mevcut recovery bolumunu yedekle; yedek dosyasinin yolunu dondur
+    string MevcutRecoveryYedekle()
+    {
+        if (secilen == null) return null;
+        string part = RecoveryBolumu();
+        if (part == null) { Toast("Recovery bölümü okunamadı.", Tema.Hata); return null; }
+        if (!RootVar()) { Toast("Root gerekir (su erişimi yok).", Tema.Hata); Log("Recovery yedeği: root yok."); return null; }
+        string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        string yedekKlasor = Path.Combine(KOK, "yedek", "recovery");
+        Directory.CreateDirectory(yedekKlasor);
+        string hedef = Path.Combine(yedekKlasor, ts + "_" + CihazKodAdi() + "_recovery.img");
+        RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=" + part + " of=/sdcard/GSMTuner_recovery_yedek.img'");
+        RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSMTuner_recovery_yedek.img", hedef);
+        RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSMTuner_recovery_yedek.img");
+        if (File.Exists(hedef) && new FileInfo(hedef).Length > 0)
+        {
+            Log("Recovery yedeği alındı: " + hedef);
+            Toast("Mevcut recovery yedeklendi.", Tema.Basari);
+            return hedef;
+        }
+        try { File.Delete(hedef); } catch { }
+        Toast("Recovery yedeği alınamadı.", Tema.Hata);
+        return null;
+    }
+
+    void RecoveryYedekle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("Mevcut recovery bölümü yedeklensin mi?\n\n" + (RecoveryBolumu() ?? "-") + "  ->  yedek\\recovery\\", "Recovery yedekle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try { MevcutRecoveryYedekle(); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    // Recovery imaji gercek mi? (kucuk/HTML dosyalari bozuk indirme sayilir)
+    bool RecoveryDosyaGecerli(string yol, out string neden)
+    {
+        neden = "";
+        try
+        {
+            var fi = new FileInfo(yol);
+            if (!fi.Exists) { neden = "dosya yok"; return false; }
+            if (fi.Length < 1024 * 1024) { neden = "boyut çok küçük (" + fi.Length + " bayt) - bozuk indirme"; return false; }
+            using (var fs = File.OpenRead(yol))
+            {
+                var b = new byte[16];
+                int n = fs.Read(b, 0, 16);
+                string bas = Encoding.ASCII.GetString(b, 0, n);
+                if (bas.StartsWith("<")) { neden = "HTML sayfası (gerçek imaj değil)"; return false; }
+            }
+            return true;
+        }
+        catch (Exception ex) { neden = ex.Message; return false; }
+    }
+
+    void RecoveryDosyaSil()
+    {
+        var g = SeciliRecovery();
+        if (g == null || string.IsNullOrEmpty(g.YerelYol) || !File.Exists(g.YerelYol)) { Toast("Silinecek yerel dosya seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("Silinsin mi?\n\n" + g.YerelYol, "Dosyayı sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        try
+        {
+            File.Delete(g.YerelYol);
+            recoveryler.Remove(g);
+            RecoveryListeDoldur();
+            Toast("Silindi: " + g.Dosya, Tema.Basari);
+        }
+        catch (Exception ex) { Toast("Silinemedi: " + ex.Message, Tema.Hata); }
+    }
+
+    // TWRP'nin yayinladigi sha256/md5 ile indirilen dosyayi dogrula (null = hash kaynagi yok)
+    string HashDogrula(string dosya, string indirUrl)
+    {
+        try
+        {
+            string uzak = HashMetni(indirUrl + ".sha256");
+            bool md5 = false;
+            if (string.IsNullOrEmpty(uzak)) { uzak = HashMetni(indirUrl + ".md5"); md5 = true; }
+            if (string.IsNullOrEmpty(uzak)) return null;
+            string beklenen = uzak.Trim().Split(new char[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrEmpty(beklenen)) return null;
+            string yerel;
+            using (var fs = File.OpenRead(dosya))
+            {
+                if (md5)
+                {
+                    using (var md = System.Security.Cryptography.MD5.Create())
+                        yerel = BitConverter.ToString(md.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                }
+                else
+                {
+                    using (var sh = System.Security.Cryptography.SHA256.Create())
+                        yerel = BitConverter.ToString(sh.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                }
+            }
+            if (yerel.Equals(beklenen, StringComparison.OrdinalIgnoreCase)) return (md5 ? "md5" : "sha256") + " doğrulandı";
+            Log("Hash uyuşmuyor: beklenen " + beklenen + " / yerel " + yerel);
+            return "HASH UYUŞMUYOR";
+        }
+        catch (Exception ex) { return "hash kontrol edilemedi: " + ex.Message; }
+    }
+
+    string HashMetni(string url)
+    {
+        try
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; } catch { }
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
+                int i = url.LastIndexOf('.');
+                if (i > 0) wc.Headers.Add("Referer", url.Substring(0, i) + ".html");
+                return wc.DownloadString(url);
+            }
+        }
+        catch { return null; }
+    }
+
+    // Model -> kod adi: once yerel cihaz veritabani, sonra Google desteklenen cihaz listesi
+    string ModeldenKod(string model, bool internet)
+    {
+        if (string.IsNullOrEmpty(model)) return null;
+        model = model.Trim();
+        foreach (var x in GuiDb.Cihazlar)
+            if (GuiDb.StrArr(x, "modeller").Any(m => string.Equals(m, model, StringComparison.OrdinalIgnoreCase)))
+            {
+                var l = GuiDb.StrArr(x, "cihazlar");
+                if (l.Count > 0) return l[0];
+            }
+        var tablo = ModelKodTablosu(internet);
+        string kod;
+        if (tablo.TryGetValue(model, out kod)) return kod;
+        foreach (var kv in tablo)
+            if (kv.Key.StartsWith(model, StringComparison.OrdinalIgnoreCase) || model.StartsWith(kv.Key, StringComparison.OrdinalIgnoreCase))
+                return kv.Value;
+        return null;
+    }
+
+    Dictionary<string, string> ModelKodTablosu(bool internet)
+    {
+        if (modelKodOnbellek != null) return modelKodOnbellek;
+        string yol = Path.Combine(KOK, "cache", "supported_devices.csv");
+        if (!File.Exists(yol) && internet)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(yol));
+                using (var wc = new System.Net.WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "GSMTuner");
+                    wc.DownloadFile("https://storage.googleapis.com/play_public/supported_devices.csv", yol);
+                }
+                Log("Cihaz model listesi indirildi: " + yol);
+            }
+            catch (Exception ex) { Log("Model listesi indirilemedi: " + ex.Message); }
+        }
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(yol))
+        {
+            try
+            {
+                string icerik = File.ReadAllText(yol, Encoding.Unicode);
+                foreach (var satir in icerik.Split('\n'))
+                {
+                    var m = Regex.Match(satir.Trim(), "^\"([^\"]*)\",\"([^\"]*)\",\"([^\"]*)\",\"([^\"]*)\"$");
+                    if (!m.Success) continue;
+                    string cihaz = m.Groups[3].Value.Trim();
+                    string model = m.Groups[4].Value.Trim();
+                    if (cihaz.Length == 0 || model.Length == 0) continue;
+                    if (!d.ContainsKey(model)) d[model] = cihaz;
+                }
+            }
+            catch (Exception ex) { Log("Model listesi okunamadı: " + ex.Message); }
+        }
+        modelKodOnbellek = d;
+        return d;
+    }
+
+    // Cihaz kutusu acilinca: olu kayitlari temizle (secimi koru, agir islem tetikleme)
+    void CihazlariHizliKontrol()
+    {
+        if (cihazlar == null || cihazlar.Count == 0) return;
+        bool degisti = false;
+        for (int i = cihazlar.Count - 1; i >= 0; i--)
+        {
+            var c = cihazlar[i];
+            var r = RunAdbSure(4000, "-s", c.Serial, "get-state");
+            string d = r.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
+            if (d == "offline" || d == "unknown" || d.Length == 0 || d.StartsWith("error"))
+            {
+                cihazlar.RemoveAt(i);
+                degisti = true;
+            }
+        }
+        if (!degisti) return;
+        string seri = secilen != null ? secilen.Serial : null;
+        comboGuncelleniyor = true;
+        try
+        {
+            cbCihaz.Items.Clear();
+            foreach (var c in cihazlar) cbCihaz.Items.Add(c.ToString());
+            int idx = seri == null ? -1 : cihazlar.FindIndex(x => x.Serial == seri);
+            if (idx < 0 && cihazlar.Count > 0) idx = 0;
+            if (idx >= 0) cbCihaz.SelectedIndex = idx;
+            else { secilen = null; entries.Clear(); if (lvPaketler != null) lvPaketler.Items.Clear(); }
+            Log("Cihaz listesi güncellendi: " + cihazlar.Count + " cihaz.");
+        }
+        finally { comboGuncelleniyor = false; }
+    }
+
+    // =====================================================================
+    //  BOOTLOADER EKRANI
+    // =====================================================================
+    void KurBootEkrani()
+    {
+        var p = ekranlar["bootloader"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        lblBootModel = new Label { Text = "Cihaz seçilmedi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 10) };
+        lblBootDurum = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38) };
+        lblBootOem = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 60) };
+        kart.Controls.Add(lblBootModel);
+        kart.Controls.Add(lblBootDurum);
+        kart.Controls.Add(lblBootOem);
+        kart.Controls.Add(new Label { Text = "DİKKAT: Riskli işlem - yanlış dosya/model seçimi cihazı açılmaz hale getirebilir, veriler silinebilir.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 86), Tag = "risk", ForeColor = Tema.Hata });
+        kart.Controls.Add(new Label { Text = "Kilit açma verileri siler. Önce yedek alın (Smart Switch / Google yedekleme).", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 112), Tag = "alt" });
+        yer.Controls.Add(kart, 0, 0);
+
+        var rehberKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey, Padding = new Padding(10) };
+        txtBootAdimlar = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontGovde, BorderStyle = BorderStyle.None, Text = "Cihaz bağlayıp Yenile deyin." };
+        rehberKart.Controls.Add(txtBootAdimlar);
+        yer.Controls.Add(rehberKart, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bDurum = new IkincilButon { Text = "Durumu oku", Width = 100, Height = 28 };
+        bDurum.Click += delegate { BootDurumOku(); };
+        var bMod = new IkincilButon { Text = "Download / Fastboot modu", Width = 165, Height = 28 };
+        bMod.Click += delegate { BootModunaAl(); };
+        var bGel = new IkincilButon { Text = "Geliştirici ayarları", Width = 130, Height = 28 };
+        bGel.Click += delegate { BootGelistiriciAyarlari(); };
+        var bUnlock = new IkincilButon { Text = "Fastboot ile kilidi aç", Width = 140, Height = 28 };
+        bUnlock.Click += delegate { BootFastbootUnlock(); };
+        alt.Controls.Add(bDurum);
+        alt.Controls.Add(bMod);
+        alt.Controls.Add(bGel);
+        alt.Controls.Add(bUnlock);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void BootDurumOku()
+    {
+        if (lblBootModel == null) return;
+        if (secilen == null)
+        {
+            lblBootModel.Text = "Cihaz seçilmedi";
+            lblBootDurum.Text = "";
+            lblBootOem.Text = "";
+            txtBootAdimlar.Text = "Cihaz bağlayıp Yenile deyin.";
+            return;
+        }
+        var props = TumProplar();
+        string uretici = Prop(props, "ro.product.manufacturer");
+        string marka = Prop(props, "ro.product.brand");
+        if (marka.Length == 0) marka = uretici;
+        bootMarka = (uretici + " " + marka).ToLowerInvariant();
+        string kod = CihazKodAdaylari(props, false).FirstOrDefault();
+        if (kod == null) kod = Prop(props, "ro.product.device");
+        string model = Prop(props, "ro.product.model");
+        string em = Prop(props, "ro.boot.em.model");
+        string gosterModel = em.Length > 0 ? em : model;
+
+        string vbmeta = Prop(props, "ro.boot.vbmeta.device_state");
+        string flash = Prop(props, "ro.boot.flash.locked");
+        string verified = Prop(props, "ro.boot.verifiedbootstate");
+        string oemProp = Prop(props, "sys.oem_unlock_allowed");
+        string oemAyar = Shell("settings get global oem_unlock_allowed").Trim();
+        bool kilitliProp = !(flash == "0" || vbmeta.Equals("unlocked", StringComparison.OrdinalIgnoreCase));
+
+        // Prop'lar özel ROM'larda maskelenebilir: fingerprint modeli ile bootloader modelini karsilastir + root izi
+        string fingerprint = Prop(props, "ro.build.fingerprint");
+        string bootKod = Regex.Match(gosterModel, "([A-Z]\\d{3})").Groups[1].Value;
+        var fpM = Regex.Match(fingerprint, "/([A-Z]\\d{3})[A-Z0-9]*:");
+        string fpKod = fpM.Success ? fpM.Groups[1].Value : "";
+        bool romUyumsuz = bootKod.Length > 0 && fpKod.Length > 0 && !bootKod.Equals(fpKod, StringComparison.OrdinalIgnoreCase);
+        string su = Shell("which su").Trim();
+        bool rootIz = su.Length > 0 && !su.ToLowerInvariant().Contains("not found");
+        bool ozelDurum = romUyumsuz || rootIz;
+
+        string kilitMetin = kilitliProp ? "KAPALI (prop)" : "AÇIK (prop)";
+        if (kilitliProp && ozelDurum) kilitMetin = "KAPALI görünüyor ama büyük olasılıkla AÇIK";
+
+        lblBootModel.Text = "Model: " + (gosterModel.Length > 0 ? gosterModel : "-") + "   ·   Kod adı: " + (kod.Length > 0 ? kod : "-") + "   ·   " + (uretici.Length > 0 ? uretici : "Marka?");
+        lblBootDurum.Text = "Bootloader: " + kilitMetin + "   ·   vbmeta: " + (vbmeta.Length > 0 ? vbmeta : "-") + "   ·   verified boot: " + (verified.Length > 0 ? verified : "-")
+            + (ozelDurum ? "   ·   Özel ROM/root: " + (romUyumsuz ? "fp " + fpKod + "≠" + bootKod : "") + (rootIz ? " su:" + su : "") : "");
+        string oemTxt = oemProp.Length > 0 ? oemProp : oemAyar;
+        string knox = Prop(props, "ro.boot.warranty_bit");
+        lblBootOem.Text = "OEM kilidi açma izni: " + (oemTxt == "1" ? "AÇIK" : (oemTxt == "0" ? "KAPALI" : "-"))
+            + (bootMarka.Contains("samsung") && knox.Length > 0 ? "   ·   Knox warranty: " + knox : "");
+        txtBootAdimlar.Text = BootAdimlar(bootMarka);
+        if (ozelDurum)
+            txtBootAdimlar.Text = "NOT: Özel ROM / root izi var; bu yüzden kilit durumu prop'lardan kesin okunamaz.\nÖzel ROM yüklüyse bootloader büyük olasılıkla AÇIKTIR (prop'lar maskelenmiş olabilir).\n\n" + txtBootAdimlar.Text;
+        Log("Bootloader: " + kilitMetin + " · " + (gosterModel.Length > 0 ? gosterModel : "-") + " · " + kod + (ozelDurum ? "  [özel ROM/root]" : ""));
+    }
+
+    string BootAdimlar(string marka)
+    {
+        var sb = new StringBuilder();
+        if (marka.Contains("samsung"))
+        {
+            sb.AppendLine("SAMSUNG - OEM KİLİDİNİ AÇMA");
+            sb.AppendLine("1) Ayarlar > Telefon hakkında > Yazılım bilgileri > 'Derleme numarası'na 7 kez dokun.");
+            sb.AppendLine("2) Ayarlar > Geliştirici seçenekleri > 'OEM kilidi açma' seçeneğini AÇ.");
+            sb.AppendLine("3) Telefonu kapat. Download modu: USB takılı, Ses Aşağı + Bixby/Home + Güç (yeni modeller: Ses Aşağı + Güç).");
+            sb.AppendLine("4) Uyarı ekranında Ses Açma tuşuna UZUN bas → kilit açılır.");
+            sb.AppendLine("5) Cihaz verileri SİLİNİR ve yeniden başlar.");
+            sb.AppendLine();
+            sb.AppendLine("UYARI: Kilidi açınca Knox warranty bit 0x1 olur; Samsung Pay/Pass, Secure Folder, Samsung Health çalışmayabilir.");
+            sb.AppendLine("TWRP yazmak için Download modu + Odin: Recovery Yükle ekranındaki '.tar hazırla' kullanılabilir.");
+        }
+        else if (marka.Contains("xiaomi") || marka.Contains("redmi") || marka.Contains("poco"))
+        {
+            sb.AppendLine("XIAOMI / REDMI / POCO - KİLİT AÇMA");
+            sb.AppendLine("1) Mi hesabı ekle; Geliştirici seçenekleri > 'OEM kilidi' ve 'USB hata ayıklama' aç.");
+            sb.AppendLine("2) Geliştirici seçenekleri > 'Mi Kilit Açma Durumu' > hesap ekle (SIM takılı, mobil veri).");
+            sb.AppendLine("3) Bekleme süresi (genelde 168 saat / 7 gün) dolmalı.");
+            sb.AppendLine("4) PC'de resmi 'Mi Unlock Tool' ile fastboot modunda kilidi aç.");
+            sb.AppendLine("5) Veriler SİLİNİR.");
+        }
+        else if (marka.Contains("google") || marka.Contains("pixel"))
+        {
+            sb.AppendLine("GOOGLE / PIXEL - KİLİT AÇMA");
+            sb.AppendLine("1) Geliştirici seçenekleri > 'OEM kilidini aç' seçeneğini AÇ.");
+            sb.AppendLine("2) adb reboot bootloader");
+            sb.AppendLine("3) fastboot flashing unlock  (ekranda Ses tuşları ile onayla)");
+            sb.AppendLine("4) Veriler SİLİNİR.");
+        }
+        else if (marka.Contains("huawei") || marka.Contains("honor"))
+        {
+            sb.AppendLine("HUAWEI / HONOR");
+            sb.AppendLine("Resmi bootloader kilit açma 2018'den beri kapalıdır.");
+            sb.AppendLine("Üçüncü taraf ücretli hizmetler risklidir; cihazı bozabilir. Önerilmez.");
+            sb.AppendLine("Resmi TWRP/recovery desteği varsa download modu ile stok firmware yüklenebilir.");
+        }
+        else
+        {
+            sb.AppendLine("GENEL - KİLİT AÇMA (OnePlus, OPPO, Realme, Sony, Motorola, LG, HTC...)");
+            sb.AppendLine("1) Geliştirici seçenekleri > 'OEM kilidini aç' iznini AÇ.");
+            sb.AppendLine("2) USB hata ayıklama aç, cihazı bağla.");
+            sb.AppendLine("3) 'Download / Fastboot modu' butonu ile fastboot'a al (veya Ses Aşağı + Güç).");
+            sb.AppendLine("4) fastboot devices  -> cihaz görünmeli");
+            sb.AppendLine("5) fastboot flashing unlock   (bazı modellerde: fastboot oem unlock)");
+            sb.AppendLine("6) Telefonda Ses tuşlarıyla onayla. Veriler SİLİNİR.");
+            sb.AppendLine();
+            sb.AppendLine("Sony/Motorola gibi üreticilerde önce üretici sitesinden unlock kodu gerekebilir: fastboot oem unlock <KOD>");
+        }
+        sb.AppendLine();
+        sb.AppendLine("Not: kilit açma 'bypass' edilmez; yalnızca üreticinin izin verdiği resmi yol kullanılır.");
+        return sb.ToString();
+    }
+
+    void BootModunaAl()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        bool samsung = bootMarka.Contains("samsung");
+        string mod = samsung ? "download" : "bootloader";
+        if (MessageBox.Show((samsung ? "Download" : "Fastboot") + " moduna alınsın mı?\n\nBu modda adb bağlantısı kesilir.", "Mod", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        RunAdb("-s", secilen.Serial, "reboot", mod);
+        Log("Cihaz " + mod + " moduna alınıyor: " + secilen.Serial);
+        Toast((samsung ? "Download" : "Fastboot") + " moduna alınıyor...", Tema.Vurgu);
+    }
+
+    void BootGelistiriciAyarlari()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        RunAdb("-s", secilen.Serial, "shell", "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+        Log("Geliştirici ayarları ekranı açıldı. 'OEM kilidini aç' seçeneğini açın.");
+        Toast("Geliştirici ayarları açıldı.", Tema.Vurgu);
+    }
+
+    void BootFastbootUnlock()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (!KomutVar("fastboot")) { Toast("fastboot bulunamadı.", Tema.Hata); return; }
+        if (bootMarka.Contains("samsung"))
+        {
+            MessageBox.Show("Samsung cihazlarda fastboot modu yoktur.\n\nDownload modu + Odin kullanılır; kilit açma Download modunda Ses Açma ile onaylanır.", "Samsung", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (MessageBox.Show("DİKKAT: Bootloader kilidi açılınca cihazdaki TÜM VERİLER SİLİNİR.\n\nYedek aldınız mı?\n\nDevam edilsin mi?", "Kilidi aç", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (MessageBox.Show("Son onay: cihaz fastboot modunda olmalı.\n\nŞimdi denenecek. Emin misiniz?", "Son onay", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        string c;
+        AracCalistir("fastboot", "devices", out c);
+        if (c.IndexOf("fastboot", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            Cursor = Cursors.Default;
+            Toast("Fastboot modunda cihaz yok. Önce 'Download / Fastboot modu' butonunu kullanın.", Tema.Hata);
+            return;
+        }
+        bool ok = AracCalistir("fastboot", "flashing unlock", out c);
+        if (!ok) ok = AracCalistir("fastboot", "oem unlock", out c);
+        Cursor = Cursors.Default;
+        Log("Kilidi aç: " + (ok ? "komut gönderildi (telefonda onay gerekebilir)" : "başarısız") + "  " + (c.Length > 300 ? c.Substring(0, 300) : c));
+        Toast(ok ? "Kilit açma komutu gönderildi - telefonda onayla." : "Kilit açma başarısız (log).", ok ? Tema.Basari : Tema.Hata);
+    }
+
+    // =====================================================================
+    //  BOLUMLER (PARTITION) YEDEK / GERI YUKLE
+    // =====================================================================
+    void KurBolumEkrani()
+    {
+        var p = ekranlar["bolumler"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "Bölümler (Partition)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        lblBolumCihaz = new Label { Text = "Cihaz seçilmedi.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 34), Tag = "alt" };
+        kart.Controls.Add(lblBolumCihaz);
+        kart.Controls.Add(new Label { Text = "Root gerekir. EFS/modem bölümlerini yedeklemeden yazmayın!", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 60), Tag = "risk", ForeColor = Tema.Hata });
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 260, Padding = new Padding(0, 10, 8, 0) };
+        var bYenile = new IkincilButon { Text = "Listeyi yenile", Width = 110, Height = 28 };
+        bYenile.Click += delegate { BolumleriYukle(); };
+        var bTum = new IkincilButon { Text = "Tümünü seç", Width = 90, Height = 28 };
+        bTum.Click += delegate { foreach (ListViewItem it in lvBolumler.Items) it.Checked = true; };
+        sag.Controls.Add(bYenile);
+        sag.Controls.Add(bTum);
+        kart.Controls.Add(sag);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvBolumler = new ListView { Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvBolumler.Columns.Add("Bölüm", 260);
+        lvBolumler.Columns.Add("Boyut", 140);
+        yer.Controls.Add(lvBolumler, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bYedek = new VurguButon { Text = "Yedekle", Width = 110 };
+        bYedek.Click += delegate { BolumYedekle(); };
+        var bGeri = new IkincilButon { Text = "Seçili bölümü geri yükle", Width = 170 };
+        bGeri.Click += delegate { BolumGeriYukle(); };
+        var bKlasor = new IkincilButon { Text = "Yedek klasörünü aç", Width = 140 };
+        bKlasor.Click += delegate
+        {
+            try { string k = Path.Combine(KOK, "yedek", "bolum"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { }
+        };
+        alt.Controls.Add(bYedek);
+        alt.Controls.Add(bGeri);
+        alt.Controls.Add(bKlasor);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void BolumleriYukle()
+    {
+        if (lvBolumler == null) return;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var byName = RunAdb("-s", secilen.Serial, "shell", "ls -l /dev/block/by-name");
+            var parc = RunAdb("-s", secilen.Serial, "shell", "cat /proc/partitions");
+            var boyutlar = new Dictionary<string, long>();
+            foreach (var s in parc)
+            {
+                var m = Regex.Match((s ?? "").Trim(), "^\\d+\\s+\\d+\\s+(\\d+)\\s+(\\S+)$");
+                if (m.Success) boyutlar[m.Groups[2].Value] = long.Parse(m.Groups[1].Value) * 1024L;
+            }
+            var girdiler = new List<string[]>();
+            foreach (var s in byName)
+            {
+                var m = Regex.Match(s ?? "", "(\\S+)\\s+->\\s+(\\S+)");
+                if (!m.Success) continue;
+                string ad = Path.GetFileName(m.Groups[1].Value.Trim());
+                string hedef = Path.GetFileName(m.Groups[2].Value.Trim());
+                long boy;
+                boyutlar.TryGetValue(hedef, out boy);
+                girdiler.Add(new string[] { ad, boy.ToString() });
+            }
+            lvBolumler.BeginUpdate();
+            lvBolumler.Items.Clear();
+            foreach (var g in girdiler.OrderBy(x => x[0]))
+            {
+                long boy = 0;
+                long.TryParse(g[1], out boy);
+                var it = new ListViewItem(g[0]);
+                it.SubItems.Add(boy > 0 ? (boy / 1024 / 1024) + " MB" : "-");
+                it.Tag = g[0];
+                lvBolumler.Items.Add(it);
+            }
+            lvBolumler.EndUpdate();
+            if (lblBolumCihaz != null) lblBolumCihaz.Text = secilen.Serial + "   ·   " + lvBolumler.Items.Count + " bölüm";
+            Log("Bölüm listesi: " + lvBolumler.Items.Count + " bölüm okundu.");
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    List<string> SeciliBolumler()
+    {
+        return lvBolumler.CheckedItems.Cast<ListViewItem>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+    }
+
+    void BolumYedekle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var liste = SeciliBolumler();
+        if (liste.Count == 0) { Toast("Listeden bölüm seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show(liste.Count + " bölüm yedeklenecek:\n\n" + string.Join(", ", liste.Take(8).ToArray()) + (liste.Count > 8 ? " ..." : "") + "\n\nDevam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string klasor = Path.Combine(KOK, "yedek", "bolum", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
+        Directory.CreateDirectory(klasor);
+        string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        Cursor = Cursors.WaitCursor;
+        int ok = 0, hata = 0;
+        try
+        {
+            foreach (var bolum in liste)
+            {
+                string uzak = "/sdcard/GSM_bolum_" + bolum + ".img";
+                RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/dev/block/by-name/" + bolum + " of=" + uzak + "'");
+                string dosya = Path.Combine(klasor, bolum + "_" + ts + ".img");
+                RunAdb("-s", secilen.Serial, "pull", uzak, dosya);
+                var md5c = RunAdb("-s", secilen.Serial, "shell", "su -c 'md5sum " + uzak + "'");
+                string uzakHash = md5c.Select(x => (x ?? "").Trim()).Where(x => x.Length >= 32).Select(x => x.Split(' ')[0]).FirstOrDefault();
+                RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
+                string yerelHash = DosyaMd5(dosya);
+                if (File.Exists(dosya) && uzakHash != null && string.Equals(uzakHash, yerelHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    ok++;
+                    Log("Bölüm yedeklendi: " + bolum + " -> " + dosya + "  [md5 doğrulandı]");
+                }
+                else
+                {
+                    hata++;
+                    Log("[HATA] Bölüm yedeği doğrulanamadı: " + bolum + "  (uzak " + (uzakHash ?? "-") + " / yerel " + (yerelHash ?? "-") + ")");
+                }
+            }
+        }
+        finally { Cursor = Cursors.Default; }
+        Toast(ok + " bölüm yedeklendi, " + hata + " hatalı.", hata == 0 ? Tema.Basari : Tema.Uyari);
+    }
+
+    string DosyaMd5(string dosya)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(dosya))
+            using (var md = System.Security.Cryptography.MD5.Create())
+                return BitConverter.ToString(md.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+        catch { return null; }
+    }
+
+    void BolumGeriYukle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var liste = SeciliBolumler();
+        if (liste.Count != 1) { Toast("Geri yükleme için TAM OLARAK bir bölüm seçin.", Tema.Uyari); return; }
+        string bolum = liste[0];
+        string klasor = Path.Combine(KOK, "yedek", "bolum", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
+        var ofd = new OpenFileDialog { Filter = "Bölüm yedeği (*.img)|*.img|Tüm dosyalar|*.*", Title = bolum + " için yedek dosya seçin", InitialDirectory = Directory.Exists(klasor) ? klasor : KOK };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        string uyari = "ÇOK RİSKLİ: " + bolum + " bölümüne yazılacak.\n\nDosya: " + Path.GetFileName(ofd.FileName) + "\n\nÖnce mevcut bölüm yedeklenecek. Devam edilsin mi?";
+        if (bolum.ToLowerInvariant().Contains("efs") || bolum.ToLowerInvariant().Contains("modem"))
+            uyari += "\n\nDİKKAT: EFS/modem bölümü - IMEI/şebeke kaybı riski!";
+        if (MessageBox.Show(uyari, "Bölüm geri yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (MessageBox.Show("Son onay: " + bolum + " bölümü değiştirilecek. Emin misiniz?", "Son onay", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            Directory.CreateDirectory(klasor);
+            RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/dev/block/by-name/" + bolum + " of=/sdcard/GSM_onceki.img'");
+            RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSM_onceki.img", Path.Combine(klasor, bolum + "_ONCEKI_" + ts + ".img"));
+            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_onceki.img");
+            Log("Mevcut bölüm yedeklendi: " + bolum);
+            RunAdb("-s", secilen.Serial, "push", ofd.FileName, "/sdcard/GSM_restore.img");
+            var r = RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/sdcard/GSM_restore.img of=/dev/block/by-name/" + bolum + "'");
+            RunAdb("-s", secilen.Serial, "shell", "su -c 'sync'");
+            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_restore.img");
+            Log("Bölüm geri yüklendi: " + bolum + "  " + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2)));
+            Toast("Geri yükleme tamam: " + bolum, Tema.Basari);
+        }
+        catch (Exception ex) { Toast("Geri yükleme hatası: " + ex.Message, Tema.Hata); Log("Bölüm geri yükleme hatası: " + ex.Message); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    // =====================================================================
+    //  TERMINAL / LOGCAT
+    // =====================================================================
+    void KurTerminalEkrani()
+    {
+        var p = ekranlar["terminal"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        p.Controls.Add(yer);
+
+        var girisKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        txtKomut = new TextBox { Left = 14, Top = 12, Width = 640, Font = Tema.FontMono, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
+        var bCalistir = new IkincilButon { Text = "Çalıştır", Width = 80, Height = 26, Left = 664, Top = 11, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        bCalistir.Click += delegate { TerminalCalistir(); };
+        txtKomut.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; TerminalCalistir(); } };
+        girisKart.Controls.Add(txtKomut);
+        girisKart.Controls.Add(bCalistir);
+        yer.Controls.Add(girisKart, 0, 0);
+
+        var logcatKart = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0) };
+        txtLogcatFiltre = new IpucuKutusu { Width = 220, Ipucu = "Logcat filtre...", Margin = new Padding(0, 2, 6, 0) };
+        var bLogcat = new IkincilButon { Text = "Logcat al", Width = 100, Height = 26 };
+        bLogcat.Click += delegate { LogcatAl(); };
+        var bTemizle = new IkincilButon { Text = "Temizle", Width = 80, Height = 26 };
+        bTemizle.Click += delegate { txtTerminalCikti.Clear(); };
+        logcatKart.Controls.Add(txtLogcatFiltre);
+        logcatKart.Controls.Add(bLogcat);
+        logcatKart.Controls.Add(bTemizle);
+        yer.Controls.Add(logcatKart, 0, 1);
+
+        var ciktiKart = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(8) };
+        txtTerminalCikti = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None };
+        ciktiKart.Controls.Add(txtTerminalCikti);
+        yer.Controls.Add(ciktiKart, 0, 2);
+    }
+
+    void TerminalCalistir()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string komut = txtKomut.Text.Trim();
+        if (komut.Length == 0) return;
+        CiktiEkle("$ " + komut);
+        var r = RunAdb("-s", secilen.Serial, "shell", komut);
+        foreach (var s in r) if (!string.IsNullOrEmpty(s)) CiktiEkle(s);
+        CiktiEkle("");
+        txtKomut.Clear();
+    }
+
+    void LogcatAl()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        Cursor = Cursors.WaitCursor;
+        var r = RunAdb("-s", secilen.Serial, "logcat", "-t", "400", "-d");
+        Cursor = Cursors.Default;
+        string filtre = txtLogcatFiltre.Text.Trim();
+        int n = 0;
+        foreach (var s in r)
+        {
+            if (string.IsNullOrEmpty(s)) continue;
+            if (filtre.Length > 0 && s.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            CiktiEkle(s);
+            n++;
+        }
+        CiktiEkle("--- logcat: " + n + " satır ---");
+    }
+
+    void CiktiEkle(string s)
+    {
+        if (txtTerminalCikti == null) return;
+        txtTerminalCikti.AppendText(s + Environment.NewLine);
+    }
+
+    // =====================================================================
+    //  GIZLI KODLAR / EKRAN GORUNTUSU / SCRCPY
+    // =====================================================================
+    void GizliKodlar()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var f = new Form
+        {
+            Text = "Gizli kodlar",
+            Width = 380,
+            Height = 300,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(10) };
+        f.Controls.Add(akis);
+        string[,] kodlar = {
+            { "*#0*#", "Samsung donanım testi" },
+            { "*#06#", "IMEI / seri no" },
+            { "*#1234#", "Yazılım sürümü (AP/CP/CSC)" },
+            { "*#*#4636#*#*", "Telefon bilgisi / pil" },
+            { "*#*#232339#*#*", "Wi-Fi testi" }
+        };
+        for (int i = 0; i < kodlar.GetLength(0); i++)
+        {
+            string kod = kodlar[i, 0];
+            string aciklama = kodlar[i, 1];
+            var b = new IkincilButon { Text = kod + "   -   " + aciklama, Width = 330, Height = 30, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 3, 0, 3) };
+            b.Click += delegate
+            {
+                RunAdb("-s", secilen.Serial, "shell", "am start -a android.intent.action.DIAL -d tel:" + kod.Replace("#", "%23"));
+                Log("Gizli kod açıldı: " + kod);
+                f.Close();
+            };
+            akis.Controls.Add(b);
+        }
+    }
+
+    void EkranGoruntusu()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string klasor = Path.Combine(KOK, "ekran");
+        Directory.CreateDirectory(klasor);
+        string dosya = Path.Combine(klasor, "ekran_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out screencap -p";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            var p = Process.Start(psi);
+            using (var fs = File.Create(dosya)) p.StandardOutput.BaseStream.CopyTo(fs);
+            p.WaitForExit();
+            if (File.Exists(dosya) && new FileInfo(dosya).Length > 1000)
+            {
+                Log("Ekran görüntüsü: " + dosya);
+                try { Process.Start(dosya); } catch { }
+            }
+            else { Toast("Ekran görüntüsü alınamadı.", Tema.Hata); }
+        }
+        catch (Exception ex) { Toast("Ekran görüntüsü hatası: " + ex.Message, Tema.Hata); }
+    }
+
+    void ScrcpyCalistir()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string c;
+        bool var = AracCalistir("where.exe", "scrcpy", out c);
+        if (!var)
+        {
+            MessageBox.Show("scrcpy bulunamadı.\n\nKurulum: https://github.com/Genymobile/scrcpy\n(scrcpy.exe'yi PATH'e ekleyin veya GSMTuner klasörüne koyun.)", "scrcpy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try
+        {
+            var psi = new ProcessStartInfo("scrcpy", "--serial \"" + secilen.Serial + "\"");
+            psi.UseShellExecute = false;
+            Process.Start(psi);
+            Log("scrcpy başlatıldı: " + secilen.Serial);
+        }
+        catch (Exception ex) { Toast("scrcpy çalıştırılamadı: " + ex.Message, Tema.Hata); }
+    }
+
+    // =====================================================================
+    //  DOSYA YONETICISI
+    // =====================================================================
+    void KurDosyaEkrani()
+    {
+        var p = ekranlar["dosyalar"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "Dosya Yöneticisi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        txtDosyaYol = new TextBox { Left = 14, Top = 36, Width = 700, Font = Tema.FontMono, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
+        txtDosyaYol.Text = dosyaYol;
+        var bGit = new IkincilButon { Text = "Git", Width = 70, Height = 26, Left = 724, Top = 35, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        bGit.Click += delegate
+        {
+            dosyaYol = txtDosyaYol.Text.Trim();
+            if (dosyaYol.Length == 0) dosyaYol = "/";
+            DosyaListele();
+        };
+        txtDosyaYol.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; bGit.PerformClick(); } };
+        kart.Controls.Add(txtDosyaYol);
+        kart.Controls.Add(bGit);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvDosyalar = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvDosyalar.Columns.Add("Ad", 340);
+        lvDosyalar.Columns.Add("Tür", 70);
+        lvDosyalar.Columns.Add("Boyut", 90);
+        lvDosyalar.Columns.Add("Tarih", 140);
+        lvDosyalar.DoubleClick += delegate { DosyaCiftTikla(); };
+        yer.Controls.Add(lvDosyalar, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bUst = new IkincilButon { Text = "Yukarı", Width = 70, Height = 28 };
+        bUst.Click += delegate { DosyaUst(); };
+        var bCek = new IkincilButon { Text = "PC'ye çek", Width = 90, Height = 28 };
+        bCek.Click += delegate { DosyaCek(); };
+        var bGonder = new IkincilButon { Text = "Telefona gönder", Width = 120, Height = 28 };
+        bGonder.Click += delegate { DosyaGonder(); };
+        var bKlasor = new IkincilButon { Text = "Yeni klasör", Width = 100, Height = 28 };
+        bKlasor.Click += delegate { DosyaKlasorOlustur(); };
+        var bAd = new IkincilButon { Text = "Yeniden adlandır", Width = 120, Height = 28 };
+        bAd.Click += delegate { DosyaYenidenAdlandir(); };
+        var bSil = new IkincilButon { Text = "Sil", Width = 60, Height = 28 };
+        bSil.Click += delegate { DosyaSil(); };
+        alt.Controls.Add(bUst);
+        alt.Controls.Add(bCek);
+        alt.Controls.Add(bGonder);
+        alt.Controls.Add(bKlasor);
+        alt.Controls.Add(bAd);
+        alt.Controls.Add(bSil);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void DosyaListele()
+    {
+        if (lvDosyalar == null) return;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (txtDosyaYol != null) txtDosyaYol.Text = dosyaYol;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var r = RunAdb("-s", secilen.Serial, "shell", "ls -la \"" + dosyaYol + "\"");
+            lvDosyalar.BeginUpdate();
+            lvDosyalar.Items.Clear();
+            var ust = new ListViewItem("..");
+            ust.SubItems.Add("üst");
+            ust.SubItems.Add("");
+            ust.SubItems.Add("");
+            ust.Tag = DosyaUstYolu();
+            lvDosyalar.Items.Add(ust);
+            foreach (var satir in r)
+            {
+                if (string.IsNullOrEmpty(satir)) continue;
+                string s = satir.TrimEnd();
+                if (s.Length == 0 || s.StartsWith("total")) continue;
+                var m = Regex.Match(s, "^(?<izin>[dl-][rwxsStT-]{9})\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?<boy>\\d+)\\s+(?<tarih>\\d{4}-\\d{2}-\\d{2})\\s+(?<saat>\\d{2}:\\d{2})\\s+(?<ad>.+)$");
+                string ad, tur, boy, tarih;
+                bool dizin;
+                if (m.Success)
+                {
+                    ad = m.Groups["ad"].Value;
+                    dizin = m.Groups["izin"].Value.StartsWith("d") || m.Groups["izin"].Value.StartsWith("l");
+                    tur = dizin ? "klasör" : Path.GetExtension(ad).TrimStart('.').ToUpperInvariant();
+                    if (tur.Length == 0) tur = "dosya";
+                    long bb;
+                    long.TryParse(m.Groups["boy"].Value, out bb);
+                    boy = dizin ? "-" : (bb / 1024) + " KB";
+                    tarih = m.Groups["tarih"].Value + " " + m.Groups["saat"].Value;
+                }
+                else
+                {
+                    var par = Regex.Split(s, "\\s+");
+                    if (par.Length < 8) continue;
+                    ad = string.Join(" ", par.Skip(7).ToArray());
+                    dizin = false;
+                    tur = Path.GetExtension(ad).TrimStart('.').ToUpperInvariant();
+                    boy = par[4];
+                    tarih = par[5] + " " + par[6];
+                }
+                if (ad == "." || ad == "..") continue;
+                var it = new ListViewItem(ad);
+                it.SubItems.Add(dizin ? "klasör" : tur);
+                it.SubItems.Add(boy);
+                it.SubItems.Add(tarih);
+                it.Tag = dosyaYol.TrimEnd('/') + "/" + ad;
+                if (dizin) it.ForeColor = Tema.Vurgu;
+                lvDosyalar.Items.Add(it);
+            }
+            lvDosyalar.EndUpdate();
+            Log("Dosyalar: " + dosyaYol + " (" + (lvDosyalar.Items.Count - 1) + " öğe)");
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    string DosyaUstYolu()
+    {
+        string s = dosyaYol.TrimEnd('/');
+        int i = s.LastIndexOf('/');
+        if (i <= 0) return "/";
+        return s.Substring(0, i);
+    }
+
+    void DosyaUst()
+    {
+        dosyaYol = DosyaUstYolu();
+        DosyaListele();
+    }
+
+    void DosyaCiftTikla()
+    {
+        if (lvDosyalar.SelectedItems.Count == 0) return;
+        var it = lvDosyalar.SelectedItems[0];
+        string yol = it.Tag as string;
+        if (yol == null) return;
+        if (it.SubItems[1].Text == "klasör" || it.Text == "..") { dosyaYol = yol; DosyaListele(); }
+        else Toast("Dosya: " + yol, Tema.Vurgu);
+    }
+
+    string DosyaSecili()
+    {
+        if (lvDosyalar.SelectedItems.Count == 0) return null;
+        var it = lvDosyalar.SelectedItems[0];
+        if (it.Text == "..") return null;
+        return it.Tag as string;
+    }
+
+    void DosyaCek()
+    {
+        string yol = DosyaSecili();
+        if (yol == null) { Toast("Bir dosya seçin.", Tema.Uyari); return; }
+        var sfd = new SaveFileDialog { FileName = Path.GetFileName(yol), Title = "PC'ye kaydedilecek yer" };
+        if (sfd.ShowDialog(this) != DialogResult.OK) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            RunAdb("-s", secilen.Serial, "pull", yol, sfd.FileName);
+            Log("PC'ye çekildi: " + sfd.FileName);
+            Toast("Dosya çekildi.", Tema.Basari);
+        }
+        catch (Exception ex) { Toast("Çekme hatası: " + ex.Message, Tema.Hata); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    void DosyaGonder()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var ofd = new OpenFileDialog { Filter = "Tüm dosyalar|*.*", Title = "Telefona gönderilecek dosya" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        RunAdb("-s", secilen.Serial, "push", ofd.FileName, dosyaYol.TrimEnd('/') + "/");
+        Log("Telefona gönderildi: " + ofd.FileName + " -> " + dosyaYol);
+        Toast("Dosya gönderildi.", Tema.Basari);
+        DosyaListele();
+    }
+
+    void DosyaKlasorOlustur()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string ad = InputBox("Yeni klasör adı:", "Klasör oluştur", "");
+        if (string.IsNullOrEmpty(ad)) return;
+        RunAdb("-s", secilen.Serial, "shell", "mkdir -p \"" + dosyaYol.TrimEnd('/') + "/" + ad + "\"");
+        Log("Klasör oluşturuldu: " + ad);
+        DosyaListele();
+    }
+
+    void DosyaYenidenAdlandir()
+    {
+        string yol = DosyaSecili();
+        if (yol == null) { Toast("Bir dosya seçin.", Tema.Uyari); return; }
+        string ad = InputBox("Yeni ad:", "Yeniden adlandır", Path.GetFileName(yol));
+        if (string.IsNullOrEmpty(ad) || ad == Path.GetFileName(yol)) return;
+        RunAdb("-s", secilen.Serial, "shell", "mv \"" + yol + "\" \"" + dosyaYol.TrimEnd('/') + "/" + ad + "\"");
+        Log("Yeniden adlandırıldı: " + ad);
+        DosyaListele();
+    }
+
+    void DosyaSil()
+    {
+        string yol = DosyaSecili();
+        if (yol == null) { Toast("Bir dosya seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("Silinsin mi?\n\n" + yol, "Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        RunAdb("-s", secilen.Serial, "shell", "rm -rf \"" + yol + "\"");
+        Log("Silindi: " + yol);
+        DosyaListele();
+    }
+
+    void PaketListesiniSirala()
+    {
+        if (lvPaketler == null) return;
+        var items = lvPaketler.Items.Cast<ListViewItem>().ToList();
+        Comparison<ListViewItem> kars = delegate(ListViewItem a, ListViewItem b)
+        {
+            var ea = a.Tag as GuiEnt;
+            var eb = b.Tag as GuiEnt;
+            int sonuc = 0;
+            if (ea != null && eb != null)
+            {
+                if (siralaKolon == 0) sonuc = string.Compare(ea.Label, eb.Label, StringComparison.CurrentCultureIgnoreCase);
+                else if (siralaKolon == 1) sonuc = string.Compare(ea.Grup, eb.Grup, StringComparison.CurrentCultureIgnoreCase);
+                else if (siralaKolon == 2) sonuc = string.Compare(ea.Durum, eb.Durum, StringComparison.CurrentCultureIgnoreCase);
+                else sonuc = Etki.Derece(Etki.Analiz(ea).Seviye).CompareTo(Etki.Derece(Etki.Analiz(eb).Seviye));
+            }
+            return siralaArtan ? sonuc : -sonuc;
+        };
+        items.Sort(kars);
+        dolduruyor = true;
+        lvPaketler.BeginUpdate();
+        lvPaketler.Items.Clear();
+        lvPaketler.Items.AddRange(items.ToArray());
+        lvPaketler.EndUpdate();
+        dolduruyor = false;
+    }
+
+    void PaketleriDisaAktar()
+    {
+        var sfd = new SaveFileDialog { Filter = "CSV|*.csv|Metin|*.txt", FileName = "paketler_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".csv" };
+        if (sfd.ShowDialog(this) != DialogResult.OK) return;
+        var sb = new StringBuilder();
+        sb.AppendLine("Etiket;Paket;Grup;Durum;Hedef;Etki;Risk");
+        foreach (var e in entries)
+        {
+            var etki = Etki.Analiz(e);
+            sb.AppendLine((e.Label ?? "").Replace(";", ",") + ";" + e.PkgName + ";" + e.Grup + ";" + e.Durum + ";" + (e.Hedef ? "acik" : "kapali") + ";" + etki.Seviye + ";" + (e.Risk ?? "").Replace(";", ",").Replace("\n", " "));
+        }
+        File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(false));
+        Toast("Dışa aktarıldı: " + Path.GetFileName(sfd.FileName), Tema.Basari);
+        Log("Paket listesi dışa aktarıldı: " + sfd.FileName);
+    }
+}

@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+// GSMTuner 1.1 - tema ve modern kontroller (C# 5 uyumlu)
+static class Tema
+{
+    public static bool Koyu = false;
+
+    public static Color Zemin { get { return Koyu ? Color.FromArgb(28, 28, 30) : Color.FromArgb(246, 247, 249); } }
+    public static Color Yuzey { get { return Koyu ? Color.FromArgb(43, 43, 43) : Color.White; } }
+    public static Color Yuzey2 { get { return Koyu ? Color.FromArgb(54, 54, 56) : Color.FromArgb(238, 240, 243); } }
+    public static Color Metin { get { return Koyu ? Color.FromArgb(236, 236, 236) : Color.FromArgb(32, 33, 36); } }
+    public static Color AltMetin { get { return Koyu ? Color.FromArgb(172, 172, 172) : Color.FromArgb(95, 99, 104); } }
+    public static Color Kenar { get { return Koyu ? Color.FromArgb(72, 72, 74) : Color.FromArgb(218, 220, 224); } }
+    public static Color Vurgu { get { return Color.FromArgb(10, 132, 255); } }
+    public static Color VurguSoluk { get { return Koyu ? Color.FromArgb(30, 60, 100) : Color.FromArgb(225, 240, 255); } }
+    public static Color Basari { get { return Color.FromArgb(46, 160, 67); } }
+    public static Color Uyari { get { return Color.FromArgb(214, 137, 16); } }
+    public static Color Hata { get { return Color.FromArgb(220, 68, 68); } }
+
+    public static Font FontBaslik { get { return new Font("Segoe UI", 14f, FontStyle.Bold); } }
+    public static Font FontAltBaslik { get { return new Font("Segoe UI", 10f, FontStyle.Bold); } }
+    public static Font FontGovde { get { return new Font("Segoe UI", 9.5f); } }
+    public static Font FontKucuk { get { return new Font("Segoe UI", 8.5f); } }
+    public static Font FontMono { get { return new Font("Consolas", 9f); } }
+    public static Font FontIkon { get { return new Font("Segoe MDL2 Assets", 11f); } }
+
+    // Glyph yardimcilari (Segoe MDL2 Assets)
+    public const string IkonCihaz = "\uE7F4";      // cihaz/telefon benzeri
+    public const string IkonPaket = "\uE7B8";      // uygulama listesi
+    public const string IkonUygulama = "\uE71D";   // uygulama
+    public const string IkonHesap = "\uE77B";      // kisi
+    public const string IkonArac = "\uE713";       // ayar/donanim
+    public const string IkonLog = "\uE756";        // terminal
+    public const string IkonAyar = "\uE713";       // disli
+    public const string IkonYenile = "\uE72C";     // yenile
+    public const string IkonAra = "\uE721";        // buyutec
+    public const string IkonUyari = "\uE7BA";      // uyari
+    public const string IkonTamam = "\uE73E";      // onay
+    public const string IkonHata = "\uEA39";       // hata
+    public const string IkonTelefon = "\uE8EA";    // telefon
+    public const string IkonDosya = "\uE8A5";      // dosya
+    public const string IkonGeri = "\uE72B";       // geri
+
+    // ---- ayar kaliciligi ----
+    public static Dictionary<string, string> Ayarlar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public static void AyarlariYukle(string kok)
+    {
+        Ayarlar.Clear();
+        try
+        {
+            string yol = Path.Combine(kok, "gui_ayarlar.txt");
+            if (!File.Exists(yol)) return;
+            foreach (var satir in File.ReadAllLines(yol, Encoding.UTF8))
+            {
+                int i = satir.IndexOf('=');
+                if (i <= 0) continue;
+                string k = satir.Substring(0, i).Trim();
+                string v = satir.Substring(i + 1).Trim();
+                if (k == "tema") Koyu = v == "koyu";
+                else Ayarlar[k] = v;
+            }
+        }
+        catch { }
+    }
+
+    public static void AyarlariKaydet(string kok)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("tema=" + (Koyu ? "koyu" : "acik"));
+            foreach (var kv in Ayarlar) sb.AppendLine(kv.Key + "=" + kv.Value);
+            File.WriteAllText(Path.Combine(kok, "gui_ayarlar.txt"), sb.ToString(), new UTF8Encoding(false));
+        }
+        catch { }
+    }
+
+    // ---- temayi tum kontrollere uygula ----
+    public static void Uygula(Control c)
+    {
+        if (c is Form)
+        {
+            c.BackColor = Zemin; c.ForeColor = Metin;
+        }
+        else if (c is KartPanel)
+        {
+            c.BackColor = Yuzey; c.ForeColor = Metin;
+        }
+        else if (c is VurguButon)
+        {
+            ((VurguButon)c).Temala();
+        }
+        else if (c is IkincilButon)
+        {
+            ((IkincilButon)c).Temala();
+        }
+        else if (c is MenuButon)
+        {
+            ((MenuButon)c).Temala();
+        }
+        else if (c is Cip)
+        {
+            ((Cip)c).Temala();
+        }
+        else if (c is Rozet)
+        {
+            ((Rozet)c).Temala();
+        }
+        else if (c is Button)
+        {
+            c.BackColor = Yuzey2; c.ForeColor = Metin;
+        }
+        else if (c is TextBox || c is ComboBox || c is ListView || c is ListBox)
+        {
+            c.BackColor = Yuzey; c.ForeColor = Metin;
+        }
+        else if (c is Label)
+        {
+            string t = c.Tag as string;
+            if (t == "risk") { /* renk DetayGoster11 tarafindan yonetilir */ }
+            else if (t == "uyari")
+            {
+                c.BackColor = Koyu ? Color.FromArgb(54, 45, 18) : Color.FromArgb(255, 250, 230);
+                c.ForeColor = Koyu ? Color.FromArgb(255, 210, 120) : Color.FromArgb(140, 40, 20);
+            }
+            else
+            {
+                c.BackColor = Color.Transparent;
+                c.ForeColor = t == "alt" ? AltMetin : Metin;
+            }
+        }
+        else if (c is RadioButton || c is CheckBox)
+        {
+            c.ForeColor = Metin;
+            c.BackColor = Color.Transparent;
+        }
+        else if (c is Panel || c is TableLayoutPanel || c is FlowLayoutPanel || c is SplitContainer)
+        {
+            string t = c.Tag as string;
+            c.BackColor = t == "yuzey" ? Yuzey : (t == "yuzey2" ? Yuzey2 : Color.Transparent);
+        }
+        else if (c is StatusStrip)
+        {
+            c.BackColor = Yuzey2; c.ForeColor = Metin;
+        }
+        foreach (Control cocuk in c.Controls) Uygula(cocuk);
+        if (c is Form) ((Form)c).Invalidate(true);
+    }
+
+    public static GraphicsPath Yuvarlak(Rectangle r, int yaricap)
+    {
+        var p = new GraphicsPath();
+        int d = yaricap * 2;
+        if (d > r.Width) d = r.Width;
+        if (d > r.Height) d = r.Height;
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    public static Color Karistir(Color a, Color b, double oran)
+    {
+        return Color.FromArgb(
+            (int)Math.Round(a.A + (b.A - a.A) * oran),
+            (int)Math.Round(a.R + (b.R - a.R) * oran),
+            (int)Math.Round(a.G + (b.G - a.G) * oran),
+            (int)Math.Round(a.B + (b.B - a.B) * oran));
+    }
+}
+
+// Yuvarlatilmis kose kapli kart paneli
+class KartPanel : Panel
+{
+    public int Yaricap = 10;
+    public bool Kenarlik = true;
+
+    public KartPanel()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        Color arka = Tema.Zemin;
+        Control p = Parent;
+        while (p != null)
+        {
+            if (p.BackColor != Color.Transparent) { arka = p.BackColor; break; }
+            p = p.Parent;
+        }
+        using (var b = new SolidBrush(arka)) e.Graphics.FillRectangle(b, ClientRectangle);
+        var r = new Rectangle(0, 0, Width - 1, Height - 1);
+        Color temel = BackColor == Color.Transparent ? Tema.Yuzey : BackColor;
+        using (var yol = Tema.Yuvarlak(r, Yaricap))
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var firca = new LinearGradientBrush(
+                new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height)),
+                Tema.Karistir(temel, Tema.Vurgu, 0.05),
+                temel,
+                LinearGradientMode.Horizontal))
+                e.Graphics.FillPath(firca, yol);
+            if (Kenarlik)
+                using (var k = new Pen(Tema.Kenar))
+                    e.Graphics.DrawPath(k, yol);
+        }
+    }
+}
+
+// Bagli cihaz karti: yumusak vurgu gradyani + sol renk seridi (modern, goz yormaz)
+class CihazKartPanel : KartPanel
+{
+    public double VurguOrani = 0.10;
+    public int SeritGenisligi = 4;
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        Color arka = Tema.Zemin;
+        Control p = Parent;
+        while (p != null)
+        {
+            if (p.BackColor != Color.Transparent) { arka = p.BackColor; break; }
+            p = p.Parent;
+        }
+        using (var b = new SolidBrush(arka)) e.Graphics.FillRectangle(b, ClientRectangle);
+        var r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (var yol = Tema.Yuvarlak(r, Yaricap))
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var firca = new LinearGradientBrush(
+                new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height)),
+                Tema.Karistir(Tema.Yuzey, Tema.Vurgu, VurguOrani),
+                Tema.Yuzey,
+                LinearGradientMode.Horizontal))
+                e.Graphics.FillPath(firca, yol);
+            using (var k = new Pen(Tema.Kenar)) e.Graphics.DrawPath(k, yol);
+            if (Height > 40)
+            {
+                using (var firca = new SolidBrush(Tema.Vurgu))
+                using (var serit = Tema.Yuvarlak(new Rectangle(0, 16, SeritGenisligi, Height - 32), 2))
+                    e.Graphics.FillPath(firca, serit);
+            }
+        }
+    }
+}
+
+// Birincil eylem butonu
+class VurguButon : Button
+{
+    public VurguButon()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Height = 34;
+        Cursor = Cursors.Hand;
+        Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        Temala();
+    }
+
+    public void Temala()
+    {
+        BackColor = Tema.Vurgu;
+        ForeColor = Color.White;
+    }
+}
+
+// Ikincil eylem butonu
+class IkincilButon : Button
+{
+    public IkincilButon()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 1;
+        Height = 32;
+        Cursor = Cursors.Hand;
+        Font = new Font("Segoe UI", 9f);
+        Temala();
+    }
+
+    public void Temala()
+    {
+        BackColor = Tema.Yuzey;
+        ForeColor = Tema.Metin;
+        FlatAppearance.BorderColor = Tema.Kenar;
+    }
+}
+
+// Sol menu butonu (ikon + metin)
+class MenuButon : Button
+{
+    public bool Aktif;
+    public MenuButon()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Height = 40;
+        TextAlign = ContentAlignment.MiddleLeft;
+        Padding = new Padding(14, 0, 0, 0);
+        Cursor = Cursors.Hand;
+        Font = new Font("Segoe UI", 9.5f);
+        Temala();
+    }
+
+    public void Temala()
+    {
+        BackColor = Aktif ? Tema.VurguSoluk : Tema.Yuzey;
+        ForeColor = Aktif ? Tema.Vurgu : Tema.Metin;
+        if (Aktif) ForeColor = Tema.Vurgu;
+    }
+}
+
+// Filtre cipi
+class Cip : Button
+{
+    public bool Aktif;
+    public Cip()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 1;
+        Height = 26;
+        Cursor = Cursors.Hand;
+        Font = new Font("Segoe UI", 8.75f);
+        Temala();
+    }
+
+    public void Temala()
+    {
+        BackColor = Aktif ? Tema.Vurgu : Tema.Yuzey;
+        ForeColor = Aktif ? Color.White : Tema.Metin;
+        FlatAppearance.BorderColor = Aktif ? Tema.Vurgu : Tema.Kenar;
+    }
+}
+
+// Renkli rozet etiketi
+class Rozet : Label
+{
+    public Color Renk = Tema.AltMetin;
+
+    public Rozet()
+    {
+        AutoSize = true;
+        Font = new Font("Segoe UI", 8f, FontStyle.Bold);
+        Padding = new Padding(7, 2, 7, 3);
+        Temala();
+    }
+
+    public void Ayarla(string metin, Color renk)
+    {
+        Text = metin; Renk = renk; Temala();
+    }
+
+    public void Temala()
+    {
+        BackColor = Tema.Karistir(Tema.Yuzey, Renk, 0.18);
+        ForeColor = Renk;
+    }
+}
+
+// Yer tutucu metinli arama kutusu
+class IpucuKutusu : TextBox
+{
+    string ipucu = "";
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+    const int EM_SETCUEBANNER = 0x1501;
+
+    public string Ipucu
+    {
+        get { return ipucu; }
+        set
+        {
+            ipucu = value ?? "";
+            if (IsHandleCreated) SendMessage(Handle, EM_SETCUEBANNER, (IntPtr)1, ipucu);
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (ipucu.Length > 0) SendMessage(Handle, EM_SETCUEBANNER, (IntPtr)1, ipucu);
+    }
+}
+
+// Kucuk pil gostergesi (yuzdeye gore dolar; seviye rengi)
+class PilKontrol : Control
+{
+    public int Yuzde = -1;
+
+    public PilKontrol()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Width = 24;
+        Height = 12;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color renk = Tema.Metin;
+        if (Yuzde >= 0) renk = Yuzde <= 20 ? Tema.Hata : (Yuzde <= 50 ? Tema.Uyari : Tema.Basari);
+        using (var k = new Pen(renk))
+        {
+            var govde = new Rectangle(0, 1, Width - 5, Height - 2);
+            g.DrawRectangle(k, govde);
+            if (Yuzde > 0)
+            {
+                int dolgu = (int)((govde.Width - 4) * Math.Min(100, Yuzde) / 100.0);
+                if (dolgu > 0)
+                    using (var b = new SolidBrush(renk))
+                        g.FillRectangle(b, new Rectangle(govde.X + 2, govde.Y + 2, dolgu, govde.Height - 4));
+            }
+            using (var b = new SolidBrush(renk))
+                g.FillRectangle(b, new Rectangle(Width - 4, Height / 2 - 3, 3, 6));
+        }
+    }
+}
+
+// Bos durum paneli
+class BosDurum : Panel
+{
+    public BosDurum(string ikon, string baslik, string aciklama)
+    {
+        var lIkon = new Label { Text = ikon, Font = new Font("Segoe MDL2 Assets", 26f), AutoSize = true, ForeColor = Tema.AltMetin, BackColor = Color.Transparent };
+        var lBaslik = new Label { Text = baslik, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, ForeColor = Tema.Metin, BackColor = Color.Transparent };
+        var lAciklama = new Label { Text = aciklama, Font = new Font("Segoe UI", 9f), AutoSize = true, ForeColor = Tema.AltMetin, MaximumSize = new Size(420, 0), BackColor = Color.Transparent };
+        Controls.Add(lIkon); Controls.Add(lBaslik); Controls.Add(lAciklama);
+        Resize += delegate
+        {
+            int x = Math.Max(8, (Width - 420) / 2);
+            int y = Math.Max(8, (Height - 110) / 2);
+            lIkon.Location = new Point(x, y);
+            lBaslik.Location = new Point(x + 2, y + 48);
+            lAciklama.Location = new Point(x + 2, y + 76);
+        };
+    }
+}
