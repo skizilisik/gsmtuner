@@ -1488,10 +1488,19 @@ partial class MainForm : Form
         int secIdx = tumu.FindIndex(x => x.Size == aktifBoy);
         if (secIdx < 0) secIdx = 0;
 
+        var fontCip = new Font("Segoe UI", 9f);
+        int maxSol = secenekler.Count == 0 ? 150 : secenekler.Max(x => Tema.CipGenisligi(x.ToString(), fontCip));
+        int maxSag = panelModlari.Count == 0
+            ? Tema.CipGenisligi("Ek mod yok (panelle aynı).", fontCip)
+            : panelModlari.Max(x => Tema.CipGenisligi(x.ToString(), fontCip));
+        int solX = 16;
+        int sagX = solX + maxSol + 16;
+        int istemciGen = Math.Max(470, sagX + maxSag + 16);
+
         var f = new Form
         {
             Text = "Çözünürlük",
-            Width = 660,
+            Width = istemciGen + 16,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -1503,21 +1512,20 @@ partial class MainForm : Form
         };
         f.Controls.Add(new Label
         {
-            Left = 16, Top = 14, Width = 612, Height = 76, ForeColor = Tema.AltMetin,
+            Left = 16, Top = 14, Width = istemciGen - 32, Height = 76, ForeColor = Tema.AltMetin,
             Text = "Fabrika: " + fabrika + "\nPort: " + port + "\nAktif: " + aktif + "\nYalnızca desteklenen modlar seçilebilir; elle değer girilmez."
         });
 
         var cipler = new List<Cip>();
-        Action<int, int, int> grupCiz = delegate(int bas, int adet, int xx)
+        Action<int, int, int, int> grupCiz = delegate(int bas, int adet, int xx, int gen)
         {
             for (int i = 0; i < adet; i++)
             {
                 int idx = bas + i;
-                var c = new Cip { Left = xx, Top = 122 + i * 38, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
-                c.Width = Tema.CipGenisligi(c.Text, c.Font);
+                var c = new Cip { Left = xx, Top = 122 + i * 38, Width = gen, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
                 c.TextAlign = ContentAlignment.MiddleLeft;
                 c.Padding = new Padding(10, 0, 0, 0);
-                c.Font = new Font("Segoe UI", 9f);
+                c.Font = fontCip;
                 c.Temala();
                 c.Click += delegate
                 {
@@ -1529,16 +1537,16 @@ partial class MainForm : Form
             }
         };
 
-        // Iki baslik yan yana; altlarinda kendi modlari
-        f.Controls.Add(new Label { Left = 16, Top = 96, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
-        f.Controls.Add(new Label { Left = 332, Top = 96, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
-        grupCiz(0, secenekler.Count, 16);
-        if (panelModlari.Count > 0) grupCiz(panelBas, panelModlari.Count, 332);
-        else f.Controls.Add(new Label { Left = 332, Top = 124, Text = "Ek mod yok (panelle aynı).", AutoSize = true, ForeColor = Tema.AltMetin });
+        // Iki baslik yan yana; altlarinda kendi grubunun esit genislikte modlari
+        f.Controls.Add(new Label { Left = solX, Top = 96, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
+        f.Controls.Add(new Label { Left = sagX, Top = 96, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
+        grupCiz(0, secenekler.Count, solX, maxSol);
+        if (panelModlari.Count > 0) grupCiz(panelBas, panelModlari.Count, sagX, maxSag);
+        else f.Controls.Add(new Label { Left = sagX, Top = 124, Text = "Ek mod yok (panelle aynı).", AutoSize = true, ForeColor = Tema.AltMetin });
 
         int altY = 122 + Math.Max(1, Math.Max(secenekler.Count, panelModlari.Count)) * 38 + 6;
-        var ok = new VurguButon { Text = "Uygula", Left = 528, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
-        var ipt = new IkincilButon { Text = "İptal", Left = 440, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = istemciGen - 16 - 100, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Left = istemciGen - 16 - 100 - 8 - 80, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ok);
         f.Controls.Add(ipt);
         f.AcceptButton = ok;
