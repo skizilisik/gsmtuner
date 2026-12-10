@@ -7,6 +7,14 @@ echo  Klasor: %CD%
 echo ============================================
 echo.
 
+rem Oturum acmadan once degisiklikleri kaydet (git varsa)
+where git >nul 2>nul
+if not errorlevel 1 (
+  git add -A >nul 2>nul
+  git commit -m "Oturum acmadan once otomatik kayit %DATE% %TIME%" >nul 2>nul
+  echo Git: degisiklikler kaydedildi.
+)
+
 set "OCLI="
 where opencode >nul 2>nul
 if not errorlevel 1 set "OCLI=opencode"
