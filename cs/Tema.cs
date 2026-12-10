@@ -117,6 +117,7 @@ static class Tema
         }
         else if (c is Button)
         {
+            c.Text = Baslik(c.Text);
             c.BackColor = Yuzey2; c.ForeColor = Metin;
         }
         else if (c is TextBox || c is ComboBox || c is ListView || c is ListBox)
@@ -196,7 +197,7 @@ static class Tema
             string govde = m.Groups[2].Value;
             if (govde.Length == 0) continue;
             if (!Regex.IsMatch(govde, "^[a-zçğıöşü]")) continue;
-            string kontrol = govde.TrimEnd('.', ',', ';', '!', '?', ')', ']', '}', '\'', '"');
+            string kontrol = govde.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"');
             if (Regex.IsMatch(kontrol, "[\\\\/:@]")) continue;
             if (kontrol.IndexOf('.') >= 0) continue;
             if (Regex.IsMatch(kontrol, "\\d")) continue;
@@ -304,6 +305,7 @@ class VurguButon : Button
 
     public void Temala()
     {
+        Text = Tema.Baslik(Text);
         BackColor = Tema.Vurgu;
         ForeColor = Color.White;
     }
@@ -324,6 +326,7 @@ class IkincilButon : Button
 
     public void Temala()
     {
+        Text = Tema.Baslik(Text);
         BackColor = Tema.Yuzey;
         ForeColor = Tema.Metin;
         FlatAppearance.BorderColor = Tema.Kenar;
