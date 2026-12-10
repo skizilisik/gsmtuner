@@ -858,6 +858,14 @@ partial class MainForm
             kart.Controls.Add(alt);
             kart.Controls.Add(r);
             kart.Controls.Add(sec);
+            // kartın herhangi bir yerine tıklayınca cihazı seç
+            kart.Cursor = Cursors.Hand;
+            kart.Click += delegate { if (idx < cbCihaz.Items.Count) cbCihaz.SelectedIndex = idx; };
+            foreach (Control cocuk in kart.Controls)
+            {
+                cocuk.Cursor = Cursors.Hand;
+                cocuk.Click += delegate { if (idx < cbCihaz.Items.Count) cbCihaz.SelectedIndex = idx; };
+            }
             pnlCihazKartlari.Controls.Add(kart);
         }
         if (cihazlar.Count == 0)
