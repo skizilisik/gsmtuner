@@ -1440,8 +1440,8 @@ partial class MainForm : Form
 
     class ResSecenek
     {
-        public string Size; public string Dpi;
-        public override string ToString() { return Size + "  @ " + Dpi + " dpi"; }
+        public string Size; public string Dpi; public bool Panel;
+        public override string ToString() { return Size + "  @ " + Dpi + " dpi" + (Panel ? "   (panel modu)" : ""); }
     }
 
     void CozunurlukDialog()
@@ -1463,6 +1463,15 @@ partial class MainForm : Form
             int h2 = (int)(Math.Round(h * sc / 2) * 2);
             int d2 = (int)Math.Round(d * sc);
             secenekler.Add(new ResSecenek { Size = w2 + "x" + h2, Dpi = d2.ToString() });
+        }
+        // Panelin gercekten destekledigi modlar (dumpsys display)
+        foreach (Match pm in Regex.Matches(Shell("dumpsys display"), "width=(\\d+), height=(\\d+), fps=([\\d.]+)"))
+        {
+            string boy = pm.Groups[1].Value + "x" + pm.Groups[2].Value;
+            if (secenekler.Any(x => x.Size == boy)) continue;
+            int w2 = int.Parse(pm.Groups[1].Value);
+            int d2 = (int)Math.Round((double)d * w2 / w);
+            secenekler.Add(new ResSecenek { Size = boy, Dpi = d2.ToString(), Panel = true });
         }
         var uyg = Regex.Match(hamSize, "Override size: (\\d+x\\d+)");
         var uygD = Regex.Match(hamDpi, "Override density: (\\d+)");
