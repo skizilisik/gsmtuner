@@ -112,6 +112,7 @@ partial class MainForm
     ProgressBar pbKutu;
     Label lblKutuIslem;
     Button btnKutuUygula;
+    CheckBox cbTumCihazlarKutu;
     ListView lvBolumler;
     Label lblBolumCihaz, lblBolumIslem;
     ProgressBar pbBolum;
@@ -2405,8 +2406,10 @@ partial class MainForm
         alt.Controls.Add(bIpu);
         lblKutuIslem = new Label { Text = "", AutoSize = true, Margin = new Padding(10, 8, 4, 0), Tag = "alt" };
         pbKutu = new ProgressBar { Width = 180, Height = 18, Visible = false, Margin = new Padding(4, 6, 0, 0) };
+        cbTumCihazlarKutu = new CheckBox { Text = "Tüm cihazlara uygula", AutoSize = true, Margin = new Padding(10, 7, 0, 0) };
         alt.Controls.Add(lblKutuIslem);
         alt.Controls.Add(pbKutu);
+        alt.Controls.Add(cbTumCihazlarKutu);
         yer.Controls.Add(alt, 0, 2);
     }
 
@@ -2445,49 +2448,57 @@ partial class MainForm
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         var dosyalar = lvKutu.CheckedItems.Cast<ListViewItem>().Select(x => x.Tag as string).Where(x => x != null).ToList();
         if (dosyalar.Count == 0) { Toast("Listeden seçim yapın.", Tema.Uyari); return; }
+        bool tumCihazlar = cbTumCihazlarKutu != null && cbTumCihazlarKutu.Checked;
+        var hedefler = tumCihazlar ? cihazlar.Select(x => x.Serial).ToList() : new List<string> { secilen.Serial };
+        if (hedefler.Count == 0) { Toast("Bağlı cihaz yok.", Tema.Uyari); return; }
         string liste = string.Join("\n", dosyalar.Select(Path.GetFileName).Take(12).ToArray()) + (dosyalar.Count > 12 ? "\n..." : "");
-        if (MessageBox.Show(dosyalar.Count + " dosya işlenecek:\n\n" + liste + "\n\nAPK/APKS kurulacak, ZIP/MP3 /sdcard/Download'a gönderilecek. Devam?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (MessageBox.Show(dosyalar.Count + " dosya, " + hedefler.Count + " cihazda işlenecek:\n\n" + liste + "\n\nAPK/APKS kurulacak, ZIP/MP3 /sdcard/Download'a gönderilecek. Devam?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         int ok = 0, fail = 0;
+        int toplamIs = dosyalar.Count * hedefler.Count;
         Cursor = Cursors.WaitCursor;
         if (btnKutuUygula != null) btnKutuUygula.Enabled = false;
-        if (pbKutu != null) { pbKutu.Visible = true; pbKutu.Minimum = 0; pbKutu.Maximum = dosyalar.Count; pbKutu.Value = 0; }
+        if (pbKutu != null) { pbKutu.Visible = true; pbKutu.Minimum = 0; pbKutu.Maximum = toplamIs; pbKutu.Value = 0; }
         int sira = 0;
-        foreach (var d in dosyalar)
+        foreach (var seri in hedefler)
         {
-            sira++;
-            if (lblKutuIslem != null) lblKutuIslem.Text = sira + "/" + dosyalar.Count + ": " + Path.GetFileName(d);
-            if (pbKutu != null) pbKutu.Value = sira - 1;
-            Application.DoEvents();
-            string ext = Path.GetExtension(d).ToLowerInvariant();
-            if (ext == ".zip" || ext == ".mp3")
+            foreach (var d in dosyalar)
             {
-                RunAdb("-s", secilen.Serial, "shell", "mkdir -p /sdcard/Download");
-                var r = RunAdb("-s", secilen.Serial, "push", d, "/sdcard/Download/");
-                bool z = r.Any(x => x.IndexOf("pushed", StringComparison.OrdinalIgnoreCase) >= 0);
-                if (z) ok++; else fail++;
-                Log((z ? "Gönderildi" : "HATA") + ": " + Path.GetFileName(d) + " -> /sdcard/Download/ " + (z ? "" : string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2))));
-            }
-            else
-            {
-                string ozet;
-                if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Marquee;
-                bool b = KurArkaPlanda(d, out ozet);
-                if (!b && ozet.IndexOf("VERIFICATION_FAILURE", StringComparison.OrdinalIgnoreCase) >= 0)
+                sira++;
+                string onek = hedefler.Count > 1 ? "[" + seri + "] " : "";
+                if (lblKutuIslem != null) lblKutuIslem.Text = sira + "/" + toplamIs + ": " + onek + Path.GetFileName(d);
+                if (pbKutu != null) pbKutu.Value = sira - 1;
+                Application.DoEvents();
+                string ext = Path.GetExtension(d).ToLowerInvariant();
+                if (ext == ".zip" || ext == ".mp3")
                 {
-                    if (MessageBox.Show("Cihaz kurulumu doğrulama (Play Protect) nedeniyle reddetti.\n\nDoğrulama geçici kapatılıp yeniden denensin mi?", "Doğrulama engeli", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                    {
-                        string eski = DogrulamaDegeri();
-                        RunAdb("-s", secilen.Serial, "shell", "settings put global verifier_verify_adb_installs 0");
-                        b = KurArkaPlanda(d, out ozet);
-                        if (eski == "null") RunAdb("-s", secilen.Serial, "shell", "settings delete global verifier_verify_adb_installs");
-                        else RunAdb("-s", secilen.Serial, "shell", "settings put global verifier_verify_adb_installs " + eski);
-                    }
+                    RunAdb("-s", seri, "shell", "mkdir -p /sdcard/Download");
+                    var r = RunAdb("-s", seri, "push", d, "/sdcard/Download/");
+                    bool z = r.Any(x => x.IndexOf("pushed", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (z) ok++; else fail++;
+                    Log(onek + (z ? "Gönderildi" : "HATA") + ": " + Path.GetFileName(d) + " -> /sdcard/Download/ " + (z ? "" : string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2))));
                 }
-                if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Blocks;
-                if (b) ok++; else fail++;
-                Log((b ? "Kuruldu" : "HATA") + ": " + Path.GetFileName(d) + " - " + ozet);
+                else
+                {
+                    string ozet;
+                    if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Marquee;
+                    bool b = KurArkaPlanda(seri, d, out ozet);
+                    if (!b && ozet.IndexOf("VERIFICATION_FAILURE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        if (MessageBox.Show("Cihaz kurulumu doğrulama (Play Protect) nedeniyle reddetti.\n\nDoğrulama geçici kapatılıp yeniden denensin mi?", "Doğrulama engeli", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                        {
+                            string eski = DogrulamaDegeri(seri);
+                            RunAdb("-s", seri, "shell", "settings put global verifier_verify_adb_installs 0");
+                            b = KurArkaPlanda(seri, d, out ozet);
+                            if (eski == "null") RunAdb("-s", seri, "shell", "settings delete global verifier_verify_adb_installs");
+                            else RunAdb("-s", seri, "shell", "settings put global verifier_verify_adb_installs " + eski);
+                        }
+                    }
+                    if (pbKutu != null) pbKutu.Style = ProgressBarStyle.Blocks;
+                    if (b) ok++; else fail++;
+                    Log(onek + (b ? "Kuruldu" : "HATA") + ": " + Path.GetFileName(d) + " - " + ozet);
+                }
+                if (pbKutu != null) pbKutu.Value = sira;
             }
-            if (pbKutu != null) pbKutu.Value = sira;
         }
         if (pbKutu != null) pbKutu.Visible = false;
         if (lblKutuIslem != null) lblKutuIslem.Text = "";
@@ -2500,6 +2511,12 @@ partial class MainForm
     // Tek APK/APKS dosyasini kur (onaysiz, toplu islem icin)
     bool ApkDosyasiKur(string dosya, out string ozet)
     {
+        return ApkDosyasiKur(secilen.Serial, dosya, out ozet);
+    }
+
+    // Belirtilen cihaza kur (coklu cihaz icin)
+    bool ApkDosyasiKur(string serial, string dosya, out string ozet)
+    {
         ozet = "";
         if (dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase))
         {
@@ -2510,7 +2527,7 @@ partial class MainForm
                 ZipFile.ExtractToDirectory(dosya, gecici);
                 var apklar = Directory.GetFiles(gecici, "*.apk", SearchOption.AllDirectories).OrderBy(x => x).ToList();
                 if (apklar.Count == 0) { ozet = "arşivde APK yok"; return false; }
-                var args = new List<string> { "-s", secilen.Serial, "install-multiple", "-r" };
+                var args = new List<string> { "-s", serial, "install-multiple", "-r" };
                 args.AddRange(apklar);
                 ozet = string.Join(" | ", RunAdb(args.ToArray()).Where(x => !string.IsNullOrEmpty(x)));
             }
@@ -2519,7 +2536,7 @@ partial class MainForm
         }
         else
         {
-            ozet = string.Join(" | ", RunAdb("-s", secilen.Serial, "install", "-r", dosya).Where(x => !string.IsNullOrEmpty(x)));
+            ozet = string.Join(" | ", RunAdb("-s", serial, "install", "-r", dosya).Where(x => !string.IsNullOrEmpty(x)));
         }
         return ozet.ToLowerInvariant().Contains("success");
     }
@@ -4838,14 +4855,14 @@ partial class MainForm
     }
 
     // UI donmadan kurulum: adb arka planda calisirken mesaj dongusu islenir
-    bool KurArkaPlanda(string dosya, out string ozet)
+    bool KurArkaPlanda(string serial, string dosya, out string ozet)
     {
         string yerelOzet = "";
         bool yerelSonuc = false;
         bool bitti = false;
         var t = new System.Threading.Thread(delegate()
         {
-            try { yerelSonuc = ApkDosyasiKur(dosya, out yerelOzet); }
+            try { yerelSonuc = ApkDosyasiKur(serial, dosya, out yerelOzet); }
             catch (Exception ex) { yerelOzet = ex.Message; }
             bitti = true;
         });
@@ -4860,9 +4877,9 @@ partial class MainForm
         return yerelSonuc;
     }
 
-    string DogrulamaDegeri()
+    string DogrulamaDegeri(string serial)
     {
-        var r = RunAdb("-s", secilen.Serial, "shell", "settings get global verifier_verify_adb_installs");
+        var r = RunAdb("-s", serial, "shell", "settings get global verifier_verify_adb_installs");
         return r.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "null";
     }
 
