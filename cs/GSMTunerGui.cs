@@ -1194,6 +1194,7 @@ partial class MainForm : Form
     {
         durumLabel.Text = "Cihazlar taranıyor...";
         Application.DoEvents();
+        rootOnbellek.Clear(); // root izni sonradan verilmis olabilir - yeniden sorgula
         cihazlar = new List<GuiCihaz>();
         foreach (var ln in RunAdb("devices", "-l"))
         {
