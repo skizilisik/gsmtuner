@@ -1213,18 +1213,33 @@ partial class MainForm
         AracKarti(akis, Tema.IkonYenile, "Animasyonları fabrikaya döndür (1x)", "Varsayılan animasyon hızı.", delegate { AnimasyonAyarla(1); });
     }
 
+    int aracRenkSayac = 0;
+    Color[] aracRenkleri = { Tema.Vurgu, Tema.Basari, Tema.Uyari, Tema.Hata, Color.FromArgb(123, 97, 255), Color.FromArgb(0, 150, 136) };
+
     void AracKarti(FlowLayoutPanel pnl, string ikon, string baslik, string aciklama, Action islem)
     {
-        var kart = new KartPanel { Width = 246, Height = 112, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey };
-        var lIkon = new Label { Text = ikon, Font = Tema.FontIkon, AutoSize = true, Location = new Point(14, 14), ForeColor = Tema.Vurgu };
-        var lBas = new Label { Text = baslik, Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true };
-        var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 34, Location = new Point(14, 44), Tag = "alt" };
-        var btn = new IkincilButon { Text = "Aç", Width = 90, Height = 28, Location = new Point(14, 76) };
-        btn.Click += delegate { try { islem(); } catch (Exception ex) { Log("HATA: " + ex.Message); } };
+        Color renk = aracRenkleri[aracRenkSayac++ % aracRenkleri.Length];
+        var kart = new KartPanel { Width = 246, Height = 112, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Cursor = Cursors.Hand };
+        var lIkon = new Label { Text = ikon, Font = Tema.FontIkon, AutoSize = true, Location = new Point(14, 14), ForeColor = renk, BackColor = Color.Transparent };
+        var lBas = new Label { Text = baslik, Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true, BackColor = Color.Transparent };
+        var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 40, Location = new Point(14, 44), Tag = "alt", BackColor = Color.Transparent };
         kart.Controls.Add(lIkon);
         kart.Controls.Add(lBas);
         kart.Controls.Add(lAck);
-        kart.Controls.Add(btn);
+        kart.Paint += delegate(object s, PaintEventArgs pe)
+        {
+            pe.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(renk))
+            using (var yol = Tema.Yuvarlak(new Rectangle(14, kart.Height - 10, kart.Width - 28, 3), 1))
+                pe.Graphics.FillPath(b, yol);
+        };
+        Action tikla = delegate { try { islem(); } catch (Exception ex) { Log("HATA: " + ex.Message); } };
+        kart.Click += delegate { tikla(); };
+        foreach (Control k in kart.Controls)
+        {
+            k.Cursor = Cursors.Hand;
+            k.Click += delegate { tikla(); };
+        }
         pnl.Controls.Add(kart);
     }
 
