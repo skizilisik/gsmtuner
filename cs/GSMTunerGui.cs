@@ -411,7 +411,9 @@ class AppForm : Form
         bVeriGeri.Click += delegate { VeriGeriYukle(); };
         var bDetay = new Button { Text = "Detay (dumpsys)", Width = 120 };
         bDetay.Click += delegate { Detay(); };
-        butonlar.Controls.AddRange(new Control[] { bYedek, bKaldir, bYukle, bVeriYedek, bVeriGeri, bYedekKlasor, bDetay, bKapat });
+        var bTumYedek = new Button { Text = "Tümünü yedekle", Width = 120 };
+        bTumYedek.Click += delegate { TopluYedekle(); };
+        butonlar.Controls.AddRange(new Control[] { bYedek, bKaldir, bYukle, bVeriYedek, bVeriGeri, bYedekKlasor, bDetay, bTumYedek, bKapat });
 
         lblUyari = new Label { Dock = DockStyle.Bottom, Height = 28, BackColor = Color.FromArgb(255, 250, 230), ForeColor = Color.DarkRed, Padding = new Padding(6, 5, 6, 3), Text = "Yalnızca kullanıcı uygulamaları listelenir. Kaldırma geri alınamaz; önce APK yedekleyin." };
         txtLog = new TextBox { Dock = DockStyle.Bottom, Height = 110, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9f) };
@@ -620,6 +622,68 @@ class AppForm : Form
         File.WriteAllText(Path.Combine(hedefKlasor, "bilgi.txt"), info.ToString(), new UTF8Encoding(false));
         sonYedekKlasoru = hedefKlasor;
         Log(p + " yedeklendi: " + ok + "/" + yollar.Length + " parça -> " + Path.GetFileName(apksDosya) + (sonApk != null ? " + " + Path.GetFileName(sonApk) : ""));
+    }
+
+    // Tum kullanici uygulamalarinin APK arsivini tek tek al
+    void TopluYedekle()
+    {
+        var paketler = Adb("-s", SERIAL, "shell", "pm list packages -3 --user 0")
+            .Where(x => x.StartsWith("package:")).Select(x => x.Substring(8).Trim()).Distinct().ToList();
+        if (paketler.Count == 0) { Log("Kullanıcı uygulaması bulunamadı."); return; }
+        if (MessageBox.Show(paketler.Count + " kullanıcı uygulamasının APK yedeği alınacak.\n\nİmza korunur (.apks arşivi), uygulama verisi alınmaz.\n\nDevam edilsin mi?", "Toplu yedek", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        int ok = 0, hata = 0, sira = 0;
+        foreach (var p in paketler)
+        {
+            sira++;
+            lblUyari.Text = "Toplu yedek " + sira + "/" + paketler.Count + ": " + p;
+            Application.DoEvents();
+            try
+            {
+                if (YedeklePaketArsiv(p) != null) ok++;
+                else hata++;
+            }
+            catch (Exception ex) { hata++; Log("[HATA] " + p + ": " + ex.Message); }
+        }
+        lblUyari.Text = "Toplu yedek tamamlandı.";
+        sonYedekKlasoru = CihazYedekDir("apk");
+        Log("Toplu yedek: " + ok + " tamam, " + hata + " hatalı.");
+    }
+
+    string YedeklePaketArsiv(string p)
+    {
+        string[] yollar = Sh("pm path " + p).Split('\n').Select(x => x.Trim()).Where(x => x.StartsWith("package:")).ToArray();
+        if (yollar.Length == 0) return null;
+        string hedefKlasor = Path.Combine(CihazYedekDir("apk"), p);
+        string gecici = Path.Combine(hedefKlasor, "_temp");
+        try { if (Directory.Exists(gecici)) Directory.Delete(gecici, true); } catch { }
+        Directory.CreateDirectory(gecici);
+        string surum = "sursuz";
+        foreach (var line in Sh("dumpsys package " + p).Split('\n'))
+            if (line.Contains("versionName="))
+            {
+                var mm = Regex.Match(line, "versionName=([^\\s}]+)");
+                if (mm.Success) surum = Regex.Replace(mm.Groups[1].Value, "[^A-Za-z0-9._-]+", "_");
+                break;
+            }
+        int ok = 0;
+        foreach (var s in yollar)
+        {
+            string u = s.Substring(8);
+            string d = Path.GetFileName(u);
+            Adb("-s", SERIAL, "pull", u, Path.Combine(gecici, d));
+            if (File.Exists(Path.Combine(gecici, d))) ok++;
+        }
+        string apks = Path.Combine(hedefKlasor, p + "_" + surum + (ok == yollar.Length ? "" : "_EKSIK") + ".apks");
+        try
+        {
+            if (File.Exists(apks)) File.Delete(apks);
+            ZipFile.CreateFromDirectory(gecici, apks);
+        }
+        catch (Exception ex) { Log("[HATA] Arşiv: " + p + " " + ex.Message); }
+        try { Directory.Delete(gecici, true); } catch { }
+        if (!File.Exists(apks)) return null;
+        Log(p + " yedeklendi -> " + Path.GetFileName(apks));
+        return apks;
     }
 
     void YedekKlasoruAc()
