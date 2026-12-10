@@ -165,3 +165,24 @@ Gerçek cihazda: Cihazlar > Yenile, bir uygulama seç, APK yedekle, Recovery Yü
 - `GSM_TOOL_PLAN.md` - kapsamlı yol haritası + GitHub muadilleri
 - `HEIMDALL_PLAN.md` - Heimdall sürücü planı
 - `ARASTIRMA_1.1.md` (üst klasörde / kopyası) - 1.1 arayüz araştırması
+
+## 11. Git ile Taşıma
+
+Bu klasör bir git deposudur (`main` dalı, `v1.1` etiketi).
+
+Yeni PC'de:
+```powershell
+# 1) Klasörü kopyaladıysan (en kolay - apks araçları dahil):
+git -C .\surum1-1 log --oneline --decorate
+
+# 2) veya git sunucusu / USB üzerinden klonla:
+git clone <depo-yolu> surum1-1
+
+# Değişiklik yaptıktan sonra:
+git status
+git add -A
+git commit -m "kisa aciklama"
+```
+
+Not: `.gitignore` sayesinde `yedek\, recovery\, cache\, *.log, exe` gibi üretilen dosyalar depoya girmez. `apks\` araçları (APKEditor, apktool, uber-apk-signer, Heimdall) depoya dahildir - yeni PC'de ek indirme gerekmez.
+
