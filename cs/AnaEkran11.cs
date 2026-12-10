@@ -1314,6 +1314,8 @@ partial class MainForm
     {
         if (pnlToast == null) return;
         lblToast.Text = Tema.Baslik(mesaj);
+        int gen = TextRenderer.MeasureText(lblToast.Text, lblToast.Font).Width + 34;
+        pnlToast.Width = Math.Max(220, Math.Min(640, gen));
         pnlToast.BackColor = Tema.Karistir(Tema.Yuzey, renk, 0.22);
         lblToast.ForeColor = renk;
         pnlToast.Visible = true;
@@ -1526,7 +1528,7 @@ partial class MainForm
         var f = new Form
         {
             Text = "Değişiklik önizlemesi",
-            Width = 580,
+            Width = 560,
             Height = 500,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -2125,7 +2127,7 @@ partial class MainForm
         var f = new Form
         {
             Text = "Yedekten Geri Yükle",
-            Width = 800,
+            Width = 760,
             Height = 480,
             StartPosition = FormStartPosition.CenterParent,
             Font = Tema.FontGovde,
