@@ -1,0 +1,30 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+echo ============================================
+echo  GSMTuner - OpenCode oturumu
+echo  Klasor: %CD%
+echo ============================================
+echo.
+
+set "OCLI="
+where opencode >nul 2>nul
+if not errorlevel 1 set "OCLI=opencode"
+if not defined OCLI if exist "%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe" set "OCLI=%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe"
+
+if defined OCLI (
+  call "%OCLI%"
+  exit /b
+)
+
+if exist "%LOCALAPPDATA%\Programs\ai.opencode.desktop\OpenCode.exe" (
+  echo OpenCode uygulamasi aciliyor...
+  start "" "%LOCALAPPDATA%\Programs\ai.opencode.desktop\OpenCode.exe"
+  echo.
+  echo Uygulamada bu klasoru acin: %CD%
+  pause
+  exit /b
+)
+
+echo OpenCode bulunamadi. Lutfen once OpenCode kurun.
+pause

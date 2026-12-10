@@ -30,6 +30,9 @@ powershell -ExecutionPolicy Bypass -File .\derle.ps1
 Start-Process .\GSMTunerGUI.exe
 ```
 
+## OpenCode oturumu (tek tık)
+`BASLAT.cmd` dosyasına çift tıkla → bu klasörde OpenCode oturumu açılır (CLI varsa) veya OpenCode uygulaması başlatılır (klasör yolu gösterilir). USB'den taşınsa bile sürücü harfi sorun olmaz.
+
 ## Belgeler
 - [DEV_NOTLARI.md](DEV_NOTLARI.md) - yeni PC'de geliştirmeye devam etme rehberi
 - [AGENTS.md](AGENTS.md) - AI geliştiriciler için kurallar
