@@ -24,6 +24,7 @@ class ApkRapor
     public int DexSayisi;
     public int DosyaSayisi;
     public bool KaynakVar;
+    public uint IkonKaynakId;
     public string Hata = "";
 }
 
@@ -255,6 +256,10 @@ static class ApkAnaliz
                     if (resId == RES_NAME || aname == "name")
                         if (!string.IsNullOrEmpty(sval)) r.Izinler.Add(sval);
                 }
+                else if (elem == "application" && resId == 0x01010002 && tip == 0x01)
+                {
+                    r.IkonKaynakId = (uint)veri; // android:icon referansi
+                }
                 p += attrBoy;
             }
         }
@@ -291,5 +296,139 @@ static class ApkAnaliz
         }
         catch { }
         return sayac.OrderByDescending(x => x.Value).Select(x => x.Key).ToList();
+    }
+
+    // ---------------- resources.arsc cozumleyici (ikon icin) ----------------
+    public static byte[] IkonCikar(string apkYolu)
+    {
+        try
+        {
+            using (var z = ZipFile.OpenRead(apkYolu))
+            {
+                var man = z.GetEntry("AndroidManifest.xml");
+                var arscE = z.GetEntry("resources.arsc");
+                if (man == null || arscE == null) return null;
+                var r = new ApkRapor();
+                using (var s = man.Open())
+                using (var ms = new MemoryStream()) { s.CopyTo(ms); AxmlOku(ms.ToArray(), r); }
+                if (r.IkonKaynakId == 0) return null;
+                byte[] arsc;
+                using (var s = arscE.Open())
+                using (var ms = new MemoryStream()) { s.CopyTo(ms); arsc = ms.ToArray(); }
+                string yol = ArscDosyaYolu(arsc, r.IkonKaynakId, 0);
+                if (string.IsNullOrEmpty(yol)) return null;
+                var e = z.GetEntry(yol);
+                if (e == null) e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith(yol.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
+                if (e == null) return null;
+                using (var s = e.Open())
+                using (var ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
+            }
+        }
+        catch { return null; }
+    }
+
+    // ResTable (resources.arsc) icinde verilen kaynak ID'sinin en iyi dosya yolunu bul
+    static string ArscDosyaYolu(byte[] d, uint hedefId, int derinlik)
+    {
+        if (derinlik > 4) return null;
+        try
+        {
+            if (d == null || d.Length < 12) return null;
+            if (BitConverter.ToUInt16(d, 0) != 0x0002) return null;
+            int baslik = BitConverter.ToUInt16(d, 2);
+            int boy = (int)BitConverter.ToUInt32(d, 4);
+            int son = Math.Min(boy, d.Length);
+            var havuz = new List<string>();
+            var paketler = new List<int>();
+            int p = baslik;
+            while (p + 8 <= son)
+            {
+                int ct = BitConverter.ToUInt16(d, p);
+                int cs = (int)BitConverter.ToUInt32(d, p + 4);
+                if (cs <= 0 || p + cs > son) break;
+                if (ct == 0x0001) havuz = HavuzOku(d, p);
+                else if (ct == 0x0200) paketler.Add(p);
+                p += cs;
+            }
+            if (paketler.Count == 0 || havuz.Count == 0) return null;
+            int paket = paketler[0];
+            int pkgBaslik = BitConverter.ToUInt16(d, paket + 2);
+            int pkgSon = paket + (int)BitConverter.ToUInt32(d, paket + 4);
+            if (pkgSon > d.Length) pkgSon = d.Length;
+            int paketId = (int)BitConverter.ToUInt32(d, paket + 8);
+            int hedefType = (int)((hedefId >> 16) & 0xFF);
+            int hedefEntry = (int)(hedefId & 0xFFFF);
+            if (((hedefId >> 24) & 0xFF) != paketId) return null;
+            var adaylar = new List<string[]>();
+            int q = paket + pkgBaslik;
+            while (q + 8 <= pkgSon)
+            {
+                int ct = BitConverter.ToUInt16(d, q);
+                int ch = BitConverter.ToUInt16(d, q + 2);
+                int cs = (int)BitConverter.ToUInt32(d, q + 4);
+                if (cs <= 0 || q + cs > pkgSon) break;
+                if (ct == 0x0201 && d[q + 8] == hedefType)
+                {
+                    int flags = d[q + 9];
+                    int entryCount = (int)BitConverter.ToUInt32(d, q + 12);
+                    int entriesStart = (int)BitConverter.ToUInt32(d, q + 16);
+                    int cfgBoy = (int)BitConverter.ToUInt32(d, q + 20);
+                    int yogunluk = cfgBoy >= 16 ? BitConverter.ToUInt16(d, q + 20 + 14) : 0;
+                    int offBas = q + ch;
+                    int off = -1;
+                    if ((flags & 0x01) != 0) // sparse
+                    {
+                        int n = (cs - ch) / 4;
+                        for (int i = 0; i < n; i++)
+                        {
+                            int idx = BitConverter.ToUInt16(d, offBas + i * 4);
+                            if (idx != hedefEntry) continue;
+                            off = BitConverter.ToUInt16(d, offBas + i * 4 + 2) * 4;
+                            break;
+                        }
+                    }
+                    else if ((flags & 0x02) != 0) // offset16
+                    {
+                        if (hedefEntry < entryCount)
+                        {
+                            int o = BitConverter.ToUInt16(d, offBas + hedefEntry * 2);
+                            if (o != 0xFFFF) off = o * 4;
+                        }
+                    }
+                    else if (hedefEntry < entryCount)
+                    {
+                        uint o = BitConverter.ToUInt32(d, offBas + hedefEntry * 4);
+                        if (o != 0xFFFFFFFF) off = (int)o;
+                    }
+                    if (off >= 0)
+                    {
+                        int ep = q + entriesStart + off;
+                        if (ep + 8 <= pkgSon)
+                        {
+                            int esize = BitConverter.ToUInt16(d, ep);
+                            int eflags = BitConverter.ToUInt16(d, ep + 2);
+                            if ((eflags & 0x0001) == 0 && esize >= 8 && ep + esize + 8 <= d.Length)
+                            {
+                                int dt = d[ep + esize + 3];
+                                int data = BitConverter.ToInt32(d, ep + esize + 4);
+                                if (dt == 0x03 && data >= 0 && data < havuz.Count)
+                                    adaylar.Add(new string[] { yogunluk.ToString(), havuz[data] });
+                                else if (dt == 0x01)
+                                {
+                                    string alt = ArscDosyaYolu(d, (uint)data, derinlik + 1);
+                                    if (alt != null) adaylar.Add(new string[] { yogunluk.ToString(), alt });
+                                }
+                            }
+                        }
+                    }
+                }
+                q += cs;
+            }
+            if (adaylar.Count == 0) return null;
+            var png = adaylar.Where(x => x[1].EndsWith(".png", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => int.Parse(x[0])).ToList();
+            if (png.Count > 0) return png[0][1];
+            return adaylar.OrderByDescending(x => int.Parse(x[0])).First()[1];
+        }
+        catch { return null; }
     }
 }

@@ -126,6 +126,8 @@ partial class MainForm
     SplitContainer bolKutu;
     TextBox txtKutuBilgi;
     Dictionary<string, string> kutuBilgiOnbellek = new Dictionary<string, string>();
+    Dictionary<string, Image> kutuIkonOnbellek = new Dictionary<string, Image>();
+    PictureBox pbKutuIkon;
     ListView lvRecovery;
     Label lblRecModel, lblRecDurum, lblRecPart;
     List<RecoveryGirdi> recoveryler = new List<RecoveryGirdi>();
@@ -2380,7 +2382,9 @@ partial class MainForm
         bolKutu.Panel1.Controls.Add(lvKutu);
         var bilgiKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0), BackColor = Tema.Yuzey, Padding = new Padding(8) };
         txtKutuBilgi = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None, Text = "Bir dosya seçin: içerik bilgisi burada görünür." };
+        pbKutuIkon = new PictureBox { Dock = DockStyle.Top, Height = 56, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
         bilgiKart.Controls.Add(txtKutuBilgi);
+        bilgiKart.Controls.Add(pbKutuIkon);
         bolKutu.Panel2.Controls.Add(bilgiKart);
         Shown += delegate
         {
@@ -2570,6 +2574,7 @@ partial class MainForm
         }
         string yol = lvKutu.SelectedItems[0].Tag as string;
         if (yol == null || !File.Exists(yol)) return;
+        if (pbKutuIkon != null) pbKutuIkon.Image = IkonGetir(yol);
         string anahtar = yol + "|" + File.GetLastWriteTime(yol).Ticks + "|" + new FileInfo(yol).Length;
         string hazir;
         if (kutuBilgiOnbellek.TryGetValue(anahtar, out hazir)) { txtKutuBilgi.Text = hazir; return; }
@@ -5188,5 +5193,46 @@ partial class MainForm
         Invoke("settings put global animator_duration_scale " + deger);
         Log("Animasyon ölçeği: " + deger + "x");
         Toast("Animasyon ölçeği " + deger + "x yapıldı.", Tema.Basari);
+    }
+
+    // APK/APKS dosyasindan uygulama ikonunu cikar (ARSC cozumleyici ile)
+    Image IkonGetir(string dosya)
+    {
+        Image hazir;
+        if (kutuIkonOnbellek.TryGetValue(dosya, out hazir)) return hazir;
+        try
+        {
+            string incelenecek = dosya;
+            string gecici = null;
+            if (dosya.EndsWith(".apks", StringComparison.OrdinalIgnoreCase))
+            {
+                gecici = Path.Combine(Path.GetTempPath(), "gsm_ikon_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(gecici);
+                using (var z = ZipFile.OpenRead(dosya))
+                {
+                    var e = z.Entries.Where(x => x.FullName.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(x => x.FullName.EndsWith("base.apk", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+                    if (e != null)
+                    {
+                        string hedef = Path.Combine(gecici, "base.apk");
+                        e.ExtractToFile(hedef, true);
+                        incelenecek = hedef;
+                    }
+                }
+            }
+            if (incelenecek.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
+            {
+                var bayt = ApkAnaliz.IkonCikar(incelenecek);
+                if (bayt != null && bayt.Length > 0)
+                {
+                    using (var ms = new MemoryStream(bayt))
+                        hazir = new Bitmap(Image.FromStream(ms));
+                    kutuIkonOnbellek[dosya] = hazir;
+                }
+            }
+            if (gecici != null) { try { Directory.Delete(gecici, true); } catch { } }
+        }
+        catch { }
+        return hazir;
     }
 }
