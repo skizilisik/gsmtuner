@@ -1513,7 +1513,8 @@ partial class MainForm : Form
             for (int i = 0; i < adet; i++)
             {
                 int idx = bas + i;
-                var c = new Cip { Left = xx, Top = 122 + i * 38, Width = 296, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
+                var c = new Cip { Left = xx, Top = 122 + i * 38, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
+                c.Width = Tema.CipGenisligi(c.Text, c.Font);
                 c.TextAlign = ContentAlignment.MiddleLeft;
                 c.Padding = new Padding(10, 0, 0, 0);
                 c.Font = new Font("Segoe UI", 9f);

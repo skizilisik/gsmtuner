@@ -564,7 +564,8 @@ partial class MainForm
 
     void CipEkle(FlowLayoutPanel pnl, string metin, string anahtar)
     {
-        var c = new Cip { Text = metin, Tag = anahtar, Width = 76, Margin = new Padding(2, 7, 2, 4), Aktif = (anahtar == "tumu") };
+        var c = new Cip { Text = metin, Tag = anahtar, Height = 26, Margin = new Padding(2, 7, 2, 4), Aktif = (anahtar == "tumu") };
+        c.Width = Tema.CipGenisligi(metin, c.Font);
         c.Temala();
         c.Click += delegate { CipTikla(c); };
         cipler.Add(c);
@@ -5086,10 +5087,11 @@ partial class MainForm
         for (int i = 0; i < secenekler.Count; i++)
         {
             int idx = i;
-            var c = new Cip { Text = secenekler[i], Left = 16, Top = y + i * 40, Width = en, Height = 34, Aktif = i == secilen };
+            var c = new Cip { Text = secenekler[i], Left = 16, Top = y + i * 40, Height = 34, Aktif = i == secilen };
             c.TextAlign = ContentAlignment.MiddleLeft;
             c.Font = new Font("Segoe UI", 9.5f);
             c.Padding = new Padding(12, 0, 0, 0);
+            c.Width = Tema.CipGenisligi(c.Text, c.Font) + 14;
             c.Temala();
             c.Click += delegate
             {

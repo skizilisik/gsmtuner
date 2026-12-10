@@ -212,6 +212,12 @@ static class Tema
         if (c == 'i') return 'İ';
         return char.ToUpperInvariant(c);
     }
+
+    // Metne gore buton genisligi (ic bosluk dahil, sagda gereksiz bosluk kalmaz)
+    public static int CipGenisligi(string metin, Font font)
+    {
+        return TextRenderer.MeasureText(metin ?? "", font).Width + 26;
+    }
 }
 
 // Yuvarlatilmis kose kapli kart paneli
