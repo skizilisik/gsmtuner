@@ -850,14 +850,11 @@ partial class MainForm
             var r = new Rozet { Location = new Point(12, 54) };
             if (c.AdbDurum == "unauthorized") r.Ayarla("YETKİSİZ", Tema.Hata);
             else r.Ayarla(c.Tur, BaglantiRengi(c.Tur));
-            var sec = new IkincilButon { Text = aktif ? "Seçili" : "Seç", Width = 64, Height = 26, Location = new Point(190, 58), Enabled = !aktif };
-            sec.Click += delegate { if (idx < cbCihaz.Items.Count) cbCihaz.SelectedIndex = idx; };
-            if (aktif)
-                kart.Controls.Add(new Label { Text = "SEÇİLİ", Font = new Font("Segoe UI", 7.5f, FontStyle.Bold), AutoSize = true, Location = new Point(204, 12), ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
             kart.Controls.Add(bas);
             kart.Controls.Add(alt);
             kart.Controls.Add(r);
-            kart.Controls.Add(sec);
+            if (aktif)
+                kart.Controls.Add(new Label { Text = "✓ Seçili", Font = new Font("Segoe UI", 8f, FontStyle.Bold), AutoSize = false, Width = 64, Height = 18, TextAlign = ContentAlignment.MiddleRight, Location = new Point(190, 60), ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
             // kartın herhangi bir yerine tıklayınca cihazı seç
             kart.Cursor = Cursors.Hand;
             kart.Click += delegate { if (idx < cbCihaz.Items.Count) cbCihaz.SelectedIndex = idx; };
