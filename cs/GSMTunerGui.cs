@@ -1626,11 +1626,68 @@ partial class MainForm : Form
     void KurtarmaDosyaYukle()
     {
         if (secilen == null) { Log("Önce cihaz seçin."); return; }
-        var ofd = new OpenFileDialog { Filter = "TWRP dosyaları|*.zip;*.img|ZIP (kurulabilir)|*.zip|IMG (recovery/boot)|*.img|Tüm dosyalar|*.*", Title = "TWRP'ye gönderilecek dosyayı seçin" };
+        var ofd = new OpenFileDialog { Filter = "TWRP dosyaları|*.zip;*.img|ZIP (kurulabilir)|*.zip|IMG (boot/recovery)|*.img|Tüm dosyalar|*.*", Title = "TWRP'ye gönderilecek dosyayı seçin" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
-        if (MessageBox.Show("TWRP modunda \"" + Path.GetFileName(ofd.FileName) + "\" /sdcard/ altına yükleniyor, onay?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        RunAdb("-s", secilen.Serial, "push", ofd.FileName, "/sdcard/");
-        Log("TWRP modunda dosya yüklendi: " + ofd.FileName);
+        string dosya = ofd.FileName;
+        string ad = Path.GetFileName(dosya);
+        string onEk = "";
+        if (dosya.EndsWith(".img", StringComparison.OrdinalIgnoreCase))
+        {
+            string imgAd = ImgBasligi(dosya);
+            var f = new Form
+            {
+                Text = "IMG hedefi",
+                Width = 440,
+                Height = 165,
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                Font = new Font("Segoe UI", 9f),
+                BackColor = Tema.Yuzey,
+                ForeColor = Tema.Metin
+            };
+            f.Controls.Add(new Label
+            {
+                Left = 12, Top = 10, Width = 400, Height = 44, BackColor = Color.Transparent,
+                Text = "IMG: " + ad + "\n" + (imgAd.Length > 0 ? "İmaj başlığı: " + imgAd : "İmaj başlığı okunamadı") + "   -   hangi bölüm için?"
+            });
+            f.Controls.Add(new Button { Text = "Recovery", Left = 12, Top = 62, Width = 100, DialogResult = DialogResult.Yes });
+            f.Controls.Add(new Button { Text = "Boot", Left = 120, Top = 62, Width = 100, DialogResult = DialogResult.No });
+            f.Controls.Add(new Button { Text = "Sadece gönder", Left = 228, Top = 62, Width = 110, DialogResult = DialogResult.Ignore });
+            f.Controls.Add(new Button { Text = "Vazgeç", Left = 346, Top = 62, Width = 70, DialogResult = DialogResult.Cancel });
+            var sonuc = f.ShowDialog(this);
+            if (sonuc == DialogResult.Cancel) return;
+            if (sonuc == DialogResult.Yes) onEk = "recovery_";
+            else if (sonuc == DialogResult.No) onEk = "boot_";
+        }
+        else
+        {
+            if (MessageBox.Show("TWRP modunda \"" + ad + "\" /sdcard/Download altına yüklensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        }
+        RunAdb("-s", secilen.Serial, "shell", "mkdir -p /sdcard/Download");
+        RunAdb("-s", secilen.Serial, "push", dosya, "/sdcard/Download/" + onEk + ad);
+        Log("Gönderildi: /sdcard/Download/" + onEk + ad);
+        Log("Kurmak için TWRP > Install: ZIP ise doğrudan; IMG ise 'Install Image' > dosyayı seç > hedef bölümü seç.");
+    }
+
+    // Android boot imajinin baslik adini oku (recovery / boot); v3+ ise bos
+    string ImgBasligi(string yol)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(yol))
+            {
+                var b = new byte[64];
+                int n = fs.Read(b, 0, 64);
+                if (n < 64) return "";
+                if (Encoding.ASCII.GetString(b, 0, 8) != "ANDROID!") return "";
+                uint surum = BitConverter.ToUInt32(b, 40);
+                if (surum > 2) return "";
+                return Encoding.ASCII.GetString(b, 48, 16).TrimEnd('\0', ' ');
+            }
+        }
+        catch { return ""; }
     }
 
     void KurtarmaYedekle()

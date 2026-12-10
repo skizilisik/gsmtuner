@@ -1201,7 +1201,7 @@ partial class MainForm
         AracKarti(akis, Tema.IkonYenile, "Reklam engelleme (DNS) kapat", "Özel DNS'i kapat, sağlayıcı DNS'ine dön.", delegate { DnsAyarla(false); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "Recovery modunda adb backup.", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache sil.", delegate { KurtarmaCacheTemizle(); });
-        AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "APK/APKS dosyasını /sdcard altına gönder.", delegate { KurtarmaDosyaYukle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG dosyasını /sdcard altına gönder.", delegate { KurtarmaDosyaYukle(); });
         AracKarti(akis, Tema.IkonPaket, "Uygulamalar (APK)", "Kurulu uygulamaları gör, APK yedekle.", delegate { Uygulamalar(); });
         AracKarti(akis, Tema.IkonHesap, "Hesaplar", "Hesap listesi, DB yedekle/geri yükle.", delegate { Hesaplar(); });
         AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Telefonun test/diagnostik kodlarını aç.", delegate { GizliKodlar(); });
