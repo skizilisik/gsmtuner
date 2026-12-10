@@ -845,8 +845,8 @@ partial class MainForm
             kart.Height = 98;
             kart.Margin = new Padding(0, 0, 10, 10);
             kart.BackColor = Tema.Yuzey;
-            var bas = new Label { Text = ana, Font = Tema.FontAltBaslik, AutoSize = false, Width = 244, Height = 20, Location = new Point(12, 10), AutoEllipsis = true, BackColor = Color.Transparent };
-            var alt = new Label { Text = c.Serial + (fab.Length > 0 && c.Model.Length > 0 && !fab.Equals(c.Model, StringComparison.OrdinalIgnoreCase) ? "  ·  ROM: " + c.Model : ""), Font = Tema.FontKucuk, AutoSize = false, Width = 244, Height = 16, Location = new Point(12, 32), Tag = "alt", BackColor = Color.Transparent };
+            var bas = new Label { Text = Tema.Baslik(ana), Font = Tema.FontAltBaslik, AutoSize = false, Width = 244, Height = 20, Location = new Point(12, 10), AutoEllipsis = true, BackColor = Color.Transparent };
+            var alt = new Label { Text = Tema.Baslik(c.Serial + (fab.Length > 0 && c.Model.Length > 0 && !fab.Equals(c.Model, StringComparison.OrdinalIgnoreCase) ? "  ·  ROM: " + c.Model : "")), Font = Tema.FontKucuk, AutoSize = false, Width = 244, Height = 16, Location = new Point(12, 32), Tag = "alt", BackColor = Color.Transparent };
             var r = new Rozet { Location = new Point(12, 54) };
             if (c.AdbDurum == "unauthorized") r.Ayarla("YETKİSİZ", Tema.Hata);
             else r.Ayarla(c.Tur, BaglantiRengi(c.Tur));
@@ -862,7 +862,7 @@ partial class MainForm
         }
         if (cihazlar.Count == 0)
         {
-            var bos = new BosDurum(Tema.IkonCihaz, "Bağlı cihaz yok", "USB kablosuyla bağlayın veya \"Yeni cihaz bağla\" ile Wi-Fi adb kullanın.");
+            var bos = new BosDurum(Tema.IkonCihaz, "Bağlı cihaz yok", "USB kablosuyla bağlayın veya \"Yeni cihaz bağla\" ile Wi-Fi ADB kullanın.");
             bos.Width = 520; bos.Height = 180;
             pnlCihazKartlari.Controls.Add(bos);
         }
@@ -1287,7 +1287,7 @@ partial class MainForm
     void Toast(string mesaj, Color renk)
     {
         if (pnlToast == null) return;
-        lblToast.Text = mesaj;
+        lblToast.Text = Tema.Baslik(mesaj);
         pnlToast.BackColor = Tema.Karistir(Tema.Yuzey, renk, 0.22);
         lblToast.ForeColor = renk;
         pnlToast.Visible = true;

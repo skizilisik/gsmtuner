@@ -125,7 +125,7 @@ static class Tema
         }
         else if (c is Label)
         {
-            if ((c.Font.Bold && c.Font.Size >= 10f) || (c.Tag as string) == "alt") c.Text = Baslik(c.Text);
+            c.Text = Baslik(c.Text);
             string t = c.Tag as string;
             if (t == "risk") { /* renk DetayGoster11 tarafindan yonetilir */ }
             else if (t == "uyari")
@@ -181,7 +181,8 @@ static class Tema
     }
 
     // Basligi guzel bicime cevir: her sozcugun (bastaki noktalama korunarak) ilk harfi buyuk.
-    // Yalnizca teknik kimlikler (yol/URL: / \ : @) ve saf sayilar oldugu gibi kalir.
+    // Korunanlar: yol/URL/adres (/ \ : @), alan adi - paket adi - surum (nokta iceren),
+    // ve teknik kimlikler (sayi iceren: model kodu, kod adi, hash).
     public static string Baslik(string s)
     {
         if (string.IsNullOrEmpty(s)) return s;
@@ -195,10 +196,20 @@ static class Tema
             string govde = m.Groups[2].Value;
             if (govde.Length == 0) continue;
             if (!Regex.IsMatch(govde, "^[a-zçğıöşü]")) continue;
-            if (Regex.IsMatch(govde, "[\\\\/:@]")) continue; // yol / URL / adres korunur
-            kelimeler[i] = onek + char.ToUpperInvariant(govde[0]) + govde.Substring(1);
+            string kontrol = govde.TrimEnd('.', ',', ';', '!', '?', ')', ']', '}', '\'', '"');
+            if (Regex.IsMatch(kontrol, "[\\\\/:@]")) continue;
+            if (kontrol.IndexOf('.') >= 0) continue;
+            if (Regex.IsMatch(kontrol, "\\d")) continue;
+            kelimeler[i] = onek + TurkBuyuk(govde[0]) + govde.Substring(1);
         }
         return string.Join(" ", kelimeler);
+    }
+
+    // Turkce buyuk harf: i -> İ, digerleri degismez
+    static char TurkBuyuk(char c)
+    {
+        if (c == 'i') return 'İ';
+        return char.ToUpperInvariant(c);
     }
 }
 
@@ -456,8 +467,8 @@ class BosDurum : Panel
     public BosDurum(string ikon, string baslik, string aciklama)
     {
         var lIkon = new Label { Text = ikon, Font = new Font("Segoe MDL2 Assets", 26f), AutoSize = true, ForeColor = Tema.AltMetin, BackColor = Color.Transparent };
-        var lBaslik = new Label { Text = baslik, Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, ForeColor = Tema.Metin, BackColor = Color.Transparent };
-        var lAciklama = new Label { Text = aciklama, Font = new Font("Segoe UI", 9f), AutoSize = true, ForeColor = Tema.AltMetin, MaximumSize = new Size(420, 0), BackColor = Color.Transparent };
+        var lBaslik = new Label { Text = Tema.Baslik(baslik), Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, ForeColor = Tema.Metin, BackColor = Color.Transparent };
+        var lAciklama = new Label { Text = Tema.Baslik(aciklama), Font = new Font("Segoe UI", 9f), AutoSize = true, ForeColor = Tema.AltMetin, MaximumSize = new Size(420, 0), BackColor = Color.Transparent };
         Controls.Add(lIkon); Controls.Add(lBaslik); Controls.Add(lAciklama);
         Resize += delegate
         {
