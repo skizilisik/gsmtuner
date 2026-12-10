@@ -1495,7 +1495,9 @@ partial class MainForm : Form
             : panelModlari.Max(x => Tema.CipGenisligi(x.ToString(), fontCip));
         int solX = 16;
         int sagX = solX + maxSol + 16;
-        int istemciGen = Math.Max(470, sagX + maxSag + 16);
+        string bilgiMetni = "Fabrika: " + fabrika + "\nPort: " + port + "\nAktif: " + aktif + "\nYalnızca desteklenen modlar seçilebilir; elle değer girilmez.";
+        int bilgiGen = bilgiMetni.Split('\n').Max(x => TextRenderer.MeasureText(x, Tema.FontGovde).Width) + 34;
+        int istemciGen = Math.Max(bilgiGen, sagX + maxSag + 16);
 
         var f = new Form
         {
@@ -1513,7 +1515,7 @@ partial class MainForm : Form
         f.Controls.Add(new Label
         {
             Left = 16, Top = 14, Width = istemciGen - 32, Height = 76, ForeColor = Tema.AltMetin,
-            Text = "Fabrika: " + fabrika + "\nPort: " + port + "\nAktif: " + aktif + "\nYalnızca desteklenen modlar seçilebilir; elle değer girilmez."
+            Text = bilgiMetni
         });
 
         var cipler = new List<Cip>();
