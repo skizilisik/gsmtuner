@@ -5066,26 +5066,30 @@ partial class MainForm
         var f = new Form
         {
             Text = Tema.Baslik(baslik),
-            Width = 400,
-            Height = 150 + secenekler.Count * 34,
+            Width = 440,
+            Height = 205 + secenekler.Count * 40,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
             Font = Tema.FontGovde,
             BackColor = Tema.Yuzey,
-            ForeColor = Tema.Metin
+            ForeColor = Tema.Metin,
+            ShowIcon = false
         };
-        var lbl = new Label { Left = 12, Top = 10, Width = 360, Height = 18 * Math.Max(1, (ustBilgi ?? "").Split('\n').Length), Text = ustBilgi, Tag = "alt" };
+        int en = 400;
+        var lbl = new Label { Left = 16, Top = 14, Width = en, Height = 18 * Math.Max(1, (ustBilgi ?? "").Split('\n').Length), Text = ustBilgi, ForeColor = Tema.AltMetin, BackColor = Color.Transparent };
         f.Controls.Add(lbl);
-        int y = lbl.Top + lbl.Height + 8;
+        int y = lbl.Top + lbl.Height + 10;
         int secilen = aktifIndex < 0 ? 0 : aktifIndex;
         var cipler = new List<Cip>();
         for (int i = 0; i < secenekler.Count; i++)
         {
             int idx = i;
-            var c = new Cip { Text = secenekler[i], Left = 12, Top = y + i * 34, Width = 360, Height = 30, Aktif = i == secilen };
+            var c = new Cip { Text = secenekler[i], Left = 16, Top = y + i * 40, Width = en, Height = 34, Aktif = i == secilen };
             c.TextAlign = ContentAlignment.MiddleLeft;
+            c.Font = new Font("Segoe UI", 9.5f);
+            c.Padding = new Padding(12, 0, 0, 0);
             c.Temala();
             c.Click += delegate
             {
@@ -5095,10 +5099,11 @@ partial class MainForm
             cipler.Add(c);
             f.Controls.Add(c);
         }
-        var ok = new Button { Text = "Uygula", Left = 210, Top = y + secenekler.Count * 34 + 4, Width = 75, DialogResult = DialogResult.OK };
-        var ipt = new Button { Text = "İptal", Left = 295, Top = y + secenekler.Count * 34 + 4, Width = 75, DialogResult = DialogResult.Cancel };
-        f.Controls.Add(ok);
+        int altY = y + secenekler.Count * 40 + 6;
+        var ipt = new IkincilButon { Text = "İptal", Left = 16 + en - 80 - 100 - 8, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = 16 + en - 100, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
         f.Controls.Add(ipt);
+        f.Controls.Add(ok);
         f.AcceptButton = ok;
         f.CancelButton = ipt;
         return f.ShowDialog() == DialogResult.OK ? secilen : -1;

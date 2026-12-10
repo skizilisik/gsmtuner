@@ -290,8 +290,26 @@ class CihazKartPanel : KartPanel
     }
 }
 
+// Yuvarlatilmis koseli buton tabani
+class YuvarlakButon : Button
+{
+    public int Yaricap = 8;
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (Width > 4 && Height > 4)
+        {
+            var eski = Region;
+            using (var yol = Tema.Yuvarlak(new Rectangle(0, 0, Width, Height), Yaricap))
+                Region = new Region(yol);
+            if (eski != null) eski.Dispose();
+        }
+    }
+}
+
 // Birincil eylem butonu
-class VurguButon : Button
+class VurguButon : YuvarlakButon
 {
     public VurguButon()
     {
@@ -312,7 +330,7 @@ class VurguButon : Button
 }
 
 // Ikincil eylem butonu
-class IkincilButon : Button
+class IkincilButon : YuvarlakButon
 {
     public IkincilButon()
     {
@@ -358,7 +376,7 @@ class MenuButon : Button
 }
 
 // Filtre cipi
-class Cip : Button
+class Cip : YuvarlakButon
 {
     public bool Aktif;
     public Cip()
