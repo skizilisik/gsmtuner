@@ -882,7 +882,7 @@ partial class MainForm
         {
             Text = "Kablosuz Cihaz Bağla",
             Width = 500,
-            Height = 320,
+            Height = 245,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -911,7 +911,7 @@ partial class MainForm
             Toast(c.Length > 0 ? c : "Bağlantı denendi.", c.ToLowerInvariant().Contains("connected") ? Tema.Basari : Tema.Uyari);
             CihazlariYenile();
         };
-        var kapat = new Button { Text = "Kapat", Left = 380, Top = 230, Width = 90, Height = 28, DialogResult = DialogResult.Cancel };
+        var kapat = new Button { Text = "Kapat", Left = 380, Top = 170, Width = 90, Height = 28, DialogResult = DialogResult.Cancel };
         f.Controls.Add(l1);
         f.Controls.Add(txtPair);
         f.Controls.Add(txtKod);
@@ -4459,7 +4459,7 @@ partial class MainForm
         {
             Text = "Gizli Kodlar",
             Width = 380,
-            Height = 300,
+            Height = 250,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,

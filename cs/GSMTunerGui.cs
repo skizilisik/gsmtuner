@@ -852,7 +852,7 @@ class AppForm : Form
         {
             Text = "APK Yedekleme",
             Width = 540,
-            Height = split ? 340 : 210,
+            Height = split ? 272 : 170,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
