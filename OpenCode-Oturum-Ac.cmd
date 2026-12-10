@@ -12,6 +12,12 @@ where opencode >nul 2>nul
 if not errorlevel 1 set "OCLI=opencode"
 if not defined OCLI if exist "%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe" set "OCLI=%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe"
 
+set "DEVAM=AGENTS.md ve DEV_NOTLARI.md'yi oku, DURUM.md ve git log'a bak, kaldigimiz yerden devam et."
+echo %DEVAM%| clip
+echo Devam komutu panoya kopyalandi (oturumda Ctrl+V ile yapistir):
+echo   %DEVAM%
+echo.
+
 if defined OCLI (
   call "%OCLI%"
   exit /b
