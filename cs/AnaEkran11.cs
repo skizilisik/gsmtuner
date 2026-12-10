@@ -114,6 +114,7 @@ partial class MainForm
     Button btnKutuUygula;
     ListView lvBolumler;
     Label lblBolumCihaz;
+    Dictionary<string, long> bolumBoyutlari = new Dictionary<string, long>();
     TextBox txtKomut, txtTerminalCikti, txtLogcatFiltre;
     ListView lvDosyalar;
     TextBox txtDosyaYol;
@@ -129,6 +130,7 @@ partial class MainForm
     Dictionary<string, string> fabrikaModelOnbellek = new Dictionary<string, string>();
     Dictionary<string, string> modelAdOnbellek = new Dictionary<string, string>();
     Dictionary<string, string> modelAdTablosu;
+    Dictionary<string, bool> rootOnbellek = new Dictionary<string, bool>();
     List<string> sonCihazSerileri = new List<string>();
     string sonSecilenSeri = "";
     bool comboGuncelleniyor;
@@ -786,7 +788,7 @@ partial class MainForm
     {
         var p = ekranlar["cihazlar"];
         var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 292));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 320));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         p.Controls.Add(yer);
@@ -799,7 +801,7 @@ partial class MainForm
         pano.Controls.Add(panoTablo);
         pano.Controls.Add(panoBaslik);
 
-        string[] alanlar = { "Model", "Cihaz", "Üretici", "Marka", "Android sürümü", "SDK", "Build", "Seri No (SN)", "ADB bağlantısı", "Bağlantı türü", "Donanım", "Bootloader", "Çözünürlük", "Yoğunluk", "Depolama /data", "RAM", "CPU ABI", "Batarya", "Şarj / sıcaklık", "IP adresi", "Çekirdek", "Güvenlik yaması", "Boot durumu", "ADB kullanıcısı" };
+        string[] alanlar = { "Model", "Cihaz", "Üretici", "Marka", "Android sürümü", "SDK", "Build", "Seri No (SN)", "ADB bağlantısı", "Bağlantı türü", "Donanım", "Bootloader", "Çözünürlük", "Yoğunluk", "Depolama /data", "RAM", "CPU ABI", "Batarya", "Şarj / sıcaklık", "IP adresi", "Çekirdek", "Güvenlik yaması", "Boot durumu", "ADB kullanıcısı", "Root" };
         int satirSay = (alanlar.Length + 1) / 2;
         panoTablo.RowCount = satirSay;
         for (int r = 0; r < satirSay; r++) panoTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / satirSay));
@@ -1026,6 +1028,7 @@ partial class MainForm
         string boot = pr("sys.boot.completed");
         PanoAyarla("Boot durumu", twrp != "-" ? "TWRP recovery " + twrp : (boot == "1" ? "normal (tamamlandı)" : "kurtarma / download / fastboot olabilir"));
         PanoAyarla("ADB kullanıcısı", TekSatir(Bolum(bolum, "ID")));
+        PanoAyarla("Root", RootDurumu(secilen.Serial) ? "VAR (su çalışıyor)" : "YOK");
     }
 
     // USB = mavi, Wi-Fi = mor
@@ -1033,6 +1036,17 @@ partial class MainForm
     {
         if (!string.IsNullOrEmpty(tur) && tur.IndexOf("Wi", StringComparison.OrdinalIgnoreCase) >= 0) return Color.FromArgb(123, 97, 255);
         return Tema.Vurgu;
+    }
+
+    // Root durumu (onbellekli - cihaz taramasinda bir kez sorgulanir)
+    bool RootDurumu(string serial)
+    {
+        bool hazir;
+        if (rootOnbellek.TryGetValue(serial, out hazir)) return hazir;
+        bool root = RunAdb("-s", serial, "shell", "id -u").Any(x => x.Trim() == "0")
+                    || RunAdb("-s", serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
+        rootOnbellek[serial] = root;
+        return root;
     }
 
     // Herhangi bir telefon icin fabrika modeli (bootloader -> vendor -> product); oturum boyunca onbellek
@@ -1133,7 +1147,7 @@ partial class MainForm
         if (fabrika.Length == 0) fabrika = rom;
         if (fabrika.Length == 0) fabrika = secilen.Model.Length > 0 ? secilen.Model : secilen.Device;
         lblCihazKartModel.Text = fabrika;
-        lblCihazKartPazar.Text = PazarlamaAdi(fabrika);
+        lblCihazKartPazar.Text = PazarlamaAdi(fabrika) + "  ·  ROOT: " + (RootDurumu(secilen.Serial) ? "VAR" : "YOK");
         lblCihazKartAlt.Text = secilen.Serial + "  ·  " + secilen.Tur + (secilen.AdbDurum == "unauthorized" ? "  ·  telefonda izin verin" : "");
         string fp = Prop(props, "ro.build.fingerprint");
         string romIzi = "";
@@ -2262,8 +2276,8 @@ partial class MainForm
         string uzak = "/sdcard/GSMTuner_restore_" + Guid.NewGuid().ToString("N") + ".tgz";
         RunAdb("-s", secilen.Serial, "push", tgz, uzak);
         RunAdb("-s", secilen.Serial, "shell", "am force-stop " + pkg);
-        var r = RunAdb("-s", secilen.Serial, "shell", "su -c 'tar -xzf " + uzak + " -C /'");
-        RunAdb("-s", secilen.Serial, "shell", "su -c 'restorecon -R /data/data/" + pkg + " /data/user_de/0/" + pkg + "'");
+        var r = RunAdb("-s", secilen.Serial, "shell", SuKomut("tar -xzf " + uzak + " -C /"));
+        RunAdb("-s", secilen.Serial, "shell", SuKomut("restorecon -R /data/data/" + pkg + " /data/user_de/0/" + pkg));
         RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
         Log("Veri geri yükleme tamam: " + pkg + "  (" + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)) + ")");
         Toast("Veri geri yükleme tamam.", Tema.Basari);
@@ -3699,7 +3713,7 @@ partial class MainForm
         string yedekKlasor = Path.Combine(KOK, "yedek", "recovery");
         Directory.CreateDirectory(yedekKlasor);
         string hedef = Path.Combine(yedekKlasor, ts + "_" + CihazKodAdi() + "_recovery.img");
-        RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=" + part + " of=/sdcard/GSMTuner_recovery_yedek.img'");
+        RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=" + part + " of=/sdcard/GSMTuner_recovery_yedek.img"));
         RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSMTuner_recovery_yedek.img", hedef);
         RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSMTuner_recovery_yedek.img");
         if (File.Exists(hedef) && new FileInfo(hedef).Length > 0)
@@ -3888,7 +3902,7 @@ partial class MainForm
         try
         {
             cbCihaz.Items.Clear();
-            foreach (var c in cihazlar) cbCihaz.Items.Add(c.ToString());
+            foreach (var c in cihazlar) cbCihaz.Items.Add(c.ToString() + "   ROOT: " + (RootDurumu(c.Serial) ? "VAR" : "YOK"));
             int idx = seri == null ? -1 : cihazlar.FindIndex(x => x.Serial == seri);
             if (idx < 0 && cihazlar.Count > 0) idx = 0;
             if (idx >= 0) cbCihaz.SelectedIndex = idx;
@@ -4179,6 +4193,7 @@ partial class MainForm
             {
                 long boy = 0;
                 long.TryParse(g[1], out boy);
+                bolumBoyutlari[g[0]] = boy;
                 var it = new ListViewItem(g[0]);
                 it.SubItems.Add(boy > 0 ? (boy / 1024 / 1024) + " MB" : "-");
                 it.Tag = g[0];
@@ -4199,6 +4214,7 @@ partial class MainForm
     void BolumYedekle()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (!RootVar()) { Toast("Bu cihazda root erişimi yok - bölüm yedeği alınamaz.", Tema.Hata); Log("Bölüm yedeği: root erişimi yok (adb uid root değil ve su yok)."); return; }
         var liste = SeciliBolumler();
         if (liste.Count == 0) { Toast("Listeden bölüm seçin.", Tema.Uyari); return; }
         if (MessageBox.Show(liste.Count + " bölüm yedeklenecek:\n\n" + string.Join(", ", liste.Take(8).ToArray()) + (liste.Count > 8 ? " ..." : "") + "\n\nDevam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -4211,23 +4227,21 @@ partial class MainForm
         {
             foreach (var bolum in liste)
             {
-                string uzak = "/sdcard/GSM_bolum_" + bolum + ".img";
-                RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/dev/block/by-name/" + bolum + " of=" + uzak + "'");
                 string dosya = Path.Combine(klasor, bolum + "_" + ts + ".img");
-                RunAdb("-s", secilen.Serial, "pull", uzak, dosya);
-                var md5c = RunAdb("-s", secilen.Serial, "shell", "su -c 'md5sum " + uzak + "'");
-                string uzakHash = md5c.Select(x => (x ?? "").Trim()).Where(x => x.Length >= 32).Select(x => x.Split(' ')[0]).FirstOrDefault();
-                RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
-                string yerelHash = DosyaMd5(dosya);
-                if (File.Exists(dosya) && uzakHash != null && string.Equals(uzakHash, yerelHash, StringComparison.OrdinalIgnoreCase))
+                long beklenen;
+                bolumBoyutlari.TryGetValue(bolum, out beklenen);
+                bool okundu = BolumOku(bolum, dosya);
+                long yerelBoy = File.Exists(dosya) ? new FileInfo(dosya).Length : 0;
+                if (okundu && yerelBoy > 0 && (beklenen <= 0 || yerelBoy == beklenen))
                 {
                     ok++;
-                    Log("Bölüm yedeklendi: " + bolum + " -> " + dosya + "  [md5 doğrulandı]");
+                    Log("Bölüm yedeklendi: " + bolum + " (" + (yerelBoy / 1024 / 1024) + " MB) [boyut doğrulandı] -> " + dosya);
                 }
                 else
                 {
                     hata++;
-                    Log("[HATA] Bölüm yedeği doğrulanamadı: " + bolum + "  (uzak " + (uzakHash ?? "-") + " / yerel " + (yerelHash ?? "-") + ")");
+                    Log("[HATA] Bölüm yedeği doğrulanamadı: " + bolum + "  (boyut " + yerelBoy + " / beklenen " + beklenen + ")");
+                    try { if (File.Exists(dosya)) File.Delete(dosya); } catch { }
                 }
             }
         }
@@ -4265,13 +4279,13 @@ partial class MainForm
         {
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             Directory.CreateDirectory(klasor);
-            RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/dev/block/by-name/" + bolum + " of=/sdcard/GSM_onceki.img'");
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=/dev/block/by-name/" + bolum + " of=/sdcard/GSM_onceki.img"));
             RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSM_onceki.img", Path.Combine(klasor, bolum + "_ONCEKI_" + ts + ".img"));
             RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_onceki.img");
             Log("Mevcut bölüm yedeklendi: " + bolum);
             RunAdb("-s", secilen.Serial, "push", ofd.FileName, "/sdcard/GSM_restore.img");
-            var r = RunAdb("-s", secilen.Serial, "shell", "su -c 'dd if=/sdcard/GSM_restore.img of=/dev/block/by-name/" + bolum + "'");
-            RunAdb("-s", secilen.Serial, "shell", "su -c 'sync'");
+            var r = RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=/sdcard/GSM_restore.img of=/dev/block/by-name/" + bolum));
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("sync"));
             RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_restore.img");
             Log("Bölüm geri yüklendi: " + bolum + "  " + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(2)));
             Toast("Geri yükleme tamam: " + bolum, Tema.Basari);
@@ -4821,5 +4835,30 @@ partial class MainForm
             }
         }
         catch { return null; }
+    }
+
+    // Cihazda root ise dogrudan, degilse su ile calistir
+    string SuKomut(string cmd)
+    {
+        string id = Shell("id -u").Trim();
+        return id == "0" ? cmd : "su -c '" + cmd + "'";
+    }
+
+    // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez
+    bool BolumOku(string bolum, string hedef)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("dd if=/dev/block/by-name/" + bolum) + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            var p = Process.Start(psi);
+            using (var fs = File.Create(hedef)) p.StandardOutput.BaseStream.CopyTo(fs);
+            p.WaitForExit();
+            return true;
+        }
+        catch (Exception ex) { Log("Bölüm okuma hatası: " + ex.Message); return false; }
     }
 }

@@ -428,7 +428,7 @@ class AppForm : Form
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9f);
         SimgeAta();
-        ROOT = Adb("-s", SERIAL, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
+        ROOT = Adb("-s", SERIAL, "shell", "id -u").Any(x => x.Trim() == "0") || Adb("-s", SERIAL, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
         Kur();
         Yenile();
     }
@@ -914,6 +914,13 @@ class AppForm : Form
         return dir;
     }
 
+    // Cihazda root ise dogrudan, degilse su ile calistir
+    string Su(string cmd)
+    {
+        string id = string.Join("", Adb("-s", SERIAL, "shell", "id -u")).Trim();
+        return id == "0" ? cmd : "su -c '" + cmd + "'";
+    }
+
     // Uygulama verisi (database, ayarlar, dahili dosyalar) - ROOT gerekir
     void VeriYedekle()
     {
@@ -937,7 +944,7 @@ class AppForm : Form
             string uzak = "/sdcard/GSMTuner_veri_" + Guid.NewGuid().ToString("N") + ".tgz";
             string tar = "tar -czf " + uzak + " data/data/" + p + " data/user_de/0/" + p +
                          " data/media/0/Android/data/" + p + " data/media/0/Android/obb/" + p;
-            var r = Adb("-s", SERIAL, "shell", "su -c", "'" + tar + "'");
+            var r = Adb("-s", SERIAL, "shell", Su(tar));
             Adb("-s", SERIAL, "pull", uzak, dosya);
             Adb("-s", SERIAL, "shell", "rm -f " + uzak);
             if (File.Exists(dosya) && new FileInfo(dosya).Length > 0)
@@ -984,8 +991,8 @@ class AppForm : Form
             string uzak = "/sdcard/GSMTuner_restore_" + Guid.NewGuid().ToString("N") + ".tgz";
             Adb("-s", SERIAL, "push", kaynak, uzak);
             Adb("-s", SERIAL, "shell", "am force-stop " + p);
-            var r = Adb("-s", SERIAL, "shell", "su -c", "'tar -xzf " + uzak + " -C /'");
-            Adb("-s", SERIAL, "shell", "su -c", "'restorecon -R /data/data/" + p + " /data/user_de/0/" + p + "'");
+            var r = Adb("-s", SERIAL, "shell", Su("tar -xzf " + uzak + " -C /"));
+            Adb("-s", SERIAL, "shell", Su("restorecon -R /data/data/" + p + " /data/user_de/0/" + p));
             Adb("-s", SERIAL, "shell", "rm -f " + uzak);
             Log("Veri geri yükleme tamam: " + p + "  (" + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)) + ")");
         }
@@ -1131,6 +1138,7 @@ partial class MainForm : Form
 
     void Log(string s)
     {
+        s = Tema.Baslik(s);
         txtLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + Environment.NewLine);
         durumLabel.Text = s.Length > 80 ? s.Substring(0, 80) : s;
         try { File.AppendAllText(Path.Combine(KOK, "gsmtuner_log.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false)); } catch { }
@@ -1168,7 +1176,7 @@ partial class MainForm : Form
     }
 
     string Shell(string cmd) { return string.Join("\n", RunAdb("-s", secilen.Serial, "shell", cmd)).Trim(); }
-    bool RootVar() { return RunAdb("-s", secilen.Serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0"); }
+    bool RootVar() { return RunAdb("-s", secilen.Serial, "shell", "id -u").Any(x => x.Trim() == "0") || RunAdb("-s", secilen.Serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0"); }
 
     class Sonuc { public bool Ok; public string Text; }
     Sonuc Invoke(string cmd)
@@ -1238,7 +1246,7 @@ partial class MainForm : Form
         cbCihaz.Items.Clear();
         foreach (var c in cihazlar)
         {
-            bool root = RunAdb("-s", c.Serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
+            bool root = RootDurumu(c.Serial);
             c.Orijinal = FabrikaModel(c.Serial);
             cbCihaz.Items.Add(c.ToString() + "   ROOT: " + (root ? "VAR" : "YOK"));
         }
