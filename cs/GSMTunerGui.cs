@@ -1626,7 +1626,7 @@ partial class MainForm : Form
     void KurtarmaDosyaYukle()
     {
         if (secilen == null) { Log("Önce cihaz seçin."); return; }
-        var ofd = new OpenFileDialog { Filter = "APK / APKS|*.apk;*.apks|Tüm dosyalar|*.*", Title = "Yüklenecek dosyayı seçin" };
+        var ofd = new OpenFileDialog { Filter = "TWRP dosyaları|*.zip;*.img|ZIP (kurulabilir)|*.zip|IMG (recovery/boot)|*.img|Tüm dosyalar|*.*", Title = "TWRP'ye gönderilecek dosyayı seçin" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         if (MessageBox.Show("TWRP modunda \"" + Path.GetFileName(ofd.FileName) + "\" /sdcard/ altına yükleniyor, onay?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         RunAdb("-s", secilen.Serial, "push", ofd.FileName, "/sdcard/");
