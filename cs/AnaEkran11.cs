@@ -113,7 +113,9 @@ partial class MainForm
     Label lblKutuIslem;
     Button btnKutuUygula;
     ListView lvBolumler;
-    Label lblBolumCihaz;
+    Label lblBolumCihaz, lblBolumIslem;
+    ProgressBar pbBolum;
+    bool bolumIslemSuruyor;
     Dictionary<string, long> bolumBoyutlari = new Dictionary<string, long>();
     TextBox txtKomut, txtTerminalCikti, txtLogcatFiltre;
     ListView lvDosyalar;
@@ -4163,6 +4165,10 @@ partial class MainForm
         alt.Controls.Add(bYedek);
         alt.Controls.Add(bGeri);
         alt.Controls.Add(bKlasor);
+        lblBolumIslem = new Label { Text = "", AutoSize = true, Margin = new Padding(12, 8, 4, 0), Tag = "alt" };
+        pbBolum = new ProgressBar { Width = 180, Height = 18, Visible = false, Margin = new Padding(4, 6, 0, 0) };
+        alt.Controls.Add(lblBolumIslem);
+        alt.Controls.Add(pbBolum);
         yer.Controls.Add(alt, 0, 2);
     }
 
@@ -4218,6 +4224,7 @@ partial class MainForm
 
     void BolumYedekle()
     {
+        if (bolumIslemSuruyor) { Toast("İşlem sürüyor, bitmesini bekleyin.", Tema.Uyari); return; }
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (!RootVar()) { Toast("Bu cihazda root erişimi yok - bölüm yedeği alınamaz.", Tema.Hata); Log("Bölüm yedeği: root erişimi yok (adb uid root değil ve su yok)."); return; }
         var liste = SeciliBolumler();
@@ -4267,6 +4274,7 @@ partial class MainForm
 
     void BolumGeriYukle()
     {
+        if (bolumIslemSuruyor) { Toast("İşlem sürüyor, bitmesini bekleyin.", Tema.Uyari); return; }
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         var liste = SeciliBolumler();
         if (liste.Count != 1) { Toast("Geri yükleme için TAM OLARAK bir bölüm seçin.", Tema.Uyari); return; }
@@ -4847,9 +4855,10 @@ partial class MainForm
         return id == "0" ? cmd : "su -c '" + cmd + "'";
     }
 
-    // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez, yuzde gosterilir
+    // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez, yuzde ekranda gosterilir
     bool BolumOku(string bolum, string hedef)
     {
+        bolumIslemSuruyor = true;
         try
         {
             long beklenen;
@@ -4861,41 +4870,31 @@ partial class MainForm
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
             var p = Process.Start(psi);
-            var ilerleme = new IlerlemeForm("Bölüm okunuyor: " + bolum);
-            Enabled = false;
-            ilerleme.Show(this);
-            try
+            IlerlemeBaslat("Bölüm okunuyor: " + bolum);
+            using (var fs = File.Create(hedef))
             {
-                using (var fs = File.Create(hedef))
+                var tampon = new byte[1024 * 1024];
+                int n;
+                long toplam = 0;
+                while ((n = p.StandardOutput.BaseStream.Read(tampon, 0, tampon.Length)) > 0)
                 {
-                    var tampon = new byte[1024 * 1024];
-                    int n;
-                    long toplam = 0;
-                    while ((n = p.StandardOutput.BaseStream.Read(tampon, 0, tampon.Length)) > 0)
-                    {
-                        fs.Write(tampon, 0, n);
-                        toplam += n;
-                        int yuzde = beklenen > 0 ? (int)(toplam * 100 / beklenen) : 0;
-                        ilerleme.Ayarla(yuzde, bolum + ": " + (toplam / 1024 / 1024) + " MB" + (beklenen > 0 ? " / " + (beklenen / 1024 / 1024) + " MB" : ""));
-                    }
+                    fs.Write(tampon, 0, n);
+                    toplam += n;
+                    int yuzde = beklenen > 0 ? (int)(toplam * 100 / beklenen) : 0;
+                    IlerlemeAyarla(yuzde, bolum + ": " + (toplam / 1024 / 1024) + " MB" + (beklenen > 0 ? " / " + (beklenen / 1024 / 1024) + " MB" : ""));
                 }
-            }
-            finally
-            {
-                ilerleme.Close();
-                ilerleme.Dispose();
-                Enabled = true;
             }
             p.WaitForExit();
             return true;
         }
-        catch (Exception ex) { Enabled = true; Log("Bölüm okuma hatası: " + ex.Message); return false; }
+        catch (Exception ex) { Log("Bölüm okuma hatası: " + ex.Message); return false; }
+        finally { IlerlemeBitir(); bolumIslemSuruyor = false; }
     }
 
-    // Bolumu cihaza yaz (adb shell stdin'e akit) - yuzde gosterilir
+    // Bolumu cihaza yaz (adb shell stdin'e akit) - yuzde ekranda gosterilir
     bool BolumYaz(string bolum, string dosya)
     {
-        var ilerleme = new IlerlemeForm("Bölüm yazılıyor: " + bolum);
+        bolumIslemSuruyor = true;
         try
         {
             var psi = new ProcessStartInfo("adb");
@@ -4907,8 +4906,7 @@ partial class MainForm
             psi.RedirectStandardError = true;
             var p = Process.Start(psi);
             long boy = new FileInfo(dosya).Length;
-            Enabled = false;
-            ilerleme.Show(this);
+            IlerlemeBaslat("Bölüm yazılıyor: " + bolum);
             using (var fs = File.OpenRead(dosya))
             {
                 var tampon = new byte[1024 * 1024];
@@ -4919,7 +4917,7 @@ partial class MainForm
                     p.StandardInput.BaseStream.Write(tampon, 0, n);
                     p.StandardInput.BaseStream.Flush();
                     toplam += n;
-                    ilerleme.Ayarla(boy > 0 ? (int)(toplam * 100 / boy) : 0, bolum + ": " + (toplam / 1024 / 1024) + " / " + (boy / 1024 / 1024) + " MB");
+                    IlerlemeAyarla(boy > 0 ? (int)(toplam * 100 / boy) : 0, bolum + ": " + (toplam / 1024 / 1024) + " / " + (boy / 1024 / 1024) + " MB");
                 }
             }
             p.StandardInput.Close();
@@ -4927,11 +4925,29 @@ partial class MainForm
             return p.ExitCode == 0;
         }
         catch (Exception ex) { Log("Bölüm yazma hatası: " + ex.Message); return false; }
-        finally
-        {
-            ilerleme.Close();
-            ilerleme.Dispose();
-            Enabled = true;
-        }
+        finally { IlerlemeBitir(); bolumIslemSuruyor = false; }
+    }
+
+    void IlerlemeBaslat(string mesaj)
+    {
+        if (pbBolum != null) { pbBolum.Visible = true; pbBolum.Value = 0; }
+        if (lblBolumIslem != null) lblBolumIslem.Text = Tema.Baslik(mesaj);
+        Application.DoEvents();
+    }
+
+    void IlerlemeAyarla(int yuzde, string mesaj)
+    {
+        if (yuzde < 0) yuzde = 0;
+        if (yuzde > 100) yuzde = 100;
+        if (pbBolum != null) pbBolum.Value = yuzde;
+        if (lblBolumIslem != null) lblBolumIslem.Text = Tema.Baslik(mesaj);
+        Application.DoEvents();
+    }
+
+    void IlerlemeBitir()
+    {
+        if (pbBolum != null) pbBolum.Visible = false;
+        if (lblBolumIslem != null) lblBolumIslem.Text = "";
+        Application.DoEvents();
     }
 }
