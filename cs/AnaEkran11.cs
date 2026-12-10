@@ -4150,6 +4150,7 @@ partial class MainForm
         lvBolumler = new ListView { Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
         lvBolumler.Columns.Add("Bölüm", 260);
         lvBolumler.Columns.Add("Boyut", 140);
+        lvBolumler.Columns.Add("Durum", 120);
         yer.Controls.Add(lvBolumler, 0, 1);
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
@@ -4207,6 +4208,7 @@ partial class MainForm
                 bolumBoyutlari[g[0]] = boy;
                 var it = new ListViewItem(g[0]);
                 it.SubItems.Add(boy > 0 ? (boy / 1024 / 1024) + " MB" : "-");
+                it.SubItems.Add("-");
                 it.Tag = g[0];
                 lvBolumler.Items.Add(it);
             }
@@ -4220,6 +4222,22 @@ partial class MainForm
     List<string> SeciliBolumler()
     {
         return lvBolumler.CheckedItems.Cast<ListViewItem>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+    }
+
+    ListViewItem BolumSatiri(string bolum)
+    {
+        if (lvBolumler == null) return null;
+        foreach (ListViewItem it in lvBolumler.Items)
+            if ((it.Tag as string) == bolum) return it;
+        return null;
+    }
+
+    void BolumDurum(string bolum, string metin, Color renk)
+    {
+        var it = BolumSatiri(bolum);
+        if (it == null || it.SubItems.Count < 3) return;
+        it.SubItems[2].Text = metin;
+        it.ForeColor = renk;
     }
 
     void BolumYedekle()
@@ -4247,11 +4265,13 @@ partial class MainForm
                 if (okundu && yerelBoy > 0 && (beklenen <= 0 || yerelBoy == beklenen))
                 {
                     ok++;
+                    BolumDurum(bolum, "✓ %100", Tema.Basari);
                     Log("Bölüm yedeklendi: " + bolum + " (" + (yerelBoy / 1024 / 1024) + " MB) [boyut doğrulandı] -> " + dosya);
                 }
                 else
                 {
                     hata++;
+                    BolumDurum(bolum, "✗ hata", Tema.Hata);
                     Log("[HATA] Bölüm yedeği doğrulanamadı: " + bolum + "  (boyut " + yerelBoy + " / beklenen " + beklenen + ")");
                     try { if (File.Exists(dosya)) File.Delete(dosya); } catch { }
                 }
@@ -4316,6 +4336,7 @@ partial class MainForm
             bool yazildi = BolumYaz(bolum, ofd.FileName);
             RunAdb("-s", secilen.Serial, "shell", SuKomut("sync"));
             Log(yazildi ? "Bölüm geri yüklendi: " + bolum : "Bölüm geri yüklenemedi: " + bolum);
+            BolumDurum(bolum, yazildi ? "✓ %100" : "✗ hata", yazildi ? Tema.Basari : Tema.Hata);
             if (yazildi) Toast("Geri yükleme tamam: " + bolum, Tema.Basari);
         }
         catch (Exception ex) { Toast("Geri yükleme hatası: " + ex.Message, Tema.Hata); Log("Bölüm geri yükleme hatası: " + ex.Message); }
@@ -4888,6 +4909,7 @@ partial class MainForm
             psi.RedirectStandardOutput = true;
             var p = Process.Start(psi);
             IlerlemeBaslat("Bölüm okunuyor: " + bolum);
+            BolumDurum(bolum, "okunuyor...", Tema.Vurgu);
             using (var fs = File.Create(hedef))
             {
                 var tampon = new byte[1024 * 1024];
@@ -4899,6 +4921,7 @@ partial class MainForm
                     toplam += n;
                     int yuzde = beklenen > 0 ? (int)(toplam * 100 / beklenen) : 0;
                     IlerlemeAyarla(yuzde, bolum + ": " + (toplam / 1024 / 1024) + " MB" + (beklenen > 0 ? " / " + (beklenen / 1024 / 1024) + " MB" : ""));
+                    BolumDurum(bolum, "%" + yuzde, Tema.Vurgu);
                 }
             }
             p.WaitForExit();
@@ -4924,6 +4947,7 @@ partial class MainForm
             var p = Process.Start(psi);
             long boy = new FileInfo(dosya).Length;
             IlerlemeBaslat("Bölüm yazılıyor: " + bolum);
+            BolumDurum(bolum, "yazılıyor...", Tema.Vurgu);
             using (var fs = File.OpenRead(dosya))
             {
                 var tampon = new byte[1024 * 1024];
@@ -4935,6 +4959,7 @@ partial class MainForm
                     p.StandardInput.BaseStream.Flush();
                     toplam += n;
                     IlerlemeAyarla(boy > 0 ? (int)(toplam * 100 / boy) : 0, bolum + ": " + (toplam / 1024 / 1024) + " / " + (boy / 1024 / 1024) + " MB");
+                    BolumDurum(bolum, "%" + (boy > 0 ? (int)(toplam * 100 / boy) : 0), Tema.Vurgu);
                 }
             }
             p.StandardInput.Close();
