@@ -1529,15 +1529,15 @@ partial class MainForm : Form
             return yy + adet * 38;
         };
 
-        int y = 104;
-        f.Controls.Add(new Label { Left = 16, Top = y - 24, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik });
+        int y = 122;
+        f.Controls.Add(new Label { Left = 16, Top = 96, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
         y = grupCiz(0, secenekler.Count, y);
         if (panelModlari.Count > 0)
         {
-            f.Controls.Add(new Label { Left = 16, Top = y + 6, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik });
-            y = grupCiz(panelBas, panelModlari.Count, y + 34);
+            f.Controls.Add(new Label { Left = 16, Top = y + 8, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
+            y = grupCiz(panelBas, panelModlari.Count, y + 30);
         }
-        int altY = y + 6;
+        int altY = y + 8;
         var ok = new VurguButon { Text = "Uygula", Left = 308, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
         var ipt = new IkincilButon { Text = "İptal", Left = 220, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ok);
