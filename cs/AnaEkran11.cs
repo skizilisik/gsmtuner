@@ -5066,11 +5066,17 @@ partial class MainForm
     // Acilir menu yerine tiklanabilir secenek butonlari; secilen indexi dondurur (-1 = iptal)
     int SecenekDialog(string baslik, string ustBilgi, List<string> secenekler, int aktifIndex)
     {
+        var fontCip = new Font("Segoe UI", 9.5f);
+        int en = secenekler.Count == 0 ? 150 : Math.Max(90, secenekler.Max(x => Tema.CipGenisligi(x, fontCip)) + 14);
+        string bilgi = ustBilgi ?? "";
+        int bilgiGen = bilgi.Length == 0 ? 0 : bilgi.Split('\n').Max(x => TextRenderer.MeasureText(x, Tema.FontGovde).Width) + 34;
+        int istemci = Math.Max(Math.Max(en + 32, bilgiGen), 240);
+        int bilgiSatir = Math.Max(1, bilgi.Split('\n').Length);
+
         var f = new Form
         {
             Text = Tema.Baslik(baslik),
-            Width = 440,
-            Height = 78 + Math.Max(1, (ustBilgi ?? "").Split('\n').Length) * 18 + secenekler.Count * 40 + 45,
+            Width = istemci + 16,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -5080,8 +5086,7 @@ partial class MainForm
             ForeColor = Tema.Metin,
             ShowIcon = false
         };
-        int en = 400;
-        var lbl = new Label { Left = 16, Top = 14, Width = en, Height = 18 * Math.Max(1, (ustBilgi ?? "").Split('\n').Length), Text = ustBilgi, ForeColor = Tema.AltMetin, BackColor = Color.Transparent };
+        var lbl = new Label { Left = 16, Top = 14, Width = istemci - 32, Height = 18 * bilgiSatir, Text = bilgi, ForeColor = Tema.AltMetin, BackColor = Color.Transparent };
         f.Controls.Add(lbl);
         int y = lbl.Top + lbl.Height + 10;
         int secilen = aktifIndex < 0 ? 0 : aktifIndex;
@@ -5089,11 +5094,10 @@ partial class MainForm
         for (int i = 0; i < secenekler.Count; i++)
         {
             int idx = i;
-            var c = new Cip { Text = secenekler[i], Left = 16, Top = y + i * 40, Height = 34, Aktif = i == secilen };
+            var c = new Cip { Text = secenekler[i], Left = 16, Top = y + i * 40, Width = en, Height = 34, Aktif = i == secilen };
             c.TextAlign = ContentAlignment.MiddleLeft;
-            c.Font = new Font("Segoe UI", 9.5f);
+            c.Font = fontCip;
             c.Padding = new Padding(12, 0, 0, 0);
-            c.Width = Tema.CipGenisligi(c.Text, c.Font) + 14;
             c.Temala();
             c.Click += delegate
             {
@@ -5106,12 +5110,14 @@ partial class MainForm
         int altY = y + secenekler.Count * 40 + 6;
         int butonToplam = 100 + 8 + 80;
         int butonBas = 16 + (en - butonToplam) / 2;
+        if (butonBas < 16) butonBas = 16;
         var ipt = new IkincilButon { Text = "İptal", Left = butonBas, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
         var ok = new VurguButon { Text = "Uygula", Left = butonBas + 80 + 8, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
         f.Controls.Add(ipt);
         f.Controls.Add(ok);
         f.AcceptButton = ok;
         f.CancelButton = ipt;
+        f.Height = altY + 32 + 62;
         return f.ShowDialog() == DialogResult.OK ? secilen : -1;
     }
 
