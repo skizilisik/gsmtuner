@@ -1208,6 +1208,9 @@ partial class MainForm
         AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "scrcpy kuruluysa ekranı yansıt.", delegate { ScrcpyCalistir(); });
         AracKarti(akis, Tema.IkonCihaz, "Firmware bilgisi sorgula", "Samsung FUS'tan en son firmware sürümünü sor.", delegate { FirmwareBilgi(); });
         AracKarti(akis, Tema.IkonDosya, "samfw.com'da firmware ara", "Model/CSC için firmware sitesini tarayıcıda aç.", delegate { FirmwareSiteAc(); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları kapat (0x)", "Arayüz animasyonlarını kapat - daha hızlı his.", delegate { AnimasyonAyarla(0); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları hızlandır (0.5x)", "Animasyonları yarım hıza al.", delegate { AnimasyonAyarla(0.5); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları fabrikaya döndür (1x)", "Varsayılan animasyon hızı.", delegate { AnimasyonAyarla(1); });
     }
 
     void AracKarti(FlowLayoutPanel pnl, string ikon, string baslik, string aciklama, Action islem)
@@ -5040,5 +5043,39 @@ partial class MainForm
         if (pbBolum != null) pbBolum.Visible = false;
         if (lblBolumIslem != null) lblBolumIslem.Text = "";
         Application.DoEvents();
+    }
+
+    // Animasyon olcekleri: 0 = kapali, 0.5 = hizli, 1 = fabrika
+    void AnimasyonAyarla(double olcek)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string w = Shell("settings get global window_animation_scale").Trim();
+        string t = Shell("settings get global transition_animation_scale").Trim();
+        string a = Shell("settings get global animator_duration_scale").Trim();
+        string mevcut = "window=" + w + "   transition=" + t + "   animator=" + a;
+        string deger = olcek.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        if (MessageBox.Show("Animasyon ölçeği " + deger + "x yapılsın mı?\n\nMevcut: " + mevcut, "Animasyon", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try
+        {
+            string klasor = Path.Combine(KOK, "yedek", "hizlandirma");
+            Directory.CreateDirectory(klasor);
+            string dosya = Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_animasyon.txt");
+            File.WriteAllText(dosya,
+                "GSMTuner animasyon yedeği - " + DateTime.Now + Environment.NewLine +
+                mevcut + Environment.NewLine +
+                "Geri almak için değerleri 'settings put global <ad> <değer>' ile yazın.",
+                new UTF8Encoding(false));
+            Log("Animasyon ayarları yedeklendi: " + dosya);
+        }
+        catch (Exception ex)
+        {
+            Log("Animasyon yedeği alınamadı: " + ex.Message);
+            if (MessageBox.Show("Yedek alınamadı. Yine de devam edilsin mi?", "Uyarı", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        }
+        Invoke("settings put global window_animation_scale " + deger);
+        Invoke("settings put global transition_animation_scale " + deger);
+        Invoke("settings put global animator_duration_scale " + deger);
+        Log("Animasyon ölçeği: " + deger + "x");
+        Toast("Animasyon ölçeği " + deger + "x yapıldı.", Tema.Basari);
     }
 }
