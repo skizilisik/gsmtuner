@@ -1464,31 +1464,92 @@ partial class MainForm : Form
             int d2 = (int)Math.Round(d * sc);
             secenekler.Add(new ResSecenek { Size = w2 + "x" + h2, Dpi = d2.ToString() });
         }
-        // Panelin gercekten destekledigi modlar (dumpsys display)
+        // Panelin gercekten destekledigi modlar (dumpsys display) - ayri grupta gosterilir
+        var panelModlari = new List<ResSecenek>();
         foreach (Match pm in Regex.Matches(Shell("dumpsys display"), "width=(\\d+), height=(\\d+), fps=([\\d.]+)"))
         {
             string boy = pm.Groups[1].Value + "x" + pm.Groups[2].Value;
-            if (secenekler.Any(x => x.Size == boy)) continue;
+            if (secenekler.Any(x => x.Size == boy) || panelModlari.Any(x => x.Size == boy)) continue;
             int w2 = int.Parse(pm.Groups[1].Value);
             int d2 = (int)Math.Round((double)d * w2 / w);
-            secenekler.Add(new ResSecenek { Size = boy, Dpi = d2.ToString(), Panel = true });
+            panelModlari.Add(new ResSecenek { Size = boy, Dpi = d2.ToString(), Panel = true });
         }
         var uyg = Regex.Match(hamSize, "Override size: (\\d+x\\d+)");
         var uygD = Regex.Match(hamDpi, "Override density: (\\d+)");
-        string aktif = (uyg.Success ? uyg.Groups[1].Value : m.Groups[1].Value) + " @ " + (uygD.Success ? uygD.Groups[1].Value : d.ToString()) + " dpi";
+        string aktifBoy = uyg.Success ? uyg.Groups[1].Value : m.Groups[1].Value;
+        string aktif = aktifBoy + " @ " + (uygD.Success ? uygD.Groups[1].Value : d.ToString()) + " dpi";
         string fabrika = m.Groups[1].Value + " @ " + d + " dpi";
         string port = secilen.Model + "/" + secilen.Device;
 
-        var etiketler = secenekler.Select(x => x.ToString()).ToList();
-        int secIndex = SecenekDialog("Çözünürlük",
-            "Fabrika: " + fabrika + Environment.NewLine +
-            "Port: " + port + Environment.NewLine +
-            "Aktif: " + aktif + Environment.NewLine +
-            "Yalnızca desteklenen modlar seçilebilir; elle değer girilmez.",
-            etiketler,
-            secenekler.FindIndex(x => x.Size == (uyg.Success ? uyg.Groups[1].Value : m.Groups[1].Value)));
-        if (secIndex < 0) return;
-        var sec = secenekler[secIndex];
+        var tumu = new List<ResSecenek>();
+        tumu.AddRange(secenekler);
+        int panelBas = tumu.Count;
+        tumu.AddRange(panelModlari);
+        int secIdx = tumu.FindIndex(x => x.Size == aktifBoy);
+        if (secIdx < 0) secIdx = 0;
+
+        var f = new Form
+        {
+            Text = "Çözünürlük",
+            Width = 700,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin,
+            ShowIcon = false
+        };
+        f.Controls.Add(new Label
+        {
+            Left = 16, Top = 14, Width = 660, Height = 76, ForeColor = Tema.AltMetin,
+            Text = "Fabrika: " + fabrika + "\nPort: " + port + "\nAktif: " + aktif + "\nYalnızca desteklenen modlar seçilebilir; elle değer girilmez."
+        });
+
+        var cipler = new List<Cip>();
+        Func<int, int, int, int> grupCiz = delegate(int bas, int adet, int yy)
+        {
+            int xx = 16, satir = 0;
+            for (int i = 0; i < adet; i++)
+            {
+                if (i > 0 && i % 3 == 0) { xx = 16; satir++; }
+                int idx = bas + i;
+                var c = new Cip { Left = xx, Top = yy + satir * 38, Width = 210, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
+                c.TextAlign = ContentAlignment.MiddleLeft;
+                c.Padding = new Padding(10, 0, 0, 0);
+                c.Font = new Font("Segoe UI", 9f);
+                c.Temala();
+                c.Click += delegate
+                {
+                    secIdx = idx;
+                    foreach (var q in cipler) { q.Aktif = (q == c); q.Temala(); }
+                };
+                cipler.Add(c);
+                f.Controls.Add(c);
+                xx += 218;
+            }
+            return yy + (satir + 1) * 38;
+        };
+
+        int y = 104;
+        f.Controls.Add(new Label { Left = 16, Top = y - 24, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik });
+        y = grupCiz(0, secenekler.Count, y);
+        if (panelModlari.Count > 0)
+        {
+            f.Controls.Add(new Label { Left = 16, Top = y + 6, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik });
+            y = grupCiz(panelBas, panelModlari.Count, y + 34);
+        }
+        int altY = y + 10;
+        var ok = new VurguButon { Text = "Uygula", Left = 480, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Left = 588, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(ok);
+        f.Controls.Add(ipt);
+        f.AcceptButton = ok;
+        f.CancelButton = ipt;
+        f.Height = altY + 32 + 62;
+        if (f.ShowDialog() != DialogResult.OK) return;
+        var sec = tumu[secIdx];
         Yedekle("cozunurluk");
         var r1 = Invoke("wm size " + sec.Size);
         var r2 = Invoke("wm density " + sec.Dpi);
