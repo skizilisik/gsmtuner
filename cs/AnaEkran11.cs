@@ -1197,8 +1197,7 @@ partial class MainForm
         AracKarti(akis, Tema.IkonUygulama, "Dressroom aç/kapat", "Tema/duvar kağıdı servisini değiştir.", delegate { AodDress(false); });
         AracKarti(akis, Tema.IkonCihaz, "Cihaz Durumu", "Boot durumunu ve modu kontrol et.", delegate { CihazDurumu(); });
         AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Normal / Recovery / Download / Fastboot.", delegate { YenidenBaslatMenu(); });
-        AracKarti(akis, Tema.IkonYenile, "Reklam engelleme (DNS) aç", "Özel DNS dns.adguard.com ile reklamları engelle.", delegate { DnsAyarla(true); });
-        AracKarti(akis, Tema.IkonYenile, "Reklam engelleme (DNS) kapat", "Özel DNS'i kapat, sağlayıcı DNS'ine dön.", delegate { DnsAyarla(false); });
+        AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Aç/kapat: tıklayınca mevcut durum tersine döner (özel DNS).", delegate { DnsToggle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "Recovery modunda adb backup.", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache sil.", delegate { KurtarmaCacheTemizle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG dosyasını /sdcard altına gönder.", delegate { KurtarmaDosyaYukle(); });
@@ -1914,6 +1913,16 @@ partial class MainForm
     // =====================================================================
     //  DNS REKLAM ENGELLEME
     // =====================================================================
+    void DnsToggle()
+    {
+        if (secilen == null) { Log("Önce cihaz seçin."); return; }
+        string mod = Shell("settings get global private_dns_mode").Trim();
+        string host = Shell("settings get global private_dns_specifier").Trim();
+        bool acik = mod.Equals("hostname", StringComparison.OrdinalIgnoreCase) && host.IndexOf("adguard", StringComparison.OrdinalIgnoreCase) >= 0;
+        Log("DNS durumu: " + (acik ? "AÇIK" : "KAPALI") + "  (" + mod + (host.Length > 0 ? " / " + host : "") + ")");
+        DnsAyarla(!acik);
+    }
+
     void DnsAyarla(bool ac)
     {
         if (secilen == null) { Log("Önce cihaz seçin."); return; }
