@@ -4318,6 +4318,20 @@ partial class MainForm
         txtTerminalCikti.AppendText(s + Environment.NewLine);
     }
 
+    // Uygulama kapaninca degisiklikleri otomatik commit et (git deposuysa)
+    void GitOtomatikKaydet()
+    {
+        try
+        {
+            if (!Directory.Exists(Path.Combine(KOK, ".git"))) return;
+            string cikti;
+            AracCalistir("git", "-C \"" + KOK + "\" add -A", out cikti);
+            bool ok = AracCalistir("git", "-C \"" + KOK + "\" commit -m \"Otomatik kayit " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"", out cikti);
+            if (ok) Log("Git: otomatik commit atıldı.");
+        }
+        catch { }
+    }
+
     // =====================================================================
     //  GIZLI KODLAR / EKRAN GORUNTUSU / SCRCPY
     // =====================================================================

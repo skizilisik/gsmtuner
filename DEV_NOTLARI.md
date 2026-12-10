@@ -186,3 +186,5 @@ git commit -m "kisa aciklama"
 
 Not: `.gitignore` sayesinde `yedek\, recovery\, cache\, *.log, exe` gibi üretilen dosyalar depoya girmez. `apks\` araçları (APKEditor, apktool, uber-apk-signer, Heimdall) depoya dahildir - yeni PC'de ek indirme gerekmez.
 
+Ek: Uygulama kapanınca `GitOtomatikKaydet()` çalışır - klasör bir git deposuysa değişiklikler otomatik commit edilir (git PATH'te değilse sessizce atlanır).
+
