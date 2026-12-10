@@ -1491,7 +1491,7 @@ partial class MainForm : Form
         var f = new Form
         {
             Text = "Çözünürlük",
-            Width = 450,
+            Width = 660,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -1503,17 +1503,17 @@ partial class MainForm : Form
         };
         f.Controls.Add(new Label
         {
-            Left = 16, Top = 14, Width = 410, Height = 76, ForeColor = Tema.AltMetin,
+            Left = 16, Top = 14, Width = 620, Height = 76, ForeColor = Tema.AltMetin,
             Text = "Fabrika: " + fabrika + "\nPort: " + port + "\nAktif: " + aktif + "\nYalnızca desteklenen modlar seçilebilir; elle değer girilmez."
         });
 
         var cipler = new List<Cip>();
-        Func<int, int, int, int> grupCiz = delegate(int bas, int adet, int yy)
+        Action<int, int, int> grupCiz = delegate(int bas, int adet, int xx)
         {
             for (int i = 0; i < adet; i++)
             {
                 int idx = bas + i;
-                var c = new Cip { Left = 16, Top = yy + i * 38, Width = 410, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
+                var c = new Cip { Left = xx, Top = 122 + i * 38, Width = 300, Height = 32, Text = tumu[idx].ToString(), Aktif = idx == secIdx };
                 c.TextAlign = ContentAlignment.MiddleLeft;
                 c.Padding = new Padding(10, 0, 0, 0);
                 c.Font = new Font("Segoe UI", 9f);
@@ -1526,20 +1526,18 @@ partial class MainForm : Form
                 cipler.Add(c);
                 f.Controls.Add(c);
             }
-            return yy + adet * 38;
         };
 
-        int y = 122;
+        // Iki baslik yan yana; altlarinda kendi modlari
         f.Controls.Add(new Label { Left = 16, Top = 96, AutoSize = true, Text = "Desteklenen modlar", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
-        y = grupCiz(0, secenekler.Count, y);
-        if (panelModlari.Count > 0)
-        {
-            f.Controls.Add(new Label { Left = 16, Top = y + 8, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
-            y = grupCiz(panelBas, panelModlari.Count, y + 30);
-        }
-        int altY = y + 8;
-        var ok = new VurguButon { Text = "Uygula", Left = 308, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
-        var ipt = new IkincilButon { Text = "İptal", Left = 220, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(new Label { Left = 334, Top = 96, AutoSize = true, Text = "Panel modları", Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu });
+        grupCiz(0, secenekler.Count, 16);
+        if (panelModlari.Count > 0) grupCiz(panelBas, panelModlari.Count, 334);
+        else f.Controls.Add(new Label { Left = 334, Top = 124, Text = "Ek mod yok (panelle aynı).", AutoSize = true, ForeColor = Tema.AltMetin });
+
+        int altY = 122 + Math.Max(1, Math.Max(secenekler.Count, panelModlari.Count)) * 38 + 6;
+        var ok = new VurguButon { Text = "Uygula", Left = 528, Top = altY, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Left = 440, Top = altY, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ok);
         f.Controls.Add(ipt);
         f.AcceptButton = ok;
