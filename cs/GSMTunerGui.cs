@@ -1268,10 +1268,15 @@ partial class MainForm : Form
     // ---------------- paketler ----------------
     Dictionary<string, List<string>> PkgLists()
     {
+        return PkgLists(secilen.Serial);
+    }
+
+    Dictionary<string, List<string>> PkgLists(string serial)
+    {
         var d = new Dictionary<string, List<string>>();
-        d["Enabled"] = RunAdb("-s", secilen.Serial, "shell", "pm list packages -e --user 0").Where(x => x.StartsWith("package:")).ToList();
-        d["Disabled"] = RunAdb("-s", secilen.Serial, "shell", "pm list packages -d --user 0").Where(x => x.StartsWith("package:")).ToList();
-        d["Uninstalled"] = RunAdb("-s", secilen.Serial, "shell", "pm list packages -u --user 0").Where(x => x.StartsWith("package:")).ToList();
+        d["Enabled"] = RunAdb("-s", serial, "shell", "pm list packages -e --user 0").Where(x => x.StartsWith("package:")).ToList();
+        d["Disabled"] = RunAdb("-s", serial, "shell", "pm list packages -d --user 0").Where(x => x.StartsWith("package:")).ToList();
+        d["Uninstalled"] = RunAdb("-s", serial, "shell", "pm list packages -u --user 0").Where(x => x.StartsWith("package:")).ToList();
         return d;
     }
 
@@ -1285,16 +1290,24 @@ partial class MainForm : Form
 
     void PaketleriYukle()
     {
-        if (secilen == null) return;
-        var lists = PkgLists();
-        entries = new List<GuiEnt>();
-        foreach (var p in Katalog.Liste())
+        if (secilen == null || paketYukleniyor) return;
+        paketYukleniyor = true;
+        try
         {
-            string d = Durum(lists, p.PkgName);
-            if (d == "-") continue;
-            entries.Add(new GuiEnt { Label = p.Label, PkgName = p.PkgName, Not = p.Not, Risk = p.Risk, Grup = p.Grup, Durum = d, On = d == "açık", Hedef = d == "açık" });
+            var hedef = secilen;
+            Dictionary<string, List<string>> lists = null;
+            ArkaPlanda(delegate { lists = PkgLists(hedef.Serial); });
+            if (lists == null || secilen == null || secilen.Serial != hedef.Serial) return;
+            entries = new List<GuiEnt>();
+            foreach (var p in Katalog.Liste())
+            {
+                string d = Durum(lists, p.PkgName);
+                if (d == "-") continue;
+                entries.Add(new GuiEnt { Label = p.Label, PkgName = p.PkgName, Not = p.Not, Risk = p.Risk, Grup = p.Grup, Durum = d, On = d == "açık", Hedef = d == "açık" });
+            }
+            PaketleriDoldur();
         }
-        PaketleriDoldur();
+        finally { paketYukleniyor = false; }
     }
 
     void PaketleriDoldur()

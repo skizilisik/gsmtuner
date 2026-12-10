@@ -132,6 +132,7 @@ partial class MainForm
     List<string> sonCihazSerileri = new List<string>();
     string sonSecilenSeri = "";
     bool comboGuncelleniyor;
+    bool paketYukleniyor;
     CheckBox cbTumYerel;
     bool sonTaramaOnline;
 
@@ -4705,6 +4706,27 @@ partial class MainForm
         File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(false));
         Toast("Dışa aktarıldı: " + Path.GetFileName(sfd.FileName), Tema.Basari);
         Log("Paket listesi dışa aktarıldı: " + sfd.FileName);
+    }
+
+    // Bir islemi arka planda calistir; UI mesaj dongusu islenmeye devam eder
+    void ArkaPlanda(Action islem)
+    {
+        bool bitti = false;
+        Exception hata = null;
+        var t = new System.Threading.Thread(delegate()
+        {
+            try { islem(); }
+            catch (Exception ex) { hata = ex; }
+            bitti = true;
+        });
+        t.IsBackground = true;
+        t.Start();
+        while (!bitti)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(50);
+        }
+        if (hata != null) Log("HATA: " + hata.Message);
     }
 
     // UI donmadan kurulum: adb arka planda calisirken mesaj dongusu islenir
