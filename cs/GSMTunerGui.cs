@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -114,6 +115,105 @@ static class GuiDb
             if (m3.Count == 1) return m3[0];
         }
         return null;
+    }
+}
+
+// Yedek dosyalari icin istege bagli AES-256 sifreleme (PBKDF2 + CBC)
+static class YedekSifre
+{
+    public const string Baslik = "GSMENC1";
+
+    public static string SifreSor(string baslik)
+    {
+        var f = new Form
+        {
+            Text = baslik, Width = 380, Height = 180,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false, MinimizeBox = false,
+            Font = new Font("Segoe UI", 9f)
+        };
+        var lbl = new Label { Text = "Şifre (boş bırak = şifresiz):", Left = 12, Top = 12, Width = 330 };
+        var tb = new TextBox { Left = 12, Top = 38, Width = 330, UseSystemPasswordChar = true };
+        var ok = new Button { Text = "Tamam", Left = 186, Top = 78, Width = 75, DialogResult = DialogResult.OK };
+        var ipt = new Button { Text = "İptal", Left = 267, Top = 78, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(lbl); f.Controls.Add(tb); f.Controls.Add(ok); f.Controls.Add(ipt);
+        f.AcceptButton = ok; f.CancelButton = ipt;
+        return f.ShowDialog() == DialogResult.OK ? tb.Text : null;
+    }
+
+    public static bool SifreliMi(string dosya)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(dosya))
+            {
+                var b = new byte[Baslik.Length];
+                if (fs.Read(b, 0, b.Length) != b.Length) return false;
+                return Encoding.ASCII.GetString(b) == Baslik;
+            }
+        }
+        catch { return false; }
+    }
+
+    public static bool Sifrele(string dosya, string sifre)
+    {
+        try
+        {
+            byte[] veri = File.ReadAllBytes(dosya);
+            var tuz = new byte[16];
+            using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(tuz);
+            using (var kdf = new Rfc2898DeriveBytes(sifre, tuz, 10000))
+            using (var aes = new RijndaelManaged())
+            {
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                aes.Key = kdf.GetBytes(32);
+                aes.GenerateIV();
+                using (var enc = aes.CreateEncryptor())
+                using (var fs = File.Create(dosya + ".enc"))
+                {
+                    var bas = Encoding.ASCII.GetBytes(Baslik);
+                    fs.Write(bas, 0, bas.Length);
+                    fs.Write(tuz, 0, tuz.Length);
+                    fs.Write(aes.IV, 0, aes.IV.Length);
+                    using (var cs = new CryptoStream(fs, enc, CryptoStreamMode.Write))
+                        cs.Write(veri, 0, veri.Length);
+                }
+            }
+            File.Delete(dosya);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    public static bool SifreCoz(string dosya, string sifre, string hedef)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(dosya))
+            {
+                var bas = new byte[Baslik.Length];
+                fs.Read(bas, 0, bas.Length);
+                if (Encoding.ASCII.GetString(bas) != Baslik) return false;
+                var tuz = new byte[16]; fs.Read(tuz, 0, 16);
+                var iv = new byte[16]; fs.Read(iv, 0, 16);
+                using (var kdf = new Rfc2898DeriveBytes(sifre, tuz, 10000))
+                using (var aes = new RijndaelManaged())
+                {
+                    aes.Mode = CipherMode.CBC;
+                    aes.Padding = PaddingMode.PKCS7;
+                    aes.Key = kdf.GetBytes(32);
+                    aes.IV = iv;
+                    using (var dec = aes.CreateDecryptor())
+                    using (var cs = new CryptoStream(fs, dec, CryptoStreamMode.Read))
+                    using (var hf = File.Create(hedef))
+                        cs.CopyTo(hf);
+                }
+            }
+            return true;
+        }
+        catch { return false; }
     }
 }
 
@@ -842,7 +942,9 @@ class AppForm : Form
             Adb("-s", SERIAL, "shell", "rm -f " + uzak);
             if (File.Exists(dosya) && new FileInfo(dosya).Length > 0)
             {
-                info.AppendLine("Veri: " + Path.GetFileName(dosya) + "  (database/ayarlar/dosyalar)");
+                string sifre = YedekSifre.SifreSor("Veri yedeğini şifrele");
+                if (!string.IsNullOrEmpty(sifre) && YedekSifre.Sifrele(dosya, sifre)) dosya += ".enc";
+                info.AppendLine("Veri: " + Path.GetFileName(dosya) + "  (database/ayarlar/dosyalar" + (dosya.EndsWith(".enc") ? ", şifreli" : "") + ")");
                 Log("Uygulama verisi yedeklendi: " + dosya);
             }
             else
@@ -859,16 +961,35 @@ class AppForm : Form
         string p = Secili();
         if (string.IsNullOrEmpty(p)) { Log("Önce bir uygulama seçin."); return; }
         if (!ROOT) { Log("Veri geri yükleme için ROOT gerekir (su erişimi yok)."); return; }
-        var ofd = new OpenFileDialog { Filter = "Veri yedeği|*.tgz;*.tar.gz|Tüm dosyalar|*.*", Title = "Geri yüklenecek veri yedeğini seçin" };
+        var ofd = new OpenFileDialog { Filter = "Veri yedeği|*.tgz;*.enc;*.tar.gz|Tüm dosyalar|*.*", Title = "Geri yüklenecek veri yedeğini seçin" };
         if (ofd.ShowDialog() != DialogResult.OK) return;
-        if (MessageBox.Show("DİKKAT: " + p + " uygulamasının mevcut verisi bu yedekle değiştirilecek.\n\nDevam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        string uzak = "/sdcard/GSMTuner_restore_" + Guid.NewGuid().ToString("N") + ".tgz";
-        Adb("-s", SERIAL, "push", ofd.FileName, uzak);
-        Adb("-s", SERIAL, "shell", "am force-stop " + p);
-        var r = Adb("-s", SERIAL, "shell", "su -c", "'tar -xzf " + uzak + " -C /'");
-        Adb("-s", SERIAL, "shell", "su -c", "'restorecon -R /data/data/" + p + " /data/user_de/0/" + p + "'");
-        Adb("-s", SERIAL, "shell", "rm -f " + uzak);
-        Log("Veri geri yükleme tamam: " + p + "  (" + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)) + ")");
+        string kaynak = ofd.FileName;
+        string gecici = null;
+        if (YedekSifre.SifreliMi(kaynak))
+        {
+            string sifre = YedekSifre.SifreSor("Yedek şifresi");
+            if (string.IsNullOrEmpty(sifre)) return;
+            gecici = Path.Combine(Path.GetTempPath(), "gsm_coz_" + Guid.NewGuid().ToString("N") + ".tgz");
+            if (!YedekSifre.SifreCoz(kaynak, sifre, gecici))
+            {
+                MessageBox.Show("Şifre yanlış veya dosya bozuk.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                try { File.Delete(gecici); } catch { }
+                return;
+            }
+            kaynak = gecici;
+        }
+        try
+        {
+            if (MessageBox.Show("DİKKAT: " + p + " uygulamasının mevcut verisi bu yedekle değiştirilecek.\n\nDevam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            string uzak = "/sdcard/GSMTuner_restore_" + Guid.NewGuid().ToString("N") + ".tgz";
+            Adb("-s", SERIAL, "push", kaynak, uzak);
+            Adb("-s", SERIAL, "shell", "am force-stop " + p);
+            var r = Adb("-s", SERIAL, "shell", "su -c", "'tar -xzf " + uzak + " -C /'");
+            Adb("-s", SERIAL, "shell", "su -c", "'restorecon -R /data/data/" + p + " /data/user_de/0/" + p + "'");
+            Adb("-s", SERIAL, "shell", "rm -f " + uzak);
+            Log("Veri geri yükleme tamam: " + p + "  (" + string.Join(" ", r.Where(x => !string.IsNullOrEmpty(x)).Take(3)) + ")");
+        }
+        finally { if (gecici != null) try { File.Delete(gecici); } catch { } }
     }
 
     // uber-apk-signer ile imzala; imzali dosyanin yolunu dondur (yoksa null)

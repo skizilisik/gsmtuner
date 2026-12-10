@@ -2072,9 +2072,7 @@ partial class MainForm
             foreach (var apks in Directory.GetFiles(kok, "*.apks", SearchOption.AllDirectories))
             {
                 string klasor = Path.GetDirectoryName(apks);
-                string veri = Directory.Exists(Path.Combine(klasor, "veri"))
-                    ? Directory.GetFiles(Path.Combine(klasor, "veri"), "*.tgz").OrderByDescending(x => File.GetLastWriteTime(x)).FirstOrDefault()
-                    : null;
+                string veri = VeriDosyasiBul(Path.Combine(klasor, "veri"));
                 girdiler.Add(new YedekGirdi { Uygulama = Path.GetFileName(klasor), Apks = apks, Veri = veri, Tarih = File.GetLastWriteTime(apks) });
             }
         }
@@ -2185,17 +2183,10 @@ partial class MainForm
                 string tgz = hazirVeri;
                 if (!otomatik)
                 {
-                    string veriKlasor = Path.Combine(Path.GetDirectoryName(apksDosya), "veri");
-                    tgz = Directory.Exists(veriKlasor)
-                        ? Directory.GetFiles(veriKlasor, "*.tgz").OrderByDescending(x => File.GetLastWriteTime(x)).FirstOrDefault()
-                        : null;
+                    tgz = VeriDosyasiBul(Path.Combine(Path.GetDirectoryName(apksDosya), "veri"));
                     if (tgz != null && MessageBox.Show("Yedekten veriler de yüklensin mi?\n\n" + Path.GetFileName(tgz), "Veri geri yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) tgz = null;
                 }
-                if (tgz != null)
-                {
-                    if (RootVar()) VeriDosyasindanGeriYukle(pkg, tgz);
-                    else Log("Veri geri yükleme atlandı: root yok.");
-                }
+                if (tgz != null) VeriYedeginiGeriYukle(pkg, tgz);
             }
             Cursor = Cursors.Default;
             Log("APKS geri yükle: " + cikti);
@@ -2230,6 +2221,35 @@ partial class MainForm
         if (sonuc.Count == 0) return apklar;
         if (atilan > 0) Log("Geri yükleme: cihaza uymayan " + atilan + " parça atlandı (ABI/yoğunluk). Cihaz: " + (abiler.Count > 0 ? string.Join(",", abiler.ToArray()) : "?") + " / " + bucket);
         return sonuc;
+    }
+
+    string VeriDosyasiBul(string veriKlasor)
+    {
+        if (!Directory.Exists(veriKlasor)) return null;
+        return Directory.GetFiles(veriKlasor)
+            .Where(x => x.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".enc", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => File.GetLastWriteTime(x)).FirstOrDefault();
+    }
+
+    // Sifreli olabilecek veri yedegini geri yukle
+    void VeriYedeginiGeriYukle(string pkg, string tgz)
+    {
+        if (!RootVar()) { Log("Veri geri yükleme atlandı: root yok."); return; }
+        string cozulen = tgz;
+        string gecici = null;
+        try
+        {
+            if (YedekSifre.SifreliMi(tgz))
+            {
+                string sifre = YedekSifre.SifreSor("Yedek şifresi");
+                if (string.IsNullOrEmpty(sifre)) { Log("Veri geri yükleme: şifre girilmedi."); return; }
+                gecici = Path.Combine(Path.GetTempPath(), "gsm_coz_" + Guid.NewGuid().ToString("N") + ".tgz");
+                if (!YedekSifre.SifreCoz(tgz, sifre, gecici)) { Toast("Şifre yanlış veya dosya bozuk.", Tema.Hata); return; }
+                cozulen = gecici;
+            }
+            VeriDosyasindanGeriYukle(pkg, cozulen);
+        }
+        finally { if (gecici != null) try { File.Delete(gecici); } catch { } }
     }
 
     // Veri tgz dosyasini root ile geri yukle (force-stop + tar + restorecon)
