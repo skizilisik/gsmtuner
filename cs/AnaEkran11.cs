@@ -459,7 +459,7 @@ partial class MainForm
 
     void MenuEkle(FlowLayoutPanel menu, string anahtar, string metin)
     {
-        var b = new MenuButon { Text = "   " + Tema.Baslik(metin), Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
+        var b = new MenuButon { Text = "   " + Tema.Baslik(Dil.Cevir(metin)), Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
         b.Click += delegate
         {
             if (anahtar == "uygulamalar") { UygulamalarGom(); return; }
@@ -497,7 +497,7 @@ partial class MainForm
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "hesaplar") baslik = "Hesaplar";
-            lblEkranBaslik.Text = baslik;
+            lblEkranBaslik.Text = Tema.Baslik(Dil.Cevir(baslik));
         }
         if (sagYerlesim != null)
         {
@@ -1313,7 +1313,7 @@ partial class MainForm
         Color renk = aracRenkleri[aracRenkSayac++ % aracRenkleri.Length];
         var kart = new KartPanel { Width = 246, Height = 126, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Cursor = Cursors.Hand };
         var lIkon = new Label { Text = ikon, Font = Tema.FontIkon, AutoSize = true, Location = new Point(14, 14), ForeColor = renk, BackColor = Color.Transparent };
-        var lBas = new Label { Text = baslik, Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true, BackColor = Color.Transparent };
+        var lBas = new Label { Text = Dil.Cevir(baslik), Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true, BackColor = Color.Transparent };
         var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 60, Location = new Point(14, 44), Tag = "alt", BackColor = Color.Transparent };
         kart.Controls.Add(lIkon);
         kart.Controls.Add(lBas);
@@ -1356,10 +1356,21 @@ partial class MainForm
         gorunum.Controls.Add(rbKoyu);
         akis.Controls.Add(gorunum);
 
+        var dilKart = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        dilKart.Controls.Add(new Label { Text = "Dil / Language", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        var rbTr = new RadioButton { Text = "Türkçe", Left = 18, Top = 44, AutoSize = true, Checked = Dil.Secili == "tr" };
+        var rbEn = new RadioButton { Text = "English", Left = 110, Top = 44, AutoSize = true, Checked = Dil.Secili == "en" };
+        dilKart.Controls.Add(rbTr);
+        dilKart.Controls.Add(rbEn);
+        dilKart.Controls.Add(new Label { Text = "Değişiklik yeniden başlatınca uygulanır.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(18, 76), Tag = "alt" });
+        rbTr.CheckedChanged += delegate { if (rbTr.Checked) DilDegistir("tr"); };
+        rbEn.CheckedChanged += delegate { if (rbEn.Checked) DilDegistir("en"); };
+        akis.Controls.Add(dilKart);
+
         var hakkinda = new KartPanel { Width = 620, Height = 152, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         hakkinda.Controls.Add(new Label { Text = "C# WinForms · .NET Framework 4.x · adb tabanlı", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38), Tag = "alt" });
-        hakkinda.Controls.Add(new Label { Text = "Geliştirici: GSMTuner   ·   Lisans: GPL-3.0", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 58), Tag = "alt" });
+        hakkinda.Controls.Add(new Label { Text = "Geliştirici: skizilisik   ·   Lisans: GPL-3.0", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 58), Tag = "alt" });
         hakkinda.Controls.Add(new Label { Text = "Klasör: " + KOK, Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 78), AutoEllipsis = true, Tag = "alt" });
         var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 90, Height = 28, Location = new Point(14, 104) };
         btnKlasor.Click += delegate { try { Process.Start("explorer.exe", KOK); } catch { } };
@@ -1374,6 +1385,12 @@ partial class MainForm
         btnYedek.Click += delegate { try { Directory.CreateDirectory(Path.Combine(KOK, "yedek")); Process.Start("explorer.exe", Path.Combine(KOK, "yedek")); } catch { } };
         veri.Controls.Add(btnYedek);
         akis.Controls.Add(veri);
+    }
+
+    void DilDegistir(string dil)
+    {
+        Dil.Ayarla(dil, KOK);
+        Toast(dil == "en" ? "Language saved - restart to apply." : "Dil kaydedildi - yeniden başlatınca uygulanır.", Tema.Vurgu);
     }
 
     void TemaDegistir(bool koyu)

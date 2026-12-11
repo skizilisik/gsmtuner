@@ -1204,6 +1204,7 @@ partial class MainForm : Form
     {
         KOK = kok;
         Tema.AyarlariYukle(KOK);
+        Dil.Yukle();
         Text = "GSMTuner";
         Width = 1150; Height = 720;
         MinimumSize = new Size(900, 550);

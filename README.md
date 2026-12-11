@@ -44,6 +44,7 @@ APKEditor (REAndroid), apktool (iBotPeaches), uber-apk-signer (patrickfav), Heim
 
 ## Lisans
 GSMTuner, **GNU GPL v3** (`GPL-3.0-only`) lisansı altındadır - bkz. [LICENSE](LICENSE).
+Telif: Copyright (C) 2026 [skizilisik](https://github.com/skizilisik)
 Üçüncü taraf araçların lisansları: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 GPL gereği: uygulama dağıtıldığında kaynak kodu da erişilebilir olmalıdır. Kaynak deposu yayınlandığında buraya adresi eklenecek.
