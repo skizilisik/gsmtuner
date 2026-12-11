@@ -1,0 +1,13 @@
+# Satir sonlari: depoda LF, Windows'ta CRLF
+* text=auto
+
+# Ikili dosyalar
+*.jar  binary
+*.dll  binary
+*.exe  binary
+*.ico  binary
+*.img  binary
+*.zip  binary
+*.apk  binary
+*.apks binary
+*.png  binary

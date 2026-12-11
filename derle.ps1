@@ -21,4 +21,8 @@ $argList += (Join-Path $orta 'ApkAnaliz.cs')
 $argList += (Join-Path $orta 'SurumBilgisi.cs')
 $argList += (Join-Path $orta 'Dil.cs')
 $o = & $csc $argList 2>&1
-if ($o) { $o } else { 'DERLEME HATASIZ' }
+if ($o) {
+    $o
+    if ($o -match ': error ') { exit 1 }
+    'UYARILAR VAR (hata yok)'
+} else { 'DERLEME HATASIZ' }
