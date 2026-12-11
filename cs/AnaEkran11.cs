@@ -282,7 +282,28 @@ partial class MainForm
         kart.Controls.Add(rozetCihaz);
         solY.Controls.Add(kart, 0, 1);
 
-        var menu = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
+        var menu = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            TabStop = true,
+            Padding = new Padding(0, 6, 0, 0)
+        };
+        // Ok tuşları / PageUp-PageDown ile kaydırma (mouse tekerleği AutoScroll ile zaten çalışır)
+        menu.KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            int simdiki = -menu.AutoScrollPosition.Y;
+            int adim = 40;
+            if (e.KeyCode == Keys.Down) simdiki += adim;
+            else if (e.KeyCode == Keys.Up) simdiki = Math.Max(0, simdiki - adim);
+            else if (e.KeyCode == Keys.PageDown) simdiki += menu.Height - 60;
+            else if (e.KeyCode == Keys.PageUp) simdiki = Math.Max(0, simdiki - (menu.Height - 60));
+            else return;
+            menu.AutoScrollPosition = new Point(0, simdiki);
+            e.SuppressKeyPress = true;
+        };
         solY.Controls.Add(menu, 0, 2);
         MenuEkle(menu, "cihazlar", "Cihazlar");
         MenuEkle(menu, "paketler", "Paketler");
@@ -459,7 +480,7 @@ partial class MainForm
 
     void MenuEkle(FlowLayoutPanel menu, string anahtar, string metin)
     {
-        var b = new MenuButon { Text = "   " + Tema.Baslik(Dil.Cevir(metin)), Tag = anahtar, Width = 208, Margin = new Padding(0, 2, 0, 2) };
+        var b = new MenuButon { Text = "   " + Tema.Baslik(Dil.Cevir(metin)), Tag = anahtar, Width = 190, Margin = new Padding(0, 2, 0, 2) };
         b.Click += delegate
         {
             if (anahtar == "uygulamalar") { UygulamalarGom(); return; }
