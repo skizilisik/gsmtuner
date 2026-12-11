@@ -1356,11 +1356,12 @@ partial class MainForm
         gorunum.Controls.Add(rbKoyu);
         akis.Controls.Add(gorunum);
 
-        var hakkinda = new KartPanel { Width = 620, Height = 132, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        var hakkinda = new KartPanel { Width = 620, Height = 152, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         hakkinda.Controls.Add(new Label { Text = "C# WinForms · .NET Framework 4.x · adb tabanlı", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38), Tag = "alt" });
-        hakkinda.Controls.Add(new Label { Text = "Klasör: " + KOK, Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
-        var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 90, Height = 28, Location = new Point(14, 84) };
+        hakkinda.Controls.Add(new Label { Text = "Geliştirici: GSMTuner   ·   Lisans: GPL-3.0", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 58), Tag = "alt" });
+        hakkinda.Controls.Add(new Label { Text = "Klasör: " + KOK, Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 78), AutoEllipsis = true, Tag = "alt" });
+        var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 90, Height = 28, Location = new Point(14, 104) };
         btnKlasor.Click += delegate { try { Process.Start("explorer.exe", KOK); } catch { } };
         hakkinda.Controls.Add(btnKlasor);
         akis.Controls.Add(hakkinda);

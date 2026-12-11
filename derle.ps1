@@ -18,5 +18,6 @@ $argList += (Join-Path $orta 'Tema.cs')
 $argList += (Join-Path $orta 'AnaEkran11.cs')
 $argList += (Join-Path $orta 'Etki.cs')
 $argList += (Join-Path $orta 'ApkAnaliz.cs')
+$argList += (Join-Path $orta 'SurumBilgisi.cs')
 $o = & $csc $argList 2>&1
 if ($o) { $o } else { 'DERLEME HATASIZ' }
