@@ -33,12 +33,12 @@ partial class MainForm
         lblOdinDurum = new Label { Text = "Cihazı Download moduna alıp 'Cihazı bul'a basın.", Font = Tema.FontKucuk, AutoSize = false, Width = 700, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
         kart.Controls.Add(lblOdinDurum);
         var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 260, Padding = new Padding(0, 10, 8, 0) };
+        var bIndir = new IkincilButon { Text = "Download moduna al", Width = 130, Height = 28 };
+        bIndir.Click += delegate { OdinDownloadModunaAl(); };
         var bBul = new IkincilButon { Text = "Cihazı bul", Width = 100, Height = 28 };
         bBul.Click += delegate { OdinBul(); };
-        var bPit = new IkincilButon { Text = "PIT oku", Width = 90, Height = 28 };
-        bPit.Click += delegate { OdinPitOku(); };
+        sag.Controls.Add(bIndir);
         sag.Controls.Add(bBul);
-        sag.Controls.Add(bPit);
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
@@ -48,10 +48,13 @@ partial class MainForm
         yer.Controls.Add(logKart, 0, 1);
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
-        var bNormal = new IkincilButon { Text = "Normal moda döndür", Width = 150, Height = 28 };
-        bNormal.Click += delegate { OdinNormal(); };
+        var bPit = new IkincilButon { Text = "PIT oku", Width = 90, Height = 28 };
+        bPit.Click += delegate { OdinPitOku(); };
+        var bReboot = new IkincilButon { Text = "Yeniden başlat...", Width = 140, Height = 28 };
+        bReboot.Click += delegate { OdinRebootMenu(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
-        alt.Controls.Add(bNormal);
+        alt.Controls.Add(bPit);
+        alt.Controls.Add(bReboot);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 2);
     }
@@ -136,17 +139,69 @@ partial class MainForm
         }
     }
 
-    void OdinNormal()
+    // Cihaz Download modunda degilse: adb varsa moda al, yoksa tus kombinasyonunu goster
+    void OdinDownloadModunaAl()
+    {
+        if (secilen != null)
+        {
+            if (MessageBox.Show(secilen.Serial + " cihazı Download moduna alınsın mı?\n\nBu modda adb bağlantısı kesilir.", "Download modu", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            RunAdb("-s", secilen.Serial, "reboot", "download");
+            OdinLog("Download moduna alınıyor: " + secilen.Serial);
+            if (lblOdinDurum != null) lblOdinDurum.Text = "Download moduna alınıyor...";
+            return;
+        }
+        MessageBox.Show(
+            "Cihazı kapatın, USB kablosunu takıp şu tuşlara basın:\n\n" +
+            "• Yeni modeller: Ses Aşağı + Güç\n" +
+            "• S8/S9/Note9: Ses Aşağı + Bixby/Home + Güç\n\n" +
+            "Uyarı ekranı çıkınca Ses Yukarı'ya basarak Download modunu açın.",
+            "Download modu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    // Yeniden baslatma hedefi sorulur (flash sonrasi da bu kullanilacak)
+    void OdinRebootMenu()
+    {
+        var ctx = new ContextMenuStrip();
+        ctx.Items.Add(new ToolStripMenuItem("Normal sisteme yeniden başlat", null, delegate { OdinYenidenBaslat("normal"); }));
+        ctx.Items.Add(new ToolStripMenuItem("Recovery moduna yeniden başlat", null, delegate { OdinYenidenBaslat("recovery"); }));
+        ctx.Items.Add(new ToolStripMenuItem("Download moduna yeniden başlat", null, delegate { OdinYenidenBaslat("download"); }));
+        ctx.Show(Cursor.Position);
+    }
+
+    void OdinYenidenBaslat(string hedef)
     {
         var o = OdinHazir();
         bool ok = false;
-        OdinLog("Normal moda döndürülüyor...");
+        OdinLog("Download modundan çıkılıyor (" + hedef + " hedefi)...");
         ArkaPlanda(delegate
         {
             var t = o.PDAToNormal();
             t.Wait(15000);
             if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) ok = t.Result;
         });
-        OdinLog(ok ? "Komut gönderildi - cihaz yeniden başlıyor." : "Normal moda döndürülemedi.");
+        OdinLog(ok ? "Çıkış komutu gönderildi." : "Çıkış komutu başarısız veya yanıt yok.");
+        if (hedef == "normal") return;
+        string hedefKomut = hedef == "recovery" ? "recovery" : "download";
+        string seri = secilen != null ? secilen.Serial : null;
+        OdinLog("Cihazın açılması bekleniyor, sonra " + hedefKomut + " moduna geçilecek...");
+        for (int i = 0; i < 60; i++)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(1000);
+            var liste = RunAdbSure(3000, "devices");
+            string bulunan = seri;
+            if (bulunan == null)
+            {
+                var satir = liste.FirstOrDefault(x => x.Contains("\tdevice"));
+                if (satir != null) bulunan = satir.Split('\t')[0].Trim();
+            }
+            if (bulunan != null && liste.Any(x => x.StartsWith(bulunan) && x.Contains("device")))
+            {
+                RunAdb("-s", bulunan, "reboot", hedefKomut);
+                OdinLog("Komut gönderildi: reboot " + hedefKomut);
+                return;
+            }
+        }
+        OdinLog("Cihaz zamanında açılmadı - hedef moda geçilemedi.");
     }
 }
