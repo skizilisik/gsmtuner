@@ -4304,8 +4304,20 @@ partial class MainForm
         bYenile.Click += delegate { BolumleriYukle(); };
         var bTum = new IkincilButon { Text = "Tümünü seç", Width = 90, Height = 28 };
         bTum.Click += delegate { foreach (ListViewItem it in lvBolumler.Items) it.Checked = true; };
+        var bKritik = new IkincilButon { Text = "Kritik seç", Width = 90, Height = 28 };
+        bKritik.Click += delegate
+        {
+            string[] onemli = { "efs", "persist", "modem", "boot", "recovery", "param", "vbmeta", "dtbo", "keydata" };
+            foreach (ListViewItem it in lvBolumler.Items)
+            {
+                string ad = ((it.Tag as string) ?? "").ToLowerInvariant();
+                it.Checked = onemli.Any(x => ad.Contains(x));
+            }
+            Toast("Kritik bölümler seçildi (EFS, persist, modem, boot, recovery...).", Tema.Vurgu);
+        };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bTum);
+        sag.Controls.Add(bKritik);
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
