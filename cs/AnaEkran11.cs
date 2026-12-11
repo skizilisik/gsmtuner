@@ -5289,17 +5289,21 @@ partial class MainForm
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
-        var bol = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
-        yer.Controls.Add(bol, 0, 1);
-        lvRootProjeler = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.None, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
-        lvRootProjeler.Columns.Add("Proje", 190);
+        var orta = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        orta.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+        orta.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        orta.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.Controls.Add(orta, 0, 1);
+
+        lvRootProjeler = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.None, BorderStyle = BorderStyle.None, Font = Tema.FontGovde, Margin = new Padding(0, 0, 8, 0) };
+        lvRootProjeler.Columns.Add("Proje", 205);
         lvRootProjeler.SelectedIndexChanged += delegate
         {
             if (lvRootProjeler.SelectedItems.Count == 0) return;
             seciliRootProje = (lvRootProjeler.SelectedItems[0].Tag as string) ?? "";
             RootListeDoldur();
         };
-        bol.Panel1.Controls.Add(lvRootProjeler);
+        orta.Controls.Add(lvRootProjeler, 0, 0);
 
         lvRoot = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
         lvRoot.Columns.Add("Root Yöneticisi", 130);
@@ -5307,17 +5311,7 @@ partial class MainForm
         lvRoot.Columns.Add("Tarih", 100);
         lvRoot.Columns.Add("APK", 260);
         lvRoot.DoubleClick += delegate { RootIndir(); };
-        bol.Panel2.Controls.Add(lvRoot);
-        Shown += delegate
-        {
-            try
-            {
-                bol.SplitterDistance = Math.Max(150, Math.Min(240, bol.Width / 5));
-                bol.Panel1MinSize = 140;
-                bol.Panel2MinSize = 260;
-            }
-            catch { }
-        };
+        orta.Controls.Add(lvRoot, 1, 0);
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var bIndir = new VurguButon { Text = "Seçileni indir", Width = 130 };
