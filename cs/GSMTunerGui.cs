@@ -1725,13 +1725,13 @@ partial class MainForm : Form
             sol.Controls.Add(c);
         }
 
-        var sag = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(10) };
+        var sag = new KartPanel { Dock = DockStyle.Top, Height = 116, BackColor = Tema.Yuzey, Padding = new Padding(10) };
         yer.Controls.Add(sag, 1, 1);
         var lblElle = new Label { Text = "Ölçek değeri", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
         var pnlNum = new Panel { Dock = DockStyle.Top, Height = 30 };
         num = new NumericUpDown
         {
-            Left = 0, Top = 2, Width = 130,
+            Left = 0, Top = 2, Width = 100,
             Minimum = 0.5m, Maximum = 2.0m, DecimalPlaces = 2, Increment = 0.05m,
             Font = Tema.FontMono,
             Value = (decimal)Math.Min(2.0, Math.Max(0.5, curD))
@@ -1768,7 +1768,7 @@ partial class MainForm : Form
         };
         f.AcceptButton = ok;
         f.CancelButton = ipt;
-        f.Height = 49 + 38 + olcekler.Count * 38 + 54;
+        f.Height = 73 + 38 + olcekler.Count * 38 + 54;
         if (f.ShowDialog() != DialogResult.OK) return;
         string gir = secim.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
         Yedekle("yazi_boyutu");
