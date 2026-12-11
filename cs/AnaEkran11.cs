@@ -135,6 +135,8 @@ partial class MainForm
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
     ListView lvRoot;
+    ListView lvRootProjeler;
+    string seciliRootProje = "";
     Label lblRootCihaz;
     List<RootSurum> rootSurumler = new List<RootSurum>();
     static string[,] rootProjeler = {
@@ -5287,13 +5289,35 @@ partial class MainForm
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
+        var bol = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
+        yer.Controls.Add(bol, 0, 1);
+        lvRootProjeler = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.None, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvRootProjeler.Columns.Add("Proje", 190);
+        lvRootProjeler.SelectedIndexChanged += delegate
+        {
+            if (lvRootProjeler.SelectedItems.Count == 0) return;
+            seciliRootProje = (lvRootProjeler.SelectedItems[0].Tag as string) ?? "";
+            RootListeDoldur();
+        };
+        bol.Panel1.Controls.Add(lvRootProjeler);
+
         lvRoot = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
-        lvRoot.Columns.Add("Root Yöneticisi", 150);
-        lvRoot.Columns.Add("Sürüm", 170);
-        lvRoot.Columns.Add("Tarih", 110);
-        lvRoot.Columns.Add("APK", 280);
+        lvRoot.Columns.Add("Root Yöneticisi", 130);
+        lvRoot.Columns.Add("Sürüm", 160);
+        lvRoot.Columns.Add("Tarih", 100);
+        lvRoot.Columns.Add("APK", 260);
         lvRoot.DoubleClick += delegate { RootIndir(); };
-        yer.Controls.Add(lvRoot, 0, 1);
+        bol.Panel2.Controls.Add(lvRoot);
+        Shown += delegate
+        {
+            try
+            {
+                bol.SplitterDistance = 210;
+                bol.Panel1MinSize = 150;
+                bol.Panel2MinSize = 260;
+            }
+            catch { }
+        };
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var bIndir = new VurguButon { Text = "Seçileni indir", Width = 130 };
@@ -5366,8 +5390,28 @@ partial class MainForm
         }
         finally { Cursor = Cursors.Default; }
         rootSurumler = rootSurumler.OrderBy(x => x.Proje).ThenByDescending(x => x.Tarih).ToList();
+        RootProjeleriDoldur();
         RootListeDoldur();
         Log("Root sürümleri: " + rootSurumler.Count + " kayıt listelendi.");
+    }
+
+    void RootProjeleriDoldur()
+    {
+        if (lvRootProjeler == null) return;
+        lvRootProjeler.BeginUpdate();
+        lvRootProjeler.Items.Clear();
+        var tumu = new ListViewItem("Tümü (" + rootSurumler.Count + ")");
+        tumu.Tag = "";
+        lvRootProjeler.Items.Add(tumu);
+        foreach (var grup in rootSurumler.GroupBy(x => x.Proje).OrderBy(x => x.Key))
+        {
+            var it = new ListViewItem(grup.Key + " (" + grup.Count() + ")");
+            it.Tag = grup.Key;
+            lvRootProjeler.Items.Add(it);
+        }
+        seciliRootProje = "";
+        if (lvRootProjeler.Items.Count > 0) lvRootProjeler.Items[0].Selected = true;
+        lvRootProjeler.EndUpdate();
     }
 
     void RootListeDoldur()
@@ -5377,6 +5421,7 @@ partial class MainForm
         lvRoot.Items.Clear();
         foreach (var r in rootSurumler)
         {
+            if (seciliRootProje.Length > 0 && r.Proje != seciliRootProje) continue;
             var it = new ListViewItem(r.Proje);
             it.SubItems.Add(r.Etiket);
             it.SubItems.Add(r.Tarih > DateTime.MinValue ? r.Tarih.ToString("dd.MM.yyyy") : "-");
