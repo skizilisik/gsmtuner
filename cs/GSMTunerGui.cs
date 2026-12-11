@@ -1671,7 +1671,7 @@ partial class MainForm : Form
         {
             Text = "Yazı Boyutu",
             Width = 560,
-            Height = 340,
+            Height = 360,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -1680,21 +1680,35 @@ partial class MainForm : Form
             BackColor = Tema.Yuzey,
             ForeColor = Tema.Metin
         };
-        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(14, 10, 14, 6) };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(14, 10, 14, 6) };
         yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
         yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         f.Controls.Add(yer);
 
+        // Telefonda geçerli olan ayar
+        var lblMevcut = new Label
+        {
+            Text = "Telefonda geçerli ölçek: " + (cur.Length > 0 ? cur : "-"),
+            Font = Tema.FontAltBaslik,
+            ForeColor = Tema.Vurgu,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = Color.Transparent
+        };
+        yer.Controls.Add(lblMevcut, 0, 0);
+        yer.SetColumnSpan(lblMevcut, 2);
+
         var sol = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        yer.Controls.Add(sol, 0, 0);
+        yer.Controls.Add(sol, 0, 1);
         TextBox txtElle = null;
         var cipler = new List<Cip>();
         foreach (var o in olcekler)
         {
             double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            var c = new Cip { Text = o, Width = 280, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft };
+            var c = new Cip { Text = o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""), Width = 280, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft };
             c.Padding = new Padding(10, 0, 0, 0);
             c.Temala();
             c.Click += delegate
@@ -1708,7 +1722,7 @@ partial class MainForm : Form
         }
 
         var sag = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(10) };
-        yer.Controls.Add(sag, 1, 0);
+        yer.Controls.Add(sag, 1, 1);
         var lblElle = new Label { Text = "Elle giriş", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
         txtElle = new TextBox { Dock = DockStyle.Top, Font = Tema.FontMono };
         var lblNot = new Label { Text = "0.5 - 2.0 arası değer (ör. 1.1). Boş bırakırsan soldaki seçim uygulanır.", Dock = DockStyle.Top, Height = 60, Tag = "alt", Font = Tema.FontKucuk, BackColor = Color.Transparent };
@@ -1717,7 +1731,7 @@ partial class MainForm : Form
         sag.Controls.Add(lblElle);
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
-        yer.Controls.Add(alt, 0, 1);
+        yer.Controls.Add(alt, 0, 2);
         yer.SetColumnSpan(alt, 2);
         var ok = new VurguButon { Text = "Uygula", Width = 100, Height = 32 };
         var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
