@@ -138,6 +138,7 @@ partial class MainForm
     ListView lvRootProjeler;
     string seciliRootProje = "";
     string kuruluRootProje = "";
+    string kuruluRootSurum = "";
     Label lblRootCihaz;
     List<RootSurum> rootSurumler = new List<RootSurum>();
     static string[,] rootProjeler = {
@@ -5350,8 +5351,9 @@ partial class MainForm
         {
             var d = RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + eslesen[0]);
             var vm = d.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.StartsWith("versionName="));
-            if (vm != null) metin += "   (" + vm + ")";
+            if (vm != null) { kuruluRootSurum = vm.Substring(vm.IndexOf('=') + 1).Trim(); metin += "   (" + vm + ")"; }
         }
+        else kuruluRootSurum = "";
         lblRootCihaz.Text = metin;
     }
 
@@ -5446,6 +5448,12 @@ partial class MainForm
             it.SubItems.Add(r.ApkAd);
             it.Tag = r;
             if (r.Proje == kuruluRootProje) it.ForeColor = Tema.Basari;
+            if (r.Proje == kuruluRootProje && kuruluRootSurum.Length > 0 && SurumKiyas(r.Etiket, kuruluRootSurum) == 0)
+            {
+                it.Font = new Font(lvRoot.Font, FontStyle.Bold);
+                it.BackColor = Tema.Karistir(Tema.Yuzey, Tema.Basari, 0.18);
+                it.SubItems[1].Text = r.Etiket + "   (yüklü)";
+            }
             lvRoot.Items.Add(it);
         }
         lvRoot.EndUpdate();
