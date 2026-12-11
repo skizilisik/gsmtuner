@@ -3750,6 +3750,12 @@ partial class MainForm
         if (aktifEkran == "recovery" && ekranlar.ContainsKey("recovery")) RecoveryTara(true);
     }
 
+    // Farklı cihaz seçildiğinde root araçları bilgisini yenile
+    void RootCihazDegisti()
+    {
+        if (aktifEkran == "rootaraclari" && ekranlar.ContainsKey("rootaraclari")) RootCihazBilgi();
+    }
+
     // Yerel diskten herhangi bir .img seç; uyumsuzsa uyar
     void RecoveryGozat()
     {
@@ -5339,7 +5345,7 @@ partial class MainForm
             if (pk2.Contains("kernelsu")) kuruluRootProje = "KernelSU";
         }
         RootProjeleriDoldur();
-        string metin = "Cihaz: " + secilen.Serial + "   ·   Yüklü root yöneticisi: " + (eslesen.Count == 0 ? "yok" : string.Join(", ", eslesen.ToArray()));
+        string metin = "Cihaz: " + secilen.Serial + "   ·   Yüklü root yöneticisi: " + (eslesen.Count == 0 ? (RootDurumu(secilen.Serial) ? "root var (yönetici uygulaması tespit edilemedi)" : "yok") : string.Join(", ", eslesen.ToArray()));
         if (eslesen.Count > 0)
         {
             var d = RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + eslesen[0]);
@@ -5352,6 +5358,7 @@ partial class MainForm
     void RootSurumleriGetir()
     {
         if (lvRoot == null) return;
+        if (secilen != null) RootCihazBilgi(); // root yoneticisi tespiti guncel olsun
         Cursor = Cursors.WaitCursor;
         rootSurumler = new List<RootSurum>();
         try

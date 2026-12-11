@@ -1270,6 +1270,7 @@ partial class MainForm : Form
         PanoGuncelle();
         GomuluCihazDegisti();
         RecoveryCihazDegisti();
+        RootCihazDegisti();
         CihazKartlariniDoldur();
         PaketleriYukle();
     }
