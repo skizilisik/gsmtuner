@@ -5924,29 +5924,15 @@ partial class MainForm
         HizliBildirimiGuncelle();
     }
 
-    // Hizli Temizlik onizlemesi: mevcut ayarlar vs uygulanacak ayarlar
+    // Hizli Temizlik onizlemesi: mevcut ayarlar vs uygulanacak ayarlar (normal etiket duzeni)
     bool HizliTemizlikOnizle(string dnsMod, string dnsHost, string a1, string a2, string a3, int reklam)
     {
-        Func<string, string, string, string> satir = delegate(string ad, string once, string sonra)
-        {
-            return ad.PadRight(22) + once.PadRight(30) + sonra;
-        };
-        string metin =
-            satir("AYAR", "ŞU AN", "UYGULANACAK") + Environment.NewLine +
-            new string('-', 72) + Environment.NewLine +
-            satir("DNS", (dnsMod.Length > 0 ? dnsMod : "-") + (dnsHost.Length > 0 ? " / " + dnsHost : ""), "hostname / dns.adguard.com") + Environment.NewLine +
-            satir("Animasyon (pencere)", a1.Length > 0 ? a1 : "-", "0.5") + Environment.NewLine +
-            satir("Animasyon (geçiş)", a2.Length > 0 ? a2 : "-", "0.5") + Environment.NewLine +
-            satir("Animasyon (süre)", a3.Length > 0 ? a3 : "-", "0.5") + Environment.NewLine +
-            satir("Reklam paketleri", reklam + " açık", "kapatılacak") + Environment.NewLine +
-            Environment.NewLine +
-            "Her adım öncesi yedek alınır; İşlem Geçmişi'nden geri alınabilir.";
-
+        string mevcutDns = (dnsMod.Length > 0 ? dnsMod : "-") + (dnsHost.Length > 0 ? " / " + dnsHost : "");
         var f = new Form
         {
             Text = "Hızlı Temizlik - Önizleme",
             Width = 640,
-            Height = 320,
+            Height = 330,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -5955,26 +5941,45 @@ partial class MainForm
             BackColor = Tema.Yuzey,
             ForeColor = Tema.Metin
         };
-        var tb = new TextBox
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 7, Padding = new Padding(16, 12, 16, 4) };
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        for (int i = 0; i < 6; i++) yer.RowStyles.Add(new RowStyle(SizeType.Absolute, i == 0 ? 32 : 27));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        Action<int, string, string, string, bool> satir = delegate(int r, string a, string b, string c, bool bas)
         {
-            Left = 14, Top = 14, Width = 596, Height = 190, Multiline = true, ReadOnly = true,
-            Font = Tema.FontMono, BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Tema.Yuzey, ForeColor = Tema.Metin,
-            Text = metin, TabStop = false
+            Font font = bas ? Tema.FontAltBaslik : Tema.FontKucuk;
+            var l1 = new Label { Text = a, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = font, ForeColor = bas ? Tema.Vurgu : Tema.Metin };
+            var l2 = new Label { Text = b, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = font, ForeColor = bas ? Tema.Vurgu : Tema.AltMetin };
+            var l3 = new Label { Text = c, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = font, ForeColor = bas ? Tema.Vurgu : Tema.Basari };
+            yer.Controls.Add(l1, 0, r);
+            yer.Controls.Add(l2, 1, r);
+            yer.Controls.Add(l3, 2, r);
         };
-        var ok = new VurguButon { Text = "Uygula", Left = 410, Top = 220, Width = 100, Height = 32, DialogResult = DialogResult.OK };
-        var ipt = new IkincilButon { Text = "İptal", Left = 520, Top = 220, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
-        f.Controls.Add(tb);
-        f.Controls.Add(ok);
-        f.Controls.Add(ipt);
+
+        satir(0, "AYAR", "ŞU AN", "UYGULANACAK", true);
+        satir(1, "DNS", mevcutDns, "hostname / dns.adguard.com", false);
+        satir(2, "Animasyon (pencere)", a1.Length > 0 ? a1 : "-", "0.5", false);
+        satir(3, "Animasyon (geçiş)", a2.Length > 0 ? a2 : "-", "0.5", false);
+        satir(4, "Animasyon (süre)", a3.Length > 0 ? a3 : "-", "0.5", false);
+        satir(5, "Reklam paketleri", reklam + " açık", "kapatılacak", false);
+
+        var not = new Label { Text = "Her adım öncesi yedek alınır; İşlem Geçmişi'nden geri alınabilir.", Dock = DockStyle.Fill, Font = Tema.FontKucuk, ForeColor = Tema.AltMetin, Padding = new Padding(0, 12, 0, 0) };
+        yer.Controls.Add(not, 0, 6);
+        yer.SetColumnSpan(not, 3);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 54, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 16, 0) };
+        var ok = new VurguButon { Text = "Uygula", Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        alt.Controls.Add(ok);
+        alt.Controls.Add(ipt);
+
+        f.Controls.Add(yer);
+        f.Controls.Add(alt);
         f.AcceptButton = ok;
         f.CancelButton = ipt;
-        f.Shown += delegate
-        {
-            ok.Focus();
-            tb.SelectionStart = 0;
-            tb.SelectionLength = 0;
-        };
         return f.ShowDialog(this) == DialogResult.OK;
     }
 
