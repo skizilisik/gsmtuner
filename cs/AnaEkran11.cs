@@ -149,6 +149,9 @@ partial class MainForm
     ListView lvYedekler;
     Label lblYedekOzet;
     ListView lvIslemler;
+    KartPanel hizliBildirim;
+    Label lblHizliBildirim;
+    IslemKaydi hizliSonKayit;
     ListView lvRoot;
     ListView lvRootProjeler;
     string seciliRootProje = "";
@@ -513,6 +516,7 @@ partial class MainForm
         if (ad == "rootaraclari") RootCihazBilgi();
         if (ad == "yedekler") YedekleriTara();
         if (ad == "islemler") IslemListele();
+        if (ad == "araclar") HizliBildirimiGuncelle();
     }
 
     // =====================================================================
@@ -1249,6 +1253,21 @@ partial class MainForm
         var p = ekranlar["araclar"];
         var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
         p.Controls.Add(akis);
+
+        // Son Hizli Temizlik geri alinabilir bildirimi
+        hizliBildirim = new KartPanel { Width = 760, Height = 62, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Visible = false };
+        lblHizliBildirim = new Label { Left = 14, Top = 12, Width = 500, Height = 18, Text = "", Tag = "alt" };
+        var bGeri = new IkincilButon { Text = "Geri al", Width = 90, Height = 26, Left = 520, Top = 10 };
+        bGeri.Click += delegate { if (hizliSonKayit != null) { IslemGeriAl(hizliSonKayit); HizliBildirimiGuncelle(); } };
+        var bGecmis = new IkincilButon { Text = "Geçmiş", Width = 90, Height = 26, Left = 616, Top = 10 };
+        bGecmis.Click += delegate { EkranSec("islemler"); };
+        var bKapat = new IkincilButon { Text = "Gizle", Width = 60, Height = 26, Left = 690, Top = 10 };
+        bKapat.Click += delegate { hizliBildirim.Visible = false; };
+        hizliBildirim.Controls.Add(lblHizliBildirim);
+        hizliBildirim.Controls.Add(bGeri);
+        hizliBildirim.Controls.Add(bGecmis);
+        hizliBildirim.Controls.Add(bKapat);
+        akis.Controls.Add(hizliBildirim);
 
         AracKarti(akis, Tema.IkonTamam, "Hızlı Temizlik", "Reklam paketleri + DNS engelleme + animasyon hızlandırma.", delegate { HizliTemizlik(); });
         AracKarti(akis, Tema.IkonArac, "Çözünürlük", "Fiziksel ekran modları, fabrika/aktif değer.", delegate { CozunurlukDialog(); });
@@ -5908,11 +5927,39 @@ partial class MainForm
         });
         PaketleriDoldur();
         Toast("Hızlı Temizlik tamam: " + paketOk + " paket kapalı, DNS açık, animasyon 0.5x", Tema.Basari);
+        HizliBildirimiGuncelle();
+    }
+
+    // Son Hizli Temizlik geri alinabilir mi? Bildirim seridini guncelle
+    void HizliBildirimiGuncelle()
+    {
+        if (hizliBildirim == null) return;
+        var l = IslemleriOku();
+        hizliSonKayit = l.FirstOrDefault(x => x.Tur == "hizli_temizlik");
+        bool geriAlindi = false;
+        if (hizliSonKayit != null)
+            foreach (var x in l)
+            {
+                if (x == hizliSonKayit) break;
+                if (x.Tur == "geri_alma") { geriAlindi = true; break; }
+            }
+        if (hizliSonKayit == null || geriAlindi)
+        {
+            hizliBildirim.Visible = false;
+            return;
+        }
+        lblHizliBildirim.Text = "Son Hızlı Temizlik: " + hizliSonKayit.Zaman + "   ·   geri alınabilir.";
+        hizliBildirim.Visible = true;
     }
 
     void IslemGeriAl()
     {
         var k = SeciliIslem();
+        if (k != null) IslemGeriAl(k);
+    }
+
+    void IslemGeriAl(IslemKaydi k)
+    {
         if (k == null) return;
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (k.Tur != "hizli_temizlik") { Toast("Bu kayıt geri alınamaz.", Tema.Uyari); return; }
@@ -5948,6 +5995,7 @@ partial class MainForm
         });
         Toast("Geri alındı: " + paket + " paket açıldı.", Tema.Basari);
         PaketleriYukle();
+        HizliBildirimiGuncelle();
     }
 
     // Kayıttaki durumla telefonun şu anki durumunu karşılaştır
