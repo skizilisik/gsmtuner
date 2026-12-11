@@ -5038,8 +5038,8 @@ partial class MainForm
         string xml = HttpGetTarayici(url);
         if (string.IsNullOrEmpty(xml))
         {
-            Log("Firmware bilgisi alınamadı (ağ erişimi / 403 olabilir): " + url);
-            Toast("Firmware sorgusu başarısız - samfw.com seçeneğini deneyin.", Tema.Uyari);
+            Log("Firmware bilgisi alınamadı: sunucu bu ağdan erişimi engelliyor olabilir (403). Tarayıcı seçeneğini deneyin.");
+            Toast("Firmware sorgusu başarısız - tarayıcı seçeneğini deneyin.", Tema.Uyari);
             return;
         }
         string pda = Regex.Match(xml, "<pda>([^<]+)</pda>").Groups[1].Value;
@@ -5055,9 +5055,35 @@ partial class MainForm
         string model = secilen != null ? FabrikaModel(secilen.Serial) : "";
         if (string.IsNullOrEmpty(model) && secilen != null) model = secilen.Model;
         string csc = secilen != null ? Shell("getprop ro.csc.sales_code").Trim() : "";
-        string url = "https://samfw.com/firmware/" + model + (csc.Length > 0 ? "/" + csc : "");
-        try { Process.Start(url); Log("Tarayıcıda açıldı: " + url); }
-        catch (Exception ex) { Toast("Açılamadı: " + ex.Message, Tema.Hata); }
+        var f = new Form
+        {
+            Text = "Firmware Sitesi",
+            Width = 400,
+            Height = 195,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin,
+            ShowIcon = false
+        };
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        f.Controls.Add(akis);
+        string[,] siteler = {
+            { "samfw.com", "https://samfw.com/firmware/" + model + (csc.Length > 0 ? "/" + csc : "") },
+            { "samfrew.com", "https://samfrew.com/model/" + model + "/" },
+            { "sammobile.com", "https://www.sammobile.com/firmwares/" }
+        };
+        for (int i = 0; i < siteler.GetLength(0); i++)
+        {
+            string url = siteler[i, 1];
+            var b = new IkincilButon { Text = siteler[i, 0] + "   -   " + url, Width = 360, Height = 32, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 4, 0, 4) };
+            b.Click += delegate { try { Process.Start(url); f.Close(); } catch { } };
+            akis.Controls.Add(b);
+        }
+        f.ShowDialog(this);
     }
 
     string HttpGetTarayici(string url)
