@@ -145,6 +145,9 @@ partial class MainForm
     CheckBox cbTerminalTum;
     Process logcatProcess;
     Button btnLogcatAkis;
+    Timer logcatTimer;
+    Queue<string> logcatKuyruk = new Queue<string>();
+    object logcatKilit = new object();
     ListView lvDosyalar;
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
@@ -4591,22 +4594,19 @@ partial class MainForm
             logcatProcess.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
             {
                 if (e.Data == null) return;
-                string satir = e.Data;
-                if (txtTerminalCikti == null || !txtTerminalCikti.IsHandleCreated) return;
-                try
+                // UI'ya her satrida mesaj atmak kuyrugu tikar; tampona al
+                lock (logcatKilit)
                 {
-                    txtTerminalCikti.BeginInvoke((MethodInvoker)delegate
-                    {
-                        string filtre = txtLogcatFiltre.Text.Trim();
-                        if (filtre.Length > 0 && satir.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) < 0) return;
-                        CiktiEkle(satir);
-                        if (txtTerminalCikti.TextLength > 400000) txtTerminalCikti.Text = txtTerminalCikti.Text.Substring(200000);
-                    });
+                    logcatKuyruk.Enqueue(e.Data);
+                    while (logcatKuyruk.Count > 3000) logcatKuyruk.Dequeue();
                 }
-                catch { }
             };
             logcatProcess.Start();
             logcatProcess.BeginOutputReadLine();
+            lock (logcatKilit) logcatKuyruk.Clear();
+            logcatTimer = new Timer { Interval = 250 };
+            logcatTimer.Tick += delegate { LogcatKuyrukBosalt(); };
+            logcatTimer.Start();
             if (btnLogcatAkis != null) btnLogcatAkis.Text = "Akışı durdur";
             Log("Canlı logcat başladı: " + secilen.Serial);
         }
@@ -4617,8 +4617,29 @@ partial class MainForm
     {
         try { if (logcatProcess != null && !logcatProcess.HasExited) logcatProcess.Kill(); } catch { }
         logcatProcess = null;
+        if (logcatTimer != null) { logcatTimer.Stop(); logcatTimer.Dispose(); logcatTimer = null; }
+        lock (logcatKilit) logcatKuyruk.Clear();
         if (btnLogcatAkis != null) btnLogcatAkis.Text = "Canlı akış";
         Log("Canlı logcat durduruldu.");
+    }
+
+    // Tampondaki logcat satirlarini topluca UI'ya bosalt (en fazla 300/tick)
+    void LogcatKuyrukBosalt()
+    {
+        var satirlar = new List<string>();
+        lock (logcatKilit)
+        {
+            while (logcatKuyruk.Count > 0 && satirlar.Count < 300) satirlar.Add(logcatKuyruk.Dequeue());
+            while (logcatKuyruk.Count > 1500) logcatKuyruk.Dequeue(); // birikimi at
+        }
+        if (satirlar.Count == 0 || txtTerminalCikti == null) return;
+        string filtre = txtLogcatFiltre.Text.Trim();
+        var sb = new StringBuilder();
+        foreach (var s in satirlar)
+            if (filtre.Length == 0 || s.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0) sb.AppendLine(s);
+        if (sb.Length == 0) return;
+        txtTerminalCikti.AppendText(sb.ToString());
+        if (txtTerminalCikti.TextLength > 400000) txtTerminalCikti.Text = txtTerminalCikti.Text.Substring(200000);
     }
 
     void CiktiEkle(string s)
