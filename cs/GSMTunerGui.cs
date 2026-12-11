@@ -1304,9 +1304,19 @@ partial class MainForm : Form
         bool adbHata = cikti.Any(x => x.StartsWith("adb: error") || x.Contains("error: device"));
         bool bad = adbHata || Regex.IsMatch(text, "Error|Exception|Failure|Unknown package|does not exist|not found|denied");
         if (bad && text.Length == 0) text = "adb hata döndürdü";
-        // Izin hatasi: root varsa su ile yeniden dene (ör. MIUI settings put)
+        // Izin hatasi: root varsa su ile, yoksa appops izni ile yeniden dene (ör. MIUI settings put)
         if (bad && Regex.IsMatch(text, "permission|denied", RegexOptions.IgnoreCase))
         {
+            if (!appopsDenendi && cmd.StartsWith("settings ", StringComparison.OrdinalIgnoreCase))
+            {
+                appopsDenendi = true;
+                RunAdb("-s", secilen.Serial, "shell", "appops set com.android.shell WRITE_SETTINGS allow");
+                var apCikti = RunAdb("-s", secilen.Serial, "shell", cmd);
+                string apText = string.Join("\n", apCikti).Trim();
+                bool apBad = apCikti.Any(x => x.StartsWith("adb: error"))
+                    || Regex.IsMatch(apText, "Error|Exception|Failure|denied", RegexOptions.IgnoreCase);
+                if (!apBad) return new Sonuc { Ok = true, Text = apText };
+            }
             var suCikti = RunAdb("-s", secilen.Serial, "shell", SuKomut(cmd));
             string suText = string.Join("\n", suCikti).Trim();
             bool suBad = suCikti.Any(x => x.StartsWith("adb: error"))

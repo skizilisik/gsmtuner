@@ -183,6 +183,7 @@ partial class MainForm
     string sonSecilenSeri = "";
     bool comboGuncelleniyor;
     bool paketYukleniyor;
+    bool appopsDenendi;
     CheckBox cbTumYerel;
     bool sonTaramaOnline;
 
