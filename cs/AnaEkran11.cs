@@ -4687,6 +4687,20 @@ partial class MainForm
         yer.Controls.Add(alt, 0, 2);
     }
 
+    string UzakAd(string yol)
+    {
+        if (string.IsNullOrEmpty(yol)) return "";
+        int i = yol.LastIndexOf('/');
+        return i >= 0 ? yol.Substring(i + 1) : yol;
+    }
+
+    string UzakUzanti(string ad)
+    {
+        if (string.IsNullOrEmpty(ad)) return "";
+        int i = ad.LastIndexOf('.');
+        return i > 0 ? ad.Substring(i + 1) : "";
+    }
+
     void DosyaListele()
     {
         if (lvDosyalar == null) return;
@@ -4716,7 +4730,7 @@ partial class MainForm
                 {
                     ad = m.Groups["ad"].Value;
                     dizin = m.Groups["izin"].Value.StartsWith("d") || m.Groups["izin"].Value.StartsWith("l");
-                    tur = dizin ? "klasör" : Path.GetExtension(ad).TrimStart('.').ToUpperInvariant();
+                    tur = dizin ? "klasör" : UzakUzanti(ad).ToUpperInvariant();
                     if (tur.Length == 0) tur = "dosya";
                     long bb;
                     long.TryParse(m.Groups["boy"].Value, out bb);
@@ -4729,7 +4743,7 @@ partial class MainForm
                     if (par.Length < 8) continue;
                     ad = string.Join(" ", par.Skip(7).ToArray());
                     dizin = false;
-                    tur = Path.GetExtension(ad).TrimStart('.').ToUpperInvariant();
+                    tur = UzakUzanti(ad).ToUpperInvariant();
                     boy = par[4];
                     tarih = par[5] + " " + par[6];
                 }
@@ -4784,7 +4798,7 @@ partial class MainForm
     {
         string yol = DosyaSecili();
         if (yol == null) { Toast("Bir dosya seçin.", Tema.Uyari); return; }
-        var sfd = new SaveFileDialog { FileName = Path.GetFileName(yol), Title = "PC'ye kaydedilecek yer" };
+        var sfd = new SaveFileDialog { FileName = UzakAd(yol), Title = "PC'ye kaydedilecek yer" };
         if (sfd.ShowDialog(this) != DialogResult.OK) return;
         Cursor = Cursors.WaitCursor;
         try
@@ -4822,8 +4836,8 @@ partial class MainForm
     {
         string yol = DosyaSecili();
         if (yol == null) { Toast("Bir dosya seçin.", Tema.Uyari); return; }
-        string ad = InputBox("Yeni ad:", "Yeniden adlandır", Path.GetFileName(yol));
-        if (string.IsNullOrEmpty(ad) || ad == Path.GetFileName(yol)) return;
+        string ad = InputBox("Yeni ad:", "Yeniden adlandır", UzakAd(yol));
+        if (string.IsNullOrEmpty(ad) || ad == UzakAd(yol)) return;
         RunAdb("-s", secilen.Serial, "shell", "mv \"" + yol + "\" \"" + dosyaYol.TrimEnd('/') + "/" + ad + "\"");
         Log("Yeniden adlandırıldı: " + ad);
         DosyaListele();
