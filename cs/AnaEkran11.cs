@@ -53,6 +53,18 @@ class RootSurum
     public string ApkUrl;
 }
 
+// Telefonda yapilan islem kaydi (geri alma icin onceki durum saklanir)
+class IslemKaydi
+{
+    public string Zaman;
+    public string Cihaz;
+    public string Baslik;
+    public string Tur;
+    public string Onceki;
+    public string Sonraki;
+    public string Durum;
+}
+
 // Recovery (TWRP) gorseli girdisi
 class RecoveryGirdi
 {
@@ -136,6 +148,7 @@ partial class MainForm
     string dosyaYol = "/sdcard";
     ListView lvYedekler;
     Label lblYedekOzet;
+    ListView lvIslemler;
     ListView lvRoot;
     ListView lvRootProjeler;
     string seciliRootProje = "";
@@ -273,6 +286,7 @@ partial class MainForm
         MenuEkle(menu, "dosyalar", "Dosyalar");
         MenuEkle(menu, "rootaraclari", "Root Araçları");
         MenuEkle(menu, "yedekler", "Yedek Yönetimi");
+        MenuEkle(menu, "islemler", "İşlem Geçmişi");
         MenuEkle(menu, "hesaplar", "Hesaplar");
         MenuEkle(menu, "ayarlar", "Ayarlar");
 
@@ -323,6 +337,7 @@ partial class MainForm
         ekranlar["dosyalar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["rootaraclari"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["yedekler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["islemler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
@@ -396,6 +411,7 @@ partial class MainForm
         KurDosyaEkrani();
         KurRootEkrani();
         KurYedekEkrani();
+        KurIslemEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -468,6 +484,7 @@ partial class MainForm
             else if (ad == "dosyalar") baslik = "Dosya Yöneticisi";
             else if (ad == "rootaraclari") baslik = "Root Araçları";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
+            else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "hesaplar") baslik = "Hesaplar";
             lblEkranBaslik.Text = baslik;
         }
@@ -495,6 +512,7 @@ partial class MainForm
         if (ad == "dosyalar") DosyaBaslat();
         if (ad == "rootaraclari") RootCihazBilgi();
         if (ad == "yedekler") YedekleriTara();
+        if (ad == "islemler") IslemListele();
     }
 
     // =====================================================================
@@ -1232,6 +1250,7 @@ partial class MainForm
         var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
         p.Controls.Add(akis);
 
+        AracKarti(akis, Tema.IkonTamam, "Hızlı Temizlik", "Reklam paketleri + DNS engelleme + animasyon hızlandırma.", delegate { HizliTemizlik(); });
         AracKarti(akis, Tema.IkonArac, "Çözünürlük", "Fiziksel ekran modları, fabrika/aktif değer.", delegate { CozunurlukDialog(); });
         AracKarti(akis, Tema.IkonAyar, "Yazı boyutu", "Sistem yazı ölçeğini ayarla.", delegate { YaziDialog(); });
         AracKarti(akis, Tema.IkonUygulama, "AOD aç/kapat", "Always On Display paketini değiştir.", delegate { AodDress(true); });
@@ -5723,5 +5742,247 @@ partial class MainForm
         }
         else if (ext == ".img") Toast("Bölüm görselleri Bölümler ekranından geri yüklenir.", Tema.Uyari);
         else Toast("Bu dosya türü doğrudan geri yüklenemez.", Tema.Uyari);
+    }
+
+    // =====================================================================
+    //  ISLEM GECMISI + HIZLI TEMIZLIK
+    // =====================================================================
+    string IslemDosyasi() { return Path.Combine(KOK, "islem_gecmisi.json"); }
+
+    List<IslemKaydi> IslemleriOku()
+    {
+        try
+        {
+            string yol = IslemDosyasi();
+            if (File.Exists(yol))
+            {
+                var l = new JavaScriptSerializer().Deserialize<List<IslemKaydi>>(File.ReadAllText(yol, Encoding.UTF8));
+                if (l != null) return l;
+            }
+        }
+        catch { }
+        return new List<IslemKaydi>();
+    }
+
+    void IslemKaydet(IslemKaydi k)
+    {
+        var l = IslemleriOku();
+        l.Insert(0, k);
+        if (l.Count > 200) l = l.Take(200).ToList();
+        try { File.WriteAllText(IslemDosyasi(), new JavaScriptSerializer().Serialize(l), new UTF8Encoding(false)); } catch { }
+        IslemListele();
+    }
+
+    void KurIslemEkrani()
+    {
+        var p = ekranlar["islemler"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "İşlem Geçmişi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        kart.Controls.Add(new Label { Text = "Telefonda yapılan değişiklikler, karşılaştırma ve geri alma.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 36), Tag = "alt" });
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, Padding = new Padding(0, 10, 8, 0) };
+        var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
+        bYenile.Click += delegate { IslemListele(); };
+        var bDosya = new IkincilButon { Text = "Dosyayı aç", Width = 90, Height = 28 };
+        bDosya.Click += delegate { try { if (File.Exists(IslemDosyasi())) Process.Start("notepad.exe", IslemDosyasi()); else Toast("Kayıt dosyası yok.", Tema.Uyari); } catch { } };
+        sag.Controls.Add(bYenile);
+        sag.Controls.Add(bDosya);
+        kart.Controls.Add(sag);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvIslemler = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvIslemler.Columns.Add("Zaman", 140);
+        lvIslemler.Columns.Add("Cihaz", 150);
+        lvIslemler.Columns.Add("Başlık", 150);
+        lvIslemler.Columns.Add("Durum", 320);
+        yer.Controls.Add(lvIslemler, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bGeri = new VurguButon { Text = "Geri al", Width = 100, Height = 28 };
+        bGeri.Click += delegate { IslemGeriAl(); };
+        var bKarsi = new IkincilButon { Text = "Telefonla karşılaştır", Width = 150, Height = 28 };
+        bKarsi.Click += delegate { IslemKarsilastir(); };
+        alt.Controls.Add(bGeri);
+        alt.Controls.Add(bKarsi);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void IslemListele()
+    {
+        if (lvIslemler == null) return;
+        lvIslemler.BeginUpdate();
+        lvIslemler.Items.Clear();
+        foreach (var k in IslemleriOku())
+        {
+            var it = new ListViewItem(k.Zaman ?? "-");
+            it.SubItems.Add(k.Cihaz ?? "-");
+            it.SubItems.Add(k.Baslik ?? "-");
+            it.SubItems.Add(k.Durum ?? "-");
+            it.Tag = k;
+            if ((k.Durum ?? "").Contains("GERİ ALINDI")) it.ForeColor = Tema.AltMetin;
+            lvIslemler.Items.Add(it);
+        }
+        lvIslemler.EndUpdate();
+    }
+
+    IslemKaydi SeciliIslem()
+    {
+        if (lvIslemler == null || lvIslemler.SelectedItems.Count == 0) { Toast("Listeden bir kayıt seçin.", Tema.Uyari); return null; }
+        return lvIslemler.SelectedItems[0].Tag as IslemKaydi;
+    }
+
+    Dictionary<string, string> Ayristir(string s)
+    {
+        var d = new Dictionary<string, string>();
+        if (string.IsNullOrEmpty(s)) return d;
+        foreach (var p in s.Split(';'))
+        {
+            int i = p.IndexOf('=');
+            if (i <= 0) continue;
+            d[p.Substring(0, i)] = p.Substring(i + 1);
+        }
+        return d;
+    }
+
+    // Tek onayla: reklam paketlerini kapat + DNS engelleme + animasyon hizlandirma
+    void HizliTemizlik()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var props = TumProplar();
+        if (Prop(props, "ro.twrp.version").Length > 0) { Toast("Normal sistem gerekli (recovery modunda çalışmaz).", Tema.Hata); return; }
+
+        var reklamlar = entries.Where(x => x.Grup == "reklam" && x.On).ToList();
+        string dnsMod = Shell("settings get global private_dns_mode").Trim();
+        string dnsHost = Shell("settings get global private_dns_specifier").Trim();
+        string a1 = Shell("settings get global window_animation_scale").Trim();
+        string a2 = Shell("settings get global transition_animation_scale").Trim();
+        string a3 = Shell("settings get global animator_duration_scale").Trim();
+
+        string mesaj = "Yapılacaklar:\n" +
+            "• " + reklamlar.Count + " reklam/takip paketi kapatılacak\n" +
+            "• DNS reklam engelleme açılacak (dns.adguard.com)\n" +
+            "• Animasyonlar 0.5x'e alınacak\n\n" +
+            "Mevcut: DNS=" + (dnsMod.Length > 0 ? dnsMod : "-") + (dnsHost.Length > 0 ? "/" + dnsHost : "") + " · animasyon=" + (a1.Length > 0 ? a1 : "-") + "\n\n" +
+            "Her adım öncesi yedek alınır ve İşlem Geçmişi'nden geri alınabilir. Devam edilsin mi?";
+        if (MessageBox.Show(mesaj, "Hızlı Temizlik", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+        Yedekle("hizli_temizlik");
+        try
+        {
+            string klasor = Path.Combine(KOK, "yedek", "hizlandirma");
+            Directory.CreateDirectory(klasor);
+            File.WriteAllText(Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_hizli_temizlik.txt"),
+                "window=" + a1 + Environment.NewLine + "transition=" + a2 + Environment.NewLine + "animator=" + a3 + Environment.NewLine +
+                "dns_mode=" + dnsMod + Environment.NewLine + "dns_host=" + dnsHost, new UTF8Encoding(false));
+        }
+        catch { }
+
+        int paketOk = 0, paketHata = 0;
+        foreach (var e in reklamlar)
+        {
+            var r = Invoke("pm disable-user --user 0 " + e.PkgName);
+            if (r.Ok) { paketOk++; e.On = false; e.Hedef = false; e.Durum = "kapalı"; }
+            else paketHata++;
+        }
+        Invoke("settings put global private_dns_mode hostname");
+        Invoke("settings put global private_dns_specifier dns.adguard.com");
+        Invoke("settings put global window_animation_scale 0.5");
+        Invoke("settings put global transition_animation_scale 0.5");
+        Invoke("settings put global animator_duration_scale 0.5");
+
+        IslemKaydet(new IslemKaydi
+        {
+            Zaman = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            Cihaz = secilen.Serial,
+            Baslik = "Hızlı Temizlik",
+            Tur = "hizli_temizlik",
+            Onceki = "paketler=" + string.Join(",", reklamlar.Select(x => x.PkgName).ToArray()) +
+                     ";dns_mode=" + dnsMod + ";dns_host=" + dnsHost + ";anim1=" + a1 + ";anim2=" + a2 + ";anim3=" + a3,
+            Sonraki = "dns_mode=hostname;dns_host=dns.adguard.com;anim1=0.5;anim2=0.5;anim3=0.5",
+            Durum = "Paket " + paketOk + " kapalı, " + paketHata + " hatalı; DNS açık; animasyon 0.5x"
+        });
+        PaketleriDoldur();
+        Toast("Hızlı Temizlik tamam: " + paketOk + " paket kapalı, DNS açık, animasyon 0.5x", Tema.Basari);
+    }
+
+    void IslemGeriAl()
+    {
+        var k = SeciliIslem();
+        if (k == null) return;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (k.Tur != "hizli_temizlik") { Toast("Bu kayıt geri alınamaz.", Tema.Uyari); return; }
+        if ((k.Durum ?? "").Contains("GERİ ALINDI")) { Toast("Bu kayıt zaten geri alınmış.", Tema.Uyari); return; }
+        if (MessageBox.Show("Bu işlem geri alınsın mı?\n\n" + k.Baslik + "  (" + k.Zaman + ")\n\nPaketler yeniden açılacak, DNS ve animasyon eski haline dönecek.", "Geri al", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+        var d = Ayristir(k.Onceki);
+        int paket = 0;
+        string pk;
+        if (d.TryGetValue("paketler", out pk) && pk.Length > 0)
+            foreach (var p in pk.Split(','))
+            {
+                if (p.Length == 0) continue;
+                Invoke("pm enable " + p);
+                paket++;
+            }
+        string v;
+        if (d.TryGetValue("dns_mode", out v)) { if (v.Length == 0 || v == "null") Invoke("settings delete global private_dns_mode"); else Invoke("settings put global private_dns_mode " + v); }
+        if (d.TryGetValue("dns_host", out v)) { if (v.Length == 0 || v == "null") Invoke("settings delete global private_dns_specifier"); else Invoke("settings put global private_dns_specifier " + v); }
+        if (d.TryGetValue("anim1", out v) && v.Length > 0) Invoke("settings put global window_animation_scale " + v);
+        if (d.TryGetValue("anim2", out v) && v.Length > 0) Invoke("settings put global transition_animation_scale " + v);
+        if (d.TryGetValue("anim3", out v) && v.Length > 0) Invoke("settings put global animator_duration_scale " + v);
+
+        IslemKaydet(new IslemKaydi
+        {
+            Zaman = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            Cihaz = secilen.Serial,
+            Baslik = "Geri alma: Hızlı Temizlik",
+            Tur = "geri_alma",
+            Onceki = k.Sonraki,
+            Sonraki = k.Onceki,
+            Durum = "GERİ ALINDI - " + paket + " paket açıldı, DNS/animasyon eski değerine döndü"
+        });
+        Toast("Geri alındı: " + paket + " paket açıldı.", Tema.Basari);
+        PaketleriYukle();
+    }
+
+    // Kayıttaki durumla telefonun şu anki durumunu karşılaştır
+    void IslemKarsilastir()
+    {
+        var k = SeciliIslem();
+        if (k == null) return;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var d = Ayristir(k.Sonraki);
+        var sb = new StringBuilder();
+        sb.AppendLine("Kayıt: " + k.Zaman + "  -  " + k.Baslik);
+        string dnsMod = Shell("settings get global private_dns_mode").Trim();
+        string dnsHost = Shell("settings get global private_dns_specifier").Trim();
+        string a1 = Shell("settings get global window_animation_scale").Trim();
+        sb.AppendLine("Kayıtlı son durum: DNS=" + (d.ContainsKey("dns_host") ? d["dns_host"] : "-") + "  animasyon=" + (d.ContainsKey("anim1") ? d["anim1"] : "-"));
+        sb.AppendLine("Şu anki durum  : DNS=" + dnsMod + "/" + dnsHost + "  animasyon=" + a1);
+        sb.AppendLine();
+        int fark = 0;
+        string beklenen;
+        if (d.TryGetValue("dns_host", out beklenen) && beklenen != dnsHost) { sb.AppendLine("FARK: DNS host  " + beklenen + " -> " + dnsHost); fark++; }
+        if (d.TryGetValue("anim1", out beklenen) && beklenen != a1) { sb.AppendLine("FARK: animasyon  " + beklenen + " -> " + a1); fark++; }
+        string pk;
+        if (d.TryGetValue("paketler", out pk) && pk.Length > 0)
+        {
+            var devreDisi = RunAdb("-s", secilen.Serial, "shell", "pm list packages -d")
+                .Select(x => (x ?? "").Replace("package:", "").Trim()).ToList();
+            foreach (var p in pk.Split(','))
+            {
+                if (p.Length == 0) continue;
+                if (!devreDisi.Contains(p)) { sb.AppendLine("FARK: " + p + " artık ETKİN (kapalı değil)"); fark++; }
+            }
+        }
+        if (fark == 0) sb.AppendLine("Değişiklik yok - kayıttaki durumla aynı.");
+        else sb.AppendLine(fark + " fark bulundu.");
+        MessageBox.Show(sb.ToString(), "Karşılaştırma", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Log("İşlem karşılaştırma: " + k.Baslik + " - " + fark + " fark.");
     }
 }
