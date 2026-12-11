@@ -22,6 +22,7 @@ static class Dil
         { "Bootloader", "Bootloader" },
         { "Bölümler", "Partitions" },
         { "Terminal / Logcat", "Terminal / Logcat" },
+        { "Download Modu (Odin)", "Download Mode (Odin)" },
         { "Dosya Gezgini", "File Explorer" },
         { "Root Araçları", "Root Tools" },
         { "Yedek Yönetimi", "Backup Manager" },

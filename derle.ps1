@@ -20,6 +20,12 @@ $argList += (Join-Path $orta 'Etki.cs')
 $argList += (Join-Path $orta 'ApkAnaliz.cs')
 $argList += (Join-Path $orta 'SurumBilgisi.cs')
 $argList += (Join-Path $orta 'Dil.cs')
+$argList += (Join-Path $orta 'OdinEkrani.cs')
+$odinDll = Join-Path $kok 'apks\sharpodin\SharpOdinClient.dll'
+if (Test-Path $odinDll) {
+    $argList += ('/r:"' + $odinDll + '"')
+    Copy-Item $odinDll $kok -Force
+}
 $o = & $csc $argList 2>&1
 if ($o) {
     $o

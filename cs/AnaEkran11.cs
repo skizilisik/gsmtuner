@@ -312,6 +312,7 @@ partial class MainForm
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
         MenuEkle(menu, "recovery", "Recovery Yükle");
+        MenuEkle(menu, "odin", "Download Modu (Odin)");
         MenuEkle(menu, "bootloader", "Bootloader");
         MenuEkle(menu, "bolumler", "Bölümler");
         MenuEkle(menu, "terminal", "Terminal / Logcat");
@@ -370,6 +371,7 @@ partial class MainForm
         ekranlar["rootaraclari"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["yedekler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["islemler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["odin"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
@@ -438,6 +440,7 @@ partial class MainForm
         KurKutuEkrani();
         KurRecoveryEkrani();
         KurBootEkrani();
+        KurOdinEkrani();
         KurBolumEkrani();
         KurTerminalEkrani();
         KurDosyaEkrani();
@@ -510,6 +513,7 @@ partial class MainForm
             else if (ad == "apkduzenle") baslik = "APK Düzenle";
             else if (ad == "apkkutusu") baslik = "APK Kutusu";
             else if (ad == "recovery") baslik = "Recovery Yükle";
+            else if (ad == "odin") baslik = "Download Modu (Odin)";
             else if (ad == "bootloader") baslik = "Bootloader";
             else if (ad == "bolumler") baslik = "Bölümler";
             else if (ad == "terminal") baslik = "Terminal / Logcat";
