@@ -1175,7 +1175,7 @@ partial class MainForm
             if (lblCihazKartPazar != null) lblCihazKartPazar.Text = "";
             if (lblCihazKartRom != null) lblCihazKartRom.Text = "";
             if (lblCihazKartPil != null) lblCihazKartPil.Text = "";
-            if (pilCihaz != null) { pilCihaz.Yuzde = -1; pilCihaz.Invalidate(); }
+            if (pilCihaz != null) { pilCihaz.Yuzde = -1; pilCihaz.Visible = false; pilCihaz.Invalidate(); }
             rozetCihaz.Ayarla("YOK", Tema.AltMetin);
             return;
         }
@@ -1207,7 +1207,7 @@ partial class MainForm
             var pm = Regex.Match(pil ?? "", "(\\d+)");
             if (pm.Success) v = int.Parse(pm.Groups[1].Value);
             lblCihazKartPil.ForeColor = pil == "-" ? Tema.AltMetin : (v <= 20 ? Tema.Hata : (v <= 50 ? Tema.Uyari : Tema.Basari));
-            if (pilCihaz != null) { pilCihaz.Yuzde = pil == "-" ? -1 : v; pilCihaz.Invalidate(); }
+            if (pilCihaz != null) { pilCihaz.Visible = true; pilCihaz.Yuzde = pil == "-" ? -1 : v; pilCihaz.Invalidate(); }
         }
         if (secilen.AdbDurum == "unauthorized") rozetCihaz.Ayarla("YETKİSİZ", Tema.Hata);
         else rozetCihaz.Ayarla(secilen.Tur.ToUpperInvariant(), BaglantiRengi(secilen.Tur));
@@ -5312,8 +5312,8 @@ partial class MainForm
         {
             try
             {
-                bol.SplitterDistance = 210;
-                bol.Panel1MinSize = 150;
+                bol.SplitterDistance = Math.Max(150, Math.Min(240, bol.Width / 5));
+                bol.Panel1MinSize = 140;
                 bol.Panel2MinSize = 260;
             }
             catch { }
