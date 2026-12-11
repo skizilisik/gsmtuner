@@ -1,50 +1,58 @@
 # GSMTuner
 
-Windows için modern Android/Samsung cihaz aracı (WinForms, C# 5, .NET Framework 4.x).
+A modern Android/Samsung device toolkit for Windows (WinForms, C# 5, .NET Framework 4.x).
 
-## Özellikler (1.1)
-- **Cihaz yönetimi:** USB/Wi-Fi adb, canlılık kontrolü, fabrika modeli + pazarlama adı + kod adı + şarj yüzdesi
-- **Paketler:** 144 paketlik katalog, aç/kapat, filtre, etki analizi (risk + etkilenecek servisler), profil kaydet/yükle, CSV dışa aktar
-- **APK yedekle/geri yükle:** split APK birleştirme + imzalama, market imzası korumalı `.apks` arşivi, SHA256 doğrulama, ABI/yoğunluk filtresi
-- **Veri yedek/geri yükle:** root ile database/ayarlar/dosyalar
-- **APK düzenle:** manifest analizi, izinler, reklam/izleyici SDK tespiti, APKEditor, apktool (smali), uber-apk-signer
-- **APK Kutusu:** yerel APK/APKS/ZIP/MP3 listesi, bilgi paneli, toplu kurulum, GitHub sürüm kontrolü
-- **Recovery:** TWRP bul/indir/yaz (fastboot, dd, Heimdall, Odin tar), recovery yedeği
-- **Bootloader:** kilit durumu, OEM izni, marka rehberi
-- **Bölümler:** partition yedek/geri yükleme (MD5 doğrulamalı)
-- **Terminal/Logcat, Dosya yöneticisi, Gizli kodlar, Ekran görüntüsü, scrcpy, DNS reklam engelleme**
+## Features (1.1)
 
-## Gereksinimler
+- **Device management:** USB/Wi-Fi adb, liveness checks, factory model + marketing name + codename + battery %, multi-device selection
+- **Packages:** 144-package catalog, enable/disable, filters, impact analysis (risk level, affected services, undo command), save/load profiles, CSV export
+- **APK backup/restore:** split-APK merge + signing, signature-preserving `.apks` archive, SHA256 verification, ABI/density filtering, backup browser with verify/restore
+- **App data backup/restore:** databases/settings/files via root, optional AES-256 encryption
+- **APK editor:** manifest analysis, permissions, ad SDK/tracker detection, icon extraction (ARSC resolver), APKEditor, apktool (smali), uber-apk-signer
+- **APK Box:** local APK/APKS/ZIP/MP3 list, info panel with real app icons, batch install with progress, GitHub release checks, multi-device
+- **Recovery:** find/download/flash TWRP (fastboot, dd, Heimdall, Odin tar), recovery backup
+- **Bootloader:** lock state (with custom-ROM detection), OEM unlock toggle, per-brand guides, fastboot unlock
+- **Partitions:** list, backup with per-row % and size verification, guarded restore (size check, typed confirmation, post-write SHA256)
+- **Extras:** Terminal/Logcat (live stream), File Explorer, Root Tools (Magisk/KernelSU/KernelSU Next/APatch version history), Backup Manager, Operation History with undo, Quick Clean, DNS ad blocking, animation scales, secret codes, screenshot, scrcpy integration
+
+## Requirements
+
 - Windows 10/11
-- Android platform-tools (`adb`, `fastboot`) PATH'te
-- Java 17 (APKEditor/apktool/uber-apk-signer için)
+- Android platform-tools (`adb`, `fastboot`) in PATH
+- Java 17 (for APKEditor / apktool / uber-apk-signer)
 
-## Derleme
+## Build
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\derle.ps1
 ```
-Çıktı: `GSMTunerGUI.exe` (Beklenen: `DERLEME HATASIZ`)
 
-## Çalıştırma
+Output: `GSMTunerGUI.exe` (expected: `DERLEME HATASIZ`)
+
+## Run
+
 ```powershell
 Start-Process .\GSMTunerGUI.exe
 ```
 
-## OpenCode oturumu (tek tık)
-`OpenCode-Oturum-Ac.cmd` dosyasına çift tıkla → bu klasörde OpenCode oturumu açılır (CLI varsa) veya OpenCode uygulaması başlatılır (klasör yolu gösterilir). USB'den taşınsa bile sürücü harfi sorun olmaz.
+## Documentation
 
-## Belgeler
-- [DEV_NOTLARI.md](DEV_NOTLARI.md) - yeni PC'de geliştirmeye devam etme rehberi
-- [AGENTS.md](AGENTS.md) - AI geliştiriciler için kurallar
-- [DURUM.md](DURUM.md) - değişiklik günlüğü
-- [GSM_TOOL_PLAN.md](GSM_TOOL_PLAN.md) - yol haritası
+- [DEV_NOTLARI.md](DEV_NOTLARI.md) - handoff guide for continuing development on another PC
+- [AGENTS.md](AGENTS.md) - rules for AI developers
+- [DURUM.md](DURUM.md) - changelog
+- [GSM_TOOL_PLAN.md](GSM_TOOL_PLAN.md) - roadmap
+- [ODIN_PLAN.md](ODIN_PLAN.md) - Download-mode integration plan
+- [HEIMDALL_PLAN.md](HEIMDALL_PLAN.md) - Heimdall setup plan
+- [README.tr.md](README.tr.md) - Türkçe README
 
-## Açık kaynak araçlar
+## Open-source tools used
+
 APKEditor (REAndroid), apktool (iBotPeaches), uber-apk-signer (patrickfav), Heimdall (Benjamin-Dobell), Zadig, scrcpy (Genymobile), SharpOdinClient (Alephgsm).
 
-## Lisans
-GSMTuner, **GNU GPL v3** (`GPL-3.0-only`) lisansı altındadır - bkz. [LICENSE](LICENSE).
-Telif: Copyright (C) 2026 [skizilisik](https://github.com/skizilisik)
-Üçüncü taraf araçların lisansları: [THIRD_PARTY.md](THIRD_PARTY.md).
+## License
 
-GPL gereği: uygulama dağıtıldığında kaynak kodu da erişilebilir olmalıdır. Kaynak deposu yayınlandığında buraya adresi eklenecek.
+GSMTuner is licensed under the **GNU GPL v3** (`GPL-3.0-only`) - see [LICENSE](LICENSE).
+Copyright (C) 2026 [skizilisik](https://github.com/skizilisik)
+Third-party licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+GPL note: when the application is distributed, the source code must be available as well. Repository: https://github.com/skizilisik/gsmtuner

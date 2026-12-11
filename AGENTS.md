@@ -1,40 +1,41 @@
-# AGENTS.md - AI geliştirici notları
+# AGENTS.md - Notes for AI developers
 
-Bu proje: **GSMTuner** - Windows WinForms (C# 5, .NET Framework 4.x) Android/Samsung cihaz aracı.
-Amaç: adb tabanlı paket yönetimi, yedekleme, APK düzenleme, recovery/bootloader işlemleri, bölüm yedeği, terminal, dosya yöneticisi.
+This project: **GSMTuner** - a Windows WinForms (C# 5, .NET Framework 4.x) toolkit for Android/Samsung devices.
+Purpose: adb-based package management, backup, APK editing, recovery/bootloader operations, partition backup, terminal, file manager.
 
-## Derleme
+## Build
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\derle.ps1
 ```
-Beklenen çıktı: `DERLEME HATASIZ`
+Expected: `DERLEME HATASIZ`. The script exits with code 1 on compile errors.
 
-## Zorunlu kurallar
-- **C# 5:** string interpolation `$""`, `?.`, `nameof`, expression-bodied üyeler, pattern matching, tuples, `out var`, local functions YASAK.
-- **Kodlama:** Tüm `.cs` dosyaları UTF-8 (BOM'suz). PowerShell'de `Get-Content` / `Set-Content` KULLANMA; şunu kullan:
-  `[IO.File]::ReadAllText($yol, [Text.Encoding]::UTF8)` ve `[IO.File]::WriteAllText($yol, $m, (New-Object Text.UTF8Encoding($false)))`
-- **Mantık değerlerini çevirme:** `"kaldirildi"`, `"açık"`, `"kapalı"`, `"device"`, `"recovery"`, `"offline"`, `"unauthorized"` gibi değerler kod içinde karşılaştırılır; ekranda gösterilse bile değiştirilirse program bozulur.
-- **Derlemeden önce** çalışan uygulamayı kapat: `Get-Process GSMTunerGUI -ErrorAction SilentlyContinue | Stop-Process -Force`
-- **Yeni .cs dosyası** eklediysen `derle.ps1`'e de ekle.
+## Mandatory rules
+- **C# 5 only:** no string interpolation `$""`, no `?.`, `nameof`, expression-bodied members, pattern matching, tuples, `out var`, local functions.
+- **Encoding:** all `.cs` files are UTF-8 (no BOM). Never use `Get-Content` / `Set-Content` in PowerShell; use:
+  `[IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)` and `[IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))`
+- **Never translate logic values:** `"kaldirildi"`, `"açık"`, `"kapalı"`, `"device"`, `"recovery"`, `"offline"`, `"unauthorized"` are compared in code; changing them breaks the app.
+- **Before building** stop the running app: `Get-Process GSMTunerGUI -ErrorAction SilentlyContinue | Stop-Process -Force`
+- **New .cs file?** Add it to `derle.ps1` as well.
 
-## Kaynak haritası
-- `cs/GSMTunerGui.cs` - adb çekirdeği, `AppForm` (uygulamalar ekranı), `HesapForm`, `GuiDb`, `MainForm` (partial), `GuiProgram.Main`
-- `cs/AnaEkran11.cs` - `MainForm` (partial): 1.1 arayüzü ve tüm yeni modüller/ekranlar
-- `cs/Tema.cs` - tema renkleri + özel kontroller (KartPanel, Rozet, Cip, PilKontrol...)
-- `cs/Etki.cs` - paket etki analizi
-- `cs/ApkAnaliz.cs` - APK analizi (AXML manifest okuyucu, DEX tarama)
-- `cs/Catalogs.cs` - 144 paketlik katalog
+## Source map
+- `cs/GSMTunerGui.cs` - adb core, `AppForm` (apps screen), `HesapForm`, `GuiDb`, `MainForm` (partial), `GuiProgram.Main`
+- `cs/AnaEkran11.cs` - `MainForm` (partial): 1.1 UI and all new modules/screens
+- `cs/Tema.cs` - theme colors + custom controls (KartPanel, Rozet, Cip, PilKontrol...)
+- `cs/Etki.cs` - package impact analysis
+- `cs/ApkAnaliz.cs` - APK analysis (AXML manifest reader, ARSC resolver, DEX scanning)
+- `cs/Catalogs.cs` - 144-package catalog
+- `cs/Dil.cs` - lightweight i18n layer (TR -> EN dictionary)
 
-## Detaylar
-- `DEV_NOTLARI.md` - yeni PC kurulumu, mimari, tuzaklar
-- `DURUM.md` - kronolojik değişiklik günlüğü
-- `GSM_TOOL_PLAN.md` - kalan özellikler / yol haritası
+## More details
+- `DEV_NOTLARI.md` - new-PC setup, architecture, pitfalls
+- `DURUM.md` - chronological changelog
+- `GSM_TOOL_PLAN.md` - remaining features / roadmap
 
 ## Test
 1. `derle.ps1` -> `DERLEME HATASIZ`
-2. Exe'yi başlat, 9 sn bekle -> pencere başlığı `GSMTuner 1.1`
-3. Telefon bağlıysa `adb devices -l` ve Cihazlar > Yenile
+2. Start the exe, wait 9 s -> window title `GSMTuner 1.1`
+3. With a phone connected: `adb devices -l` and Devices > Refresh
 
-## Kullanıcı kuralları
-- Her telefon işleminden önce kullanıcıya sorulur.
-- Her değişiklikten önce yedek alınır.
+## User rules
+- Ask the user before every phone operation.
+- Take a backup before every change.
