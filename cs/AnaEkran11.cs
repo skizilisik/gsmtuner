@@ -134,6 +134,8 @@ partial class MainForm
     ListView lvDosyalar;
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
+    ListView lvYedekler;
+    Label lblYedekOzet;
     ListView lvRoot;
     ListView lvRootProjeler;
     string seciliRootProje = "";
@@ -270,6 +272,7 @@ partial class MainForm
         MenuEkle(menu, "terminal", "Terminal / Logcat");
         MenuEkle(menu, "dosyalar", "Dosyalar");
         MenuEkle(menu, "rootaraclari", "Root Araçları");
+        MenuEkle(menu, "yedekler", "Yedek Yönetimi");
         MenuEkle(menu, "hesaplar", "Hesaplar");
         MenuEkle(menu, "ayarlar", "Ayarlar");
 
@@ -319,6 +322,7 @@ partial class MainForm
         ekranlar["terminal"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["dosyalar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["rootaraclari"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["yedekler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
@@ -391,6 +395,7 @@ partial class MainForm
         KurTerminalEkrani();
         KurDosyaEkrani();
         KurRootEkrani();
+        KurYedekEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -462,6 +467,7 @@ partial class MainForm
             else if (ad == "terminal") baslik = "Terminal / Logcat";
             else if (ad == "dosyalar") baslik = "Dosya Yöneticisi";
             else if (ad == "rootaraclari") baslik = "Root Araçları";
+            else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "hesaplar") baslik = "Hesaplar";
             lblEkranBaslik.Text = baslik;
         }
@@ -488,6 +494,7 @@ partial class MainForm
         if (ad == "bolumler") BolumleriYukle();
         if (ad == "dosyalar") DosyaBaslat();
         if (ad == "rootaraclari") RootCihazBilgi();
+        if (ad == "yedekler") YedekleriTara();
     }
 
     // =====================================================================
@@ -5539,5 +5546,182 @@ partial class MainForm
         }
         catch (Exception ex) { Toast("İndirme hatası: " + ex.Message, Tema.Hata); Log("İndirme hatası: " + ex.Message); }
         finally { Cursor = Cursors.Default; }
+    }
+
+    // =====================================================================
+    //  YEDEK YONETIMI
+    // =====================================================================
+    void KurYedekEkrani()
+    {
+        var p = ekranlar["yedekler"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "Yedek Yönetimi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        lblYedekOzet = new Label { Text = "Henüz taranmadı.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 36), Tag = "alt" };
+        kart.Controls.Add(lblYedekOzet);
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 10, 8, 0) };
+        var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
+        bYenile.Click += delegate { YedekleriTara(); };
+        var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
+        bAc.Click += delegate { try { string k = Path.Combine(KOK, "yedek"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { } };
+        sag.Controls.Add(bYenile);
+        sag.Controls.Add(bAc);
+        kart.Controls.Add(sag);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvYedekler = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvYedekler.Columns.Add("Tür", 110);
+        lvYedekler.Columns.Add("Dosya", 280);
+        lvYedekler.Columns.Add("Boyut", 90);
+        lvYedekler.Columns.Add("Tarih", 120);
+        lvYedekler.Columns.Add("Doğrulama", 220);
+        yer.Controls.Add(lvYedekler, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bDogrula = new IkincilButon { Text = "Doğrula", Width = 90, Height = 28 };
+        bDogrula.Click += delegate { YedekDogrula(false); };
+        var bTumDogrula = new IkincilButon { Text = "Tümünü doğrula", Width = 120, Height = 28 };
+        bTumDogrula.Click += delegate { YedekDogrula(true); };
+        var bGeri = new IkincilButon { Text = "Geri yükle", Width = 100, Height = 28 };
+        bGeri.Click += delegate { YedekGeriYukle(); };
+        var bSil = new IkincilButon { Text = "Sil", Width = 60, Height = 28 };
+        bSil.Click += delegate { YedekSil(); };
+        alt.Controls.Add(bDogrula);
+        alt.Controls.Add(bTumDogrula);
+        alt.Controls.Add(bGeri);
+        alt.Controls.Add(bSil);
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void YedekleriTara()
+    {
+        if (lvYedekler == null) return;
+        string kok = Path.Combine(KOK, "yedek");
+        lvYedekler.BeginUpdate();
+        lvYedekler.Items.Clear();
+        long toplam = 0;
+        if (Directory.Exists(kok))
+        {
+            foreach (var d in Directory.GetFiles(kok, "*", SearchOption.AllDirectories).OrderByDescending(x => File.GetLastWriteTime(x)))
+            {
+                var fi = new FileInfo(d);
+                toplam += fi.Length;
+                var it = new ListViewItem(YedekTuru(d));
+                it.SubItems.Add(fi.Name);
+                it.SubItems.Add((fi.Length / 1024.0 / 1024.0).ToString("0.0") + " MB");
+                it.SubItems.Add(fi.LastWriteTime.ToString("dd.MM.yyyy HH:mm"));
+                it.SubItems.Add("-");
+                it.Tag = d;
+                lvYedekler.Items.Add(it);
+            }
+        }
+        lvYedekler.EndUpdate();
+        if (lblYedekOzet != null) lblYedekOzet.Text = lvYedekler.Items.Count + " dosya   ·   " + (toplam / 1024.0 / 1024.0).ToString("0.0") + " MB";
+        Log("Yedekler: " + lvYedekler.Items.Count + " dosya tarandı.");
+    }
+
+    string YedekTuru(string yol)
+    {
+        string y = yol.ToLowerInvariant();
+        string ext = Path.GetExtension(y);
+        if (ext == ".apks") return "APK arşivi";
+        if (ext == ".apk") return "APK";
+        if (ext == ".enc") return "Veri (şifreli)";
+        if (ext == ".tgz" || ext == ".gz") return "Veri";
+        if (ext == ".img") return y.Contains("\\recovery\\") ? "Recovery" : "Bölüm";
+        if (ext == ".txt" || ext == ".json") return "Bilgi/Ayar";
+        return "Diğer";
+    }
+
+    void YedekDogrula(bool tumu)
+    {
+        var hedefler = tumu ? lvYedekler.Items.Cast<ListViewItem>().ToList() : lvYedekler.SelectedItems.Cast<ListViewItem>().ToList();
+        if (hedefler.Count == 0) { Toast("Listeden dosya seçin.", Tema.Uyari); return; }
+        int ok = 0, hata = 0;
+        Cursor = Cursors.WaitCursor;
+        foreach (var it in hedefler)
+        {
+            string hash;
+            string sonuc = YedekDogrulaDosya(it.Tag as string, out hash);
+            it.SubItems[4].Text = sonuc;
+            it.ForeColor = sonuc.StartsWith("OK") ? Tema.Basari : Tema.Hata;
+            if (sonuc.StartsWith("OK")) ok++; else hata++;
+            Application.DoEvents();
+        }
+        Cursor = Cursors.Default;
+        Toast(ok + " doğrulandı, " + hata + " hatalı.", hata == 0 ? Tema.Basari : Tema.Uyari);
+    }
+
+    string YedekDogrulaDosya(string yol, out string hash)
+    {
+        hash = "-";
+        try
+        {
+            var fi = new FileInfo(yol);
+            if (!fi.Exists || fi.Length == 0) return "HATA: boş/yok";
+            string ext = Path.GetExtension(yol).ToLowerInvariant();
+            if (ext == ".apks" || ext == ".apk")
+            {
+                using (var z = System.IO.Compression.ZipFile.OpenRead(yol)) { int n = z.Entries.Count; }
+            }
+            else if (ext == ".tgz" || ext == ".gz")
+            {
+                using (var fs = File.OpenRead(yol))
+                {
+                    var b = new byte[2];
+                    fs.Read(b, 0, 2);
+                    if (b[0] != 0x1F || b[1] != 0x8B) return "HATA: gzip değil";
+                }
+            }
+            else if (ext == ".enc")
+            {
+                if (!YedekSifre.SifreliMi(yol)) return "HATA: başlık yok";
+            }
+            else if (ext == ".img")
+            {
+                if (fi.Length < 1024 * 1024) return "HATA: çok küçük";
+            }
+            hash = DosyaSha256(yol);
+            return "OK  sha256:" + hash.Substring(0, Math.Min(12, hash.Length));
+        }
+        catch (Exception ex) { return "HATA: " + ex.Message; }
+    }
+
+    void YedekSil()
+    {
+        if (lvYedekler.SelectedItems.Count == 0) { Toast("Listeden dosya seçin.", Tema.Uyari); return; }
+        var secililer = lvYedekler.SelectedItems.Cast<ListViewItem>().ToList();
+        if (MessageBox.Show(secililer.Count + " dosya kalıcı olarak silinecek. Emin misiniz?", "Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        int n = 0;
+        foreach (var it in secililer)
+        {
+            try { File.Delete(it.Tag as string); lvYedekler.Items.Remove(it); n++; }
+            catch (Exception ex) { Log("Silinemedi: " + ex.Message); }
+        }
+        Toast(n + " dosya silindi.", Tema.Basari);
+    }
+
+    void YedekGeriYukle()
+    {
+        if (lvYedekler.SelectedItems.Count == 0) { Toast("Bir yedek seçin.", Tema.Uyari); return; }
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string yol = lvYedekler.SelectedItems[0].Tag as string;
+        string ext = Path.GetExtension(yol).ToLowerInvariant();
+        if (ext == ".apks") ApksGeriYukleDosya(yol, false, null);
+        else if (ext == ".tgz" || ext == ".enc")
+        {
+            string veriKlasor = Path.GetDirectoryName(yol);
+            string pkg = Path.GetFileName(Path.GetDirectoryName(veriKlasor));
+            if (string.IsNullOrEmpty(pkg)) { Toast("Paket adı belirlenemedi.", Tema.Hata); return; }
+            if (MessageBox.Show(pkg + " uygulamasına veri geri yüklensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            VeriYedeginiGeriYukle(pkg, yol);
+        }
+        else if (ext == ".img") Toast("Bölüm görselleri Bölümler ekranından geri yüklenir.", Tema.Uyari);
+        else Toast("Bu dosya türü doğrudan geri yüklenemez.", Tema.Uyari);
     }
 }

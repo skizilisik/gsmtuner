@@ -236,3 +236,4 @@ SoundAlive, otomatik Ã§izim, Smart Switch (eski).
 - 10.12.2026: Yol haritasi devam: pencere boyut/konum kaliciligi (gui_ayarlar.txt), log dosyasi (gsmtuner_log.txt), APK Kutusu toplu islem ilerleme cubugu, gizli kodlar menusu, ekran goruntusu (PNG), scrcpy entegrasyonu eklendi.
 - 10.12.2026: Wi-Fi adb eslestirme dialogu (adb pair + connect), uygulama detay uzmani (dumpsys ozeti + tam cikti, kopyala), bagli cihaz kartinda pil simgesi eklendi.
 - 11.12.2026: "Root Araçları" ekranı eklendi: Magisk, KernelSU, KernelSU Next ve APatch sürümleri GitHub'dan listelenir (son sürüm boot imajıyla uyumsuz olabileceği için eski sürüm seçilebilir), seçilen APK Apk-Ksu-vs klasörüne indirilir. DPI-aware manifest (app.manifest) eklendi.
+- 11.12.2026: "Yedek Yönetimi" ekrani (tum yedek dosyalari, dogrulama/sha256, sil, geri yükle) ve Uygulamalar ekraninda gerçek uygulama ikonlari (unzip -p ile yalniz ikon dosyasi cekilir, ARSC cozumleyici) eklendi.

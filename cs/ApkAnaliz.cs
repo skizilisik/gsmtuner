@@ -299,6 +299,16 @@ static class ApkAnaliz
     }
 
     // ---------------- resources.arsc cozumleyici (ikon icin) ----------------
+    // Manifest + arsc baytlarindan ikon dosyasinin APK icindeki yolunu bul
+    public static string IkonYolu(byte[] manifest, byte[] arsc)
+    {
+        if (manifest == null || arsc == null) return null;
+        var r = new ApkRapor();
+        AxmlOku(manifest, r);
+        if (r.IkonKaynakId == 0) return null;
+        return ArscDosyaYolu(arsc, r.IkonKaynakId, 0);
+    }
+
     public static byte[] IkonCikar(string apkYolu)
     {
         try
@@ -308,14 +318,12 @@ static class ApkAnaliz
                 var man = z.GetEntry("AndroidManifest.xml");
                 var arscE = z.GetEntry("resources.arsc");
                 if (man == null || arscE == null) return null;
-                var r = new ApkRapor();
+                byte[] manB, arsc;
                 using (var s = man.Open())
-                using (var ms = new MemoryStream()) { s.CopyTo(ms); AxmlOku(ms.ToArray(), r); }
-                if (r.IkonKaynakId == 0) return null;
-                byte[] arsc;
+                using (var ms = new MemoryStream()) { s.CopyTo(ms); manB = ms.ToArray(); }
                 using (var s = arscE.Open())
                 using (var ms = new MemoryStream()) { s.CopyTo(ms); arsc = ms.ToArray(); }
-                string yol = ArscDosyaYolu(arsc, r.IkonKaynakId, 0);
+                string yol = IkonYolu(manB, arsc);
                 if (string.IsNullOrEmpty(yol)) return null;
                 var e = z.GetEntry(yol);
                 if (e == null) e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith(yol.TrimStart('/'), StringComparison.OrdinalIgnoreCase));

@@ -416,6 +416,8 @@ class AppForm : Form
     Label lblUyari;
     bool ROOT;
     string sonYedekKlasoru = "";
+    Dictionary<string, Image> uygIkonlar = new Dictionary<string, Image>();
+    string ikonGeciciDizin;
 
     Action<string> ApkSecici;
     public AppForm(string kok, string serial) : this(kok, serial, null) { }
@@ -489,6 +491,24 @@ class AppForm : Form
 
         lb = new ListBox { Dock = DockStyle.Fill, Font = new Font("Consolas", 9f), IntegralHeight = false };
         lb.SelectedIndexChanged += delegate { Bilgi(); };
+        lb.DrawMode = DrawMode.OwnerDrawFixed;
+        lb.ItemHeight = 20;
+        lb.DrawItem += delegate(object s, DrawItemEventArgs e)
+        {
+            e.DrawBackground();
+            if (e.Index < 0) return;
+            string pkg = lb.Items[e.Index].ToString();
+            Image img;
+            if (!uygIkonlar.TryGetValue(pkg, out img))
+            {
+                img = OnbellektenIkon(pkg);
+                if (img != null) uygIkonlar[pkg] = img;
+            }
+            if (img != null) e.Graphics.DrawImage(img, new Rectangle(e.Bounds.Left + 2, e.Bounds.Top + 2, 16, 16));
+            using (var firca = new SolidBrush(e.ForeColor))
+                e.Graphics.DrawString(pkg, e.Font, firca, new PointF(e.Bounds.Left + 22, e.Bounds.Top + 3));
+            e.DrawFocusRectangle();
+        };
 
         var sag = new Panel { Dock = DockStyle.Right, Width = 300 };
         txtBilgi = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9f), Text = "Bir uygulama seçin." };
@@ -513,7 +533,9 @@ class AppForm : Form
         bDetay.Click += delegate { Detay(); };
         var bTumYedek = new Button { Text = "Tümünü yedekle", Width = 120 };
         bTumYedek.Click += delegate { TopluYedekle(); };
-        butonlar.Controls.AddRange(new Control[] { bYedek, bKaldir, bYukle, bVeriYedek, bVeriGeri, bYedekKlasor, bDetay, bTumYedek, bKapat });
+        var bIkon = new Button { Text = "İkonları getir", Width = 110 };
+        bIkon.Click += delegate { IkonlariGetir(); };
+        butonlar.Controls.AddRange(new Control[] { bYedek, bKaldir, bYukle, bVeriYedek, bVeriGeri, bYedekKlasor, bDetay, bTumYedek, bIkon, bKapat });
 
         lblUyari = new Label { Dock = DockStyle.Bottom, Height = 28, BackColor = Color.FromArgb(255, 250, 230), ForeColor = Color.DarkRed, Padding = new Padding(6, 5, 6, 3), Text = "Yalnızca kullanıcı uygulamaları listelenir. Kaldırma geri alınamaz; önce APK yedekleyin." };
         txtLog = new TextBox { Dock = DockStyle.Bottom, Height = 110, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9f) };
@@ -784,6 +806,77 @@ class AppForm : Form
         if (!File.Exists(apks)) return null;
         Log(p + " yedeklendi -> " + Path.GetFileName(apks));
         return apks;
+    }
+
+    string IkonGecici()
+    {
+        if (ikonGeciciDizin != null) return ikonGeciciDizin;
+        var r = Adb("-s", SERIAL, "shell", "ls -d /data/local/tmp");
+        ikonGeciciDizin = r.Any(x => (x ?? "").Trim() == "/data/local/tmp") ? "/data/local/tmp" : "/sdcard";
+        return ikonGeciciDizin;
+    }
+
+    string IkonOnbellek(string pkg) { return Path.Combine(KOK, "cache", "ikonlar", pkg + ".png"); }
+
+    Image OnbellektenIkon(string pkg)
+    {
+        try
+        {
+            string yol = IkonOnbellek(pkg);
+            if (!File.Exists(yol)) return null;
+            using (var ms = new MemoryStream(File.ReadAllBytes(yol)))
+                return new Bitmap(Image.FromStream(ms));
+        }
+        catch { return null; }
+    }
+
+    // APK'nin tamamini cekmeden yalniz ikon dosyasini al (unzip -p)
+    Image UygulamaIkonu(string pkg)
+    {
+        string onbellek = IkonOnbellek(pkg);
+        if (File.Exists(onbellek)) return OnbellektenIkon(pkg);
+        try
+        {
+            string apk = Sh("pm path " + pkg).Split('\n').Select(x => x.Trim()).Where(x => x.StartsWith("package:")).Select(x => x.Substring(8)).FirstOrDefault();
+            if (apk == null) return null;
+            string islem = IkonGecici() + "/.gsmtuner_ikon";
+            Adb("-s", SERIAL, "shell", "mkdir -p " + islem);
+            Adb("-s", SERIAL, "shell", "unzip -p \"" + apk + "\" AndroidManifest.xml > " + islem + "/m.xml");
+            Adb("-s", SERIAL, "shell", "unzip -p \"" + apk + "\" resources.arsc > " + islem + "/r.arsc");
+            string yerelM = Path.Combine(Path.GetTempPath(), "gsm_m.xml");
+            string yerelR = Path.Combine(Path.GetTempPath(), "gsm_r.arsc");
+            Adb("-s", SERIAL, "pull", islem + "/m.xml", yerelM);
+            Adb("-s", SERIAL, "pull", islem + "/r.arsc", yerelR);
+            string ikonYol = ApkAnaliz.IkonYolu(File.ReadAllBytes(yerelM), File.ReadAllBytes(yerelR));
+            if (ikonYol == null) { Adb("-s", SERIAL, "shell", "rm -rf " + islem); return null; }
+            Adb("-s", SERIAL, "shell", "unzip -p \"" + apk + "\" \"" + ikonYol + "\" > " + islem + "/i.png");
+            string yerelI = Path.Combine(Path.GetTempPath(), "gsm_i.png");
+            Adb("-s", SERIAL, "pull", islem + "/i.png", yerelI);
+            Adb("-s", SERIAL, "shell", "rm -rf " + islem);
+            Directory.CreateDirectory(Path.GetDirectoryName(onbellek));
+            File.Copy(yerelI, onbellek, true);
+            return OnbellektenIkon(pkg);
+        }
+        catch { return null; }
+    }
+
+    void IkonlariGetir()
+    {
+        int toplam = lb.Items.Count, yapilan = 0, bulunan = 0;
+        foreach (var o in lb.Items)
+        {
+            string pkg = o.ToString();
+            yapilan++;
+            if (!uygIkonlar.ContainsKey(pkg))
+            {
+                Image img = UygulamaIkonu(pkg);
+                if (img != null) { uygIkonlar[pkg] = img; bulunan++; }
+            }
+            lblUyari.Text = "İkonlar " + yapilan + "/" + toplam + "  (" + bulunan + " bulundu)";
+            Application.DoEvents();
+        }
+        lb.Invalidate();
+        Log("İkon getirme tamam: " + bulunan + " yeni ikon.");
     }
 
     void YedekKlasoruAc()
