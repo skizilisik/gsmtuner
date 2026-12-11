@@ -2980,13 +2980,6 @@ partial class MainForm
         return uzakSurum;
     }
 
-    int SurumKarsilastir(string yerel, string uzak)
-    {
-        double a, b;
-        if (double.TryParse(yerel, out a) && double.TryParse(uzak, out b)) return a.CompareTo(b);
-        return string.Compare(yerel, uzak, StringComparison.OrdinalIgnoreCase);
-    }
-
     void GuncellemeleriUygula(List<GuncellemeGirdi> gunceller)
     {
         int ok = 0, fail = 0;
@@ -4420,17 +4413,6 @@ partial class MainForm
         }
         finally { Cursor = Cursors.Default; }
         Toast(ok + " bölüm yedeklendi, " + hata + " hatalı.", hata == 0 ? Tema.Basari : Tema.Uyari);
-    }
-
-    string DosyaMd5(string dosya)
-    {
-        try
-        {
-            using (var fs = File.OpenRead(dosya))
-            using (var md = System.Security.Cryptography.MD5.Create())
-                return BitConverter.ToString(md.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-        }
-        catch { return null; }
     }
 
     void BolumGeriYukle()

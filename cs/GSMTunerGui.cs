@@ -1998,7 +1998,6 @@ static class GuiProgram
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        try { Console.OutputEncoding = Encoding.UTF8; } catch { }
         string kok = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         if (args.Length > 0 && args[0].Length > 0) kok = Path.GetFullPath(args[0]).TrimEnd('\\');
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
