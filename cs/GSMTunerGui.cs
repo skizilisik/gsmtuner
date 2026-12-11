@@ -1663,13 +1663,89 @@ partial class MainForm : Form
         if (secilen == null) return;
         string cur = Shell("settings get system font_scale").Trim();
         var olcekler = new List<string> { "0.85", "1.0", "1.15", "1.3", "1.4", "1.5" };
-        int secIndex = SecenekDialog("Yazı Boyutu", "Mevcut ölçek: " + cur, olcekler, olcekler.IndexOf(cur));
-        if (secIndex < 0) return;
-        string gir = olcekler[secIndex];
-        if (string.IsNullOrEmpty(gir)) return;
+        double curD = 1.0;
+        double.TryParse(cur.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out curD);
+        double secim = curD;
+
+        var f = new Form
+        {
+            Text = "Yazı Boyutu",
+            Width = 560,
+            Height = 340,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(14, 10, 14, 6) };
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        f.Controls.Add(yer);
+
+        var sol = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        yer.Controls.Add(sol, 0, 0);
+        TextBox txtElle = null;
+        var cipler = new List<Cip>();
+        foreach (var o in olcekler)
+        {
+            double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            var c = new Cip { Text = o, Width = 280, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft };
+            c.Padding = new Padding(10, 0, 0, 0);
+            c.Temala();
+            c.Click += delegate
+            {
+                secim = ov;
+                foreach (var q in cipler) { q.Aktif = (q == c); q.Temala(); }
+                if (txtElle != null) txtElle.Text = "";
+            };
+            cipler.Add(c);
+            sol.Controls.Add(c);
+        }
+
+        var sag = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(10) };
+        yer.Controls.Add(sag, 1, 0);
+        var lblElle = new Label { Text = "Elle giriş", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
+        txtElle = new TextBox { Dock = DockStyle.Top, Font = Tema.FontMono };
+        var lblNot = new Label { Text = "0.5 - 2.0 arası değer (ör. 1.1). Boş bırakırsan soldaki seçim uygulanır.", Dock = DockStyle.Top, Height = 60, Tag = "alt", Font = Tema.FontKucuk, BackColor = Color.Transparent };
+        sag.Controls.Add(lblNot);
+        sag.Controls.Add(txtElle);
+        sag.Controls.Add(lblElle);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
+        yer.Controls.Add(alt, 0, 1);
+        yer.SetColumnSpan(alt, 2);
+        var ok = new VurguButon { Text = "Uygula", Width = 100, Height = 32 };
+        var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        alt.Controls.Add(ok);
+        alt.Controls.Add(ipt);
+        ok.Click += delegate
+        {
+            string s = txtElle.Text.Trim().Replace(',', '.');
+            if (s.Length > 0)
+            {
+                double v;
+                if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v < 0.5 || v > 2.0)
+                {
+                    MessageBox.Show("Geçersiz değer. 0.5 - 2.0 arası sayı girin (ör. 1.1).", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                secim = v;
+            }
+            f.DialogResult = DialogResult.OK;
+            f.Close();
+        };
+        f.AcceptButton = ok;
+        f.CancelButton = ipt;
+        if (f.ShowDialog() != DialogResult.OK) return;
+        string gir = secim.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
         Yedekle("yazi_boyutu");
-        var r = Invoke("settings put system font_scale " + gir.Trim());
-        Log(r.Ok ? "Yazı ölçeği " + gir.Trim() + " yapıldı." : "HATA: " + r.Text);
+        var r = Invoke("settings put system font_scale " + gir);
+        Log(r.Ok ? "Yazı ölçeği " + gir + " yapıldı." : "HATA: " + r.Text);
     }
 
     void AodDress(bool aod)
