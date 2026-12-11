@@ -162,9 +162,9 @@ partial class MainForm
     void OdinRebootMenu()
     {
         var ctx = new ContextMenuStrip();
-        ctx.Items.Add(new ToolStripMenuItem("Normal sisteme yeniden başlat", null, delegate { OdinYenidenBaslat("normal"); }));
-        ctx.Items.Add(new ToolStripMenuItem("Recovery moduna yeniden başlat", null, delegate { OdinYenidenBaslat("recovery"); }));
-        ctx.Items.Add(new ToolStripMenuItem("Download moduna yeniden başlat", null, delegate { OdinYenidenBaslat("download"); }));
+        ctx.Items.Add(new ToolStripMenuItem("Sistem Yeniden Başlat", null, delegate { OdinYenidenBaslat("normal"); }));
+        ctx.Items.Add(new ToolStripMenuItem("Kurtarma Yeniden Başlat", null, delegate { OdinYenidenBaslat("recovery"); }));
+        ctx.Items.Add(new ToolStripMenuItem("Download Yeniden Başlat", null, delegate { OdinYenidenBaslat("download"); }));
         ctx.Show(Cursor.Position);
     }
 
