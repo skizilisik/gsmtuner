@@ -5334,8 +5334,13 @@ partial class MainForm
                 string json = HttpGetTarayici("https://api.github.com/repos/" + depo + "/releases?per_page=15");
                 if (json == null) { Log("Sürümler alınamadı: " + depo); continue; }
                 List<Dictionary<string, object>> liste;
-                try { liste = new JavaScriptSerializer().Deserialize<List<Dictionary<string, object>>>(json); }
-                catch { continue; }
+                try
+                {
+                    var ser = new JavaScriptSerializer();
+                    ser.MaxJsonLength = int.MaxValue; // uzun release notlari 2 MB sinirini asabiliyor
+                    liste = ser.Deserialize<List<Dictionary<string, object>>>(json);
+                }
+                catch (Exception ex) { Log("Sürüm listesi okunamadı: " + depo + " - " + ex.Message); continue; }
                 foreach (var rel in liste)
                 {
                     object v;
