@@ -1666,16 +1666,28 @@ partial class MainForm : Form
         double curD = 1.0;
         double.TryParse(cur.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out curD);
         double secim = curD;
-
         var fontCip = new Font("Segoe UI", 9f);
-        int en = olcekler.Max(o => Tema.CipGenisligi(o + "   (mevcut)", fontCip));
-        int istemci = 14 + en + 14 + 170 + 14;
+        var metinler = new List<string>();
+        foreach (var o in olcekler)
+        {
+            double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            metinler.Add(o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""));
+        }
+        int en = metinler.Max(x => Tema.CipGenisligi(x, fontCip));
+        int kenar = 16;
+        int yBaslik = 14;
+        int yCip = yBaslik + 30;
+        int yNumEtiket = yCip + olcekler.Count * 36 + 8;
+        int yNum = yNumEtiket + 22;
+        int yButon = yNum + 38;
+        int istemciY = yButon + 40;
+        int icGen = en + kenar * 2;
 
         var f = new Form
         {
             Text = "Yazı Boyutu",
-            Width = istemci + 16,
-            Height = 360,
+            Width = icGen + 16,
+            Height = istemciY + 39,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
@@ -1684,36 +1696,15 @@ partial class MainForm : Form
             BackColor = Tema.Yuzey,
             ForeColor = Tema.Metin
         };
-        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(14, 10, 14, 6) };
-        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, en));
-        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        f.Controls.Add(yer);
 
-        // Telefonda geçerli olan ayar
-        var lblMevcut = new Label
-        {
-            Text = "Telefonda geçerli ölçek: " + (cur.Length > 0 ? cur : "-"),
-            Font = Tema.FontAltBaslik,
-            ForeColor = Tema.Vurgu,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            BackColor = Color.Transparent
-        };
-        yer.Controls.Add(lblMevcut, 0, 0);
-        yer.SetColumnSpan(lblMevcut, 2);
+        f.Controls.Add(new Label { Left = kenar, Top = yBaslik, AutoSize = true, Text = "Telefonda geçerli ölçek: " + (cur.Length > 0 ? cur : "-"), Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
 
-        var sol = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        yer.Controls.Add(sol, 0, 1);
         NumericUpDown num = null;
         var cipler = new List<Cip>();
-        foreach (var o in olcekler)
+        for (int i = 0; i < olcekler.Count; i++)
         {
-            double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            var c = new Cip { Text = o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""), Width = en, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft, Font = fontCip };
-            c.Padding = new Padding(10, 0, 0, 0);
+            double ov = double.Parse(olcekler[i].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+            var c = new Cip { Left = kenar, Top = yCip + i * 36, Width = en, Height = 32, Text = metinler[i], Font = fontCip, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Aktif = Math.Abs(ov - curD) < 0.001 };
             c.Temala();
             c.Click += delegate
             {
@@ -1722,44 +1713,28 @@ partial class MainForm : Form
                 if (num != null) num.Value = (decimal)Math.Min(2.0, Math.Max(0.5, ov));
             };
             cipler.Add(c);
-            sol.Controls.Add(c);
+            f.Controls.Add(c);
         }
 
-        var sag = new KartPanel { Dock = DockStyle.Top, Height = 116, BackColor = Tema.Yuzey, Padding = new Padding(10) };
-        yer.Controls.Add(sag, 1, 1);
-        var lblElle = new Label { Text = "Ölçek değeri", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
-        var pnlNum = new Panel { Dock = DockStyle.Top, Height = 30 };
-        num = new NumericUpDown
-        {
-            Left = 0, Top = 2, Width = 100,
-            Minimum = 0.5m, Maximum = 2.0m, DecimalPlaces = 2, Increment = 0.05m,
-            Font = Tema.FontMono,
-            Value = (decimal)Math.Min(2.0, Math.Max(0.5, curD))
-        };
-        pnlNum.Controls.Add(num);
-        var lblNot = new Label { Text = "0.5 - 2.0 arası. Oklarla 0.05 artır/azalt.", Dock = DockStyle.Top, Height = 60, Tag = "alt", Font = Tema.FontKucuk, BackColor = Color.Transparent };
-        sag.Controls.Add(lblNot);
-        sag.Controls.Add(pnlNum);
-        sag.Controls.Add(lblElle);
+        f.Controls.Add(new Label { Left = kenar, Top = yNumEtiket, AutoSize = true, Text = "Ölçek değeri:", BackColor = Color.Transparent });
+        num = new NumericUpDown { Left = kenar, Top = yNum, Width = 110, Minimum = 0.5m, Maximum = 2.0m, DecimalPlaces = 2, Increment = 0.05m, Font = Tema.FontMono, Value = (decimal)Math.Min(2.0, Math.Max(0.5, curD)) };
+        f.Controls.Add(num);
+        f.Controls.Add(new Label { Left = kenar + 120, Top = yNum + 3, AutoSize = true, Text = "0.5 - 2.0 arası. Oklarla 0.05 artır/azalt.", ForeColor = Tema.AltMetin, BackColor = Color.Transparent });
         num.ValueChanged += delegate
         {
             secim = (double)num.Value;
-            foreach (var q in cipler)
+            for (int j = 0; j < cipler.Count; j++)
             {
-                double qv;
-                if (!double.TryParse(q.Text.Split(' ')[0].Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qv)) continue;
-                q.Aktif = Math.Abs(qv - secim) < 0.001;
-                q.Temala();
+                double qv = double.Parse(olcekler[j].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
+                cipler[j].Aktif = Math.Abs(qv - secim) < 0.001;
+                cipler[j].Temala();
             }
         };
 
-        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
-        yer.Controls.Add(alt, 0, 2);
-        yer.SetColumnSpan(alt, 2);
-        var ok = new VurguButon { Text = "Uygula", Width = 100, Height = 32 };
-        var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
-        alt.Controls.Add(ok);
-        alt.Controls.Add(ipt);
+        var ok = new VurguButon { Text = "Uygula", Left = kenar + en - 100, Top = yButon, Width = 100, Height = 32 };
+        var ipt = new IkincilButon { Text = "İptal", Left = kenar + en - 100 - 8 - 90, Top = yButon, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(ok);
+        f.Controls.Add(ipt);
         ok.Click += delegate
         {
             secim = (double)num.Value;
@@ -1768,7 +1743,6 @@ partial class MainForm : Form
         };
         f.AcceptButton = ok;
         f.CancelButton = ipt;
-        f.Height = 73 + 38 + olcekler.Count * 38 + 54;
         if (f.ShowDialog() != DialogResult.OK) return;
         string gir = secim.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
         Yedekle("yazi_boyutu");
