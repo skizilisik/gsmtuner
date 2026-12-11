@@ -137,6 +137,7 @@ partial class MainForm
     ListView lvRoot;
     ListView lvRootProjeler;
     string seciliRootProje = "";
+    string kuruluRootProje = "";
     Label lblRootCihaz;
     List<RootSurum> rootSurumler = new List<RootSurum>();
     static string[,] rootProjeler = {
@@ -5328,6 +5329,16 @@ partial class MainForm
         var paketler = RunAdb("-s", secilen.Serial, "shell", "pm list packages");
         var eslesen = paketler.Where(x => x.Contains("kernelsu") || x.Contains("magisk") || x.Contains("apatch") || x.Contains("ksunext"))
             .Select(x => x.Replace("package:", "").Trim()).Distinct().ToList();
+        kuruluRootProje = "";
+        foreach (var pk in eslesen)
+        {
+            string pk2 = pk.ToLowerInvariant();
+            if (pk2.Contains("ksunext") || pk2.Contains("kernelsu.next")) { kuruluRootProje = "KernelSU Next"; break; }
+            if (pk2.Contains("magisk")) { kuruluRootProje = "Magisk"; break; }
+            if (pk2.Contains("apatch")) { kuruluRootProje = "APatch"; break; }
+            if (pk2.Contains("kernelsu")) kuruluRootProje = "KernelSU";
+        }
+        RootProjeleriDoldur();
         string metin = "Cihaz: " + secilen.Serial + "   ·   Yüklü root yöneticisi: " + (eslesen.Count == 0 ? "yok" : string.Join(", ", eslesen.ToArray()));
         if (eslesen.Count > 0)
         {
@@ -5392,6 +5403,7 @@ partial class MainForm
     void RootProjeleriDoldur()
     {
         if (lvRootProjeler == null) return;
+        string oncekiSecim = seciliRootProje;
         lvRootProjeler.BeginUpdate();
         lvRootProjeler.Items.Clear();
         var tumu = new ListViewItem("Tümü (" + rootSurumler.Count + ")");
@@ -5399,12 +5411,17 @@ partial class MainForm
         lvRootProjeler.Items.Add(tumu);
         foreach (var grup in rootSurumler.GroupBy(x => x.Proje).OrderBy(x => x.Key))
         {
-            var it = new ListViewItem(grup.Key + " (" + grup.Count() + ")");
+            bool yuklu = grup.Key == kuruluRootProje;
+            var it = new ListViewItem((yuklu ? "● " : "") + grup.Key + " (" + grup.Count() + ")");
             it.Tag = grup.Key;
+            if (yuklu) it.ForeColor = Tema.Basari;
             lvRootProjeler.Items.Add(it);
         }
         seciliRootProje = "";
-        if (lvRootProjeler.Items.Count > 0) lvRootProjeler.Items[0].Selected = true;
+        int hedef = 0;
+        for (int i = 0; i < lvRootProjeler.Items.Count; i++)
+            if (oncekiSecim.Length > 0 && (lvRootProjeler.Items[i].Tag as string) == oncekiSecim) { hedef = i; break; }
+        if (lvRootProjeler.Items.Count > 0) lvRootProjeler.Items[hedef].Selected = true;
         lvRootProjeler.EndUpdate();
     }
 
@@ -5421,6 +5438,7 @@ partial class MainForm
             it.SubItems.Add(r.Tarih > DateTime.MinValue ? r.Tarih.ToString("dd.MM.yyyy") : "-");
             it.SubItems.Add(r.ApkAd);
             it.Tag = r;
+            if (r.Proje == kuruluRootProje) it.ForeColor = Tema.Basari;
             lvRoot.Items.Add(it);
         }
         lvRoot.EndUpdate();
