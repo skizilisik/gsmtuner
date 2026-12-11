@@ -848,6 +848,7 @@ class AppForm : Form
             Adb("-s", SERIAL, "pull", islem + "/m.xml", yerelM);
             Adb("-s", SERIAL, "pull", islem + "/r.arsc", yerelR);
             string ikonYol = ApkAnaliz.IkonYolu(File.ReadAllBytes(yerelM), File.ReadAllBytes(yerelR));
+            if (ikonYol == null) ikonYol = HeuristikIkon(apk);
             if (ikonYol == null) { Adb("-s", SERIAL, "shell", "rm -rf " + islem); return null; }
             Adb("-s", SERIAL, "shell", "unzip -p \"" + apk + "\" \"" + ikonYol + "\" > " + islem + "/i.png");
             string yerelI = Path.Combine(Path.GetTempPath(), "gsm_i.png");
@@ -860,12 +861,36 @@ class AppForm : Form
         catch { return null; }
     }
 
+    // ARSC cozumlemesi basarisizsa: APK icindeki ic_launcher benzeri png'lerden en buyugunu sec
+    string HeuristikIkon(string apk)
+    {
+        try
+        {
+            var liste = Adb("-s", SERIAL, "shell", "unzip -l \"" + apk + "\"");
+            string en = null;
+            int enBoy = 0;
+            foreach (var s in liste)
+            {
+                var mm = Regex.Match(s ?? "", "(res/[^\\s]*(?:mipmap|drawable)[^\\s]*(?:ic_launcher|ic_app|app_icon)[^\\s]*\\.png)");
+                if (!mm.Success) continue;
+                int boy = 0;
+                var bm = Regex.Match(s.Trim(), "^(\\d+)");
+                if (bm.Success) int.TryParse(bm.Groups[1].Value, out boy);
+                if (boy > enBoy) { enBoy = boy; en = mm.Groups[1].Value; }
+            }
+            return en;
+        }
+        catch { return null; }
+    }
+
     void IkonlariGetir()
     {
-        int toplam = lb.Items.Count, yapilan = 0, bulunan = 0;
-        foreach (var o in lb.Items)
+        // Canli koleksiyon yerine anlik kopya uzerinde don (DoEvents listeyi degistirebilir)
+        var paketler = new List<string>();
+        foreach (var o in lb.Items) paketler.Add(o.ToString());
+        int toplam = paketler.Count, yapilan = 0, bulunan = 0;
+        foreach (var pkg in paketler)
         {
-            string pkg = o.ToString();
             yapilan++;
             if (!uygIkonlar.ContainsKey(pkg))
             {
