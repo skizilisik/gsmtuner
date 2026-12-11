@@ -485,7 +485,7 @@ partial class MainForm
         if (ad == "recovery") RecoveryTara(true);
         if (ad == "bootloader") BootDurumOku();
         if (ad == "bolumler") BolumleriYukle();
-        if (ad == "dosyalar") DosyaListele();
+        if (ad == "dosyalar") { dosyaYol = "/sdcard"; DosyaListele(); }
         if (ad == "rootaraclari") RootCihazBilgi();
     }
 
@@ -4643,18 +4643,24 @@ partial class MainForm
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         kart.Controls.Add(new Label { Text = "Dosya Yöneticisi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
-        txtDosyaYol = new TextBox { Left = 14, Top = 36, Width = 700, Font = Tema.FontMono, Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
+        txtDosyaYol = new TextBox { Left = 14, Top = 36, Width = 420, Font = Tema.FontMono };
         txtDosyaYol.Text = dosyaYol;
-        var bGit = new IkincilButon { Text = "Git", Width = 70, Height = 26, Left = 724, Top = 35, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        var bGit = new IkincilButon { Text = "Git", Width = 70, Height = 26, Left = 444, Top = 35 };
         bGit.Click += delegate
         {
             dosyaYol = txtDosyaYol.Text.Trim();
             if (dosyaYol.Length == 0) dosyaYol = "/";
             DosyaListele();
         };
+        var bDepo = new IkincilButon { Text = "Depolama", Width = 90, Height = 26, Left = 524, Top = 35 };
+        bDepo.Click += delegate { dosyaYol = "/sdcard"; DosyaListele(); };
+        var bKok = new IkincilButon { Text = "Kök", Width = 60, Height = 26, Left = 624, Top = 35 };
+        bKok.Click += delegate { dosyaYol = "/"; DosyaListele(); };
         txtDosyaYol.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; bGit.PerformClick(); } };
         kart.Controls.Add(txtDosyaYol);
         kart.Controls.Add(bGit);
+        kart.Controls.Add(bDepo);
+        kart.Controls.Add(bKok);
         yer.Controls.Add(kart, 0, 0);
 
         lvDosyalar = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
