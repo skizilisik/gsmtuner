@@ -1673,15 +1673,24 @@ partial class MainForm : Form
             double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
             metinler.Add(o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""));
         }
-        int en = metinler.Max(x => Tema.CipGenisligi(x, fontCip));
+        string baslikMetin = "Telefonda geçerli ölçek: " + (cur.Length > 0 ? cur : "-");
+        string ipucuMetin = "0.5 - 2.0 arası. Oklarla 0.05 artır/azalt.";
+        int enCip = metinler.Max(x => Tema.CipGenisligi(x, fontCip));
+        int enBaslik = TextRenderer.MeasureText(baslikMetin, Tema.FontAltBaslik).Width;
+        int enIpucu = TextRenderer.MeasureText(ipucuMetin, Tema.FontGovde).Width;
+        int enButon = 100 + 8 + 90;
         int kenar = 16;
+        int kolonGen = enCip + 10;
+        int icGen = Math.Max(Math.Max(kolonGen * 2, enBaslik), Math.Max(Math.Max(120, enIpucu), enButon)) + kenar * 2;
+
         int yBaslik = 14;
         int yCip = yBaslik + 30;
-        int yNumEtiket = yCip + olcekler.Count * 36 + 8;
+        int chipsatir = (olcekler.Count + 1) / 2;
+        int yNumEtiket = yCip + chipsatir * 36 + 8;
         int yNum = yNumEtiket + 22;
-        int yButon = yNum + 38;
-        int istemciY = yButon + 40;
-        int icGen = en + kenar * 2;
+        int yIpucu = yNum + 26;
+        int yButon = yIpucu + 20 + 8;
+        int istemciY = yButon + 32 + 22;
 
         var f = new Form
         {
@@ -1697,14 +1706,27 @@ partial class MainForm : Form
             ForeColor = Tema.Metin
         };
 
-        f.Controls.Add(new Label { Left = kenar, Top = yBaslik, AutoSize = true, Text = "Telefonda geçerli ölçek: " + (cur.Length > 0 ? cur : "-"), Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
+        f.Controls.Add(new Label { Left = kenar, Top = yBaslik, AutoSize = true, Text = baslikMetin, Font = Tema.FontAltBaslik, ForeColor = Tema.Vurgu, BackColor = Color.Transparent });
 
         NumericUpDown num = null;
         var cipler = new List<Cip>();
         for (int i = 0; i < olcekler.Count; i++)
         {
             double ov = double.Parse(olcekler[i].Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            var c = new Cip { Left = kenar, Top = yCip + i * 36, Width = en, Height = 32, Text = metinler[i], Font = fontCip, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0), Aktif = Math.Abs(ov - curD) < 0.001 };
+            int kolon = i % 2;
+            int satir = i / 2;
+            var c = new Cip
+            {
+                Left = kenar + kolon * kolonGen,
+                Top = yCip + satir * 36,
+                Width = enCip,
+                Height = 32,
+                Text = metinler[i],
+                Font = fontCip,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(10, 0, 0, 0),
+                Aktif = Math.Abs(ov - curD) < 0.001
+            };
             c.Temala();
             c.Click += delegate
             {
@@ -1719,7 +1741,7 @@ partial class MainForm : Form
         f.Controls.Add(new Label { Left = kenar, Top = yNumEtiket, AutoSize = true, Text = "Ölçek değeri:", BackColor = Color.Transparent });
         num = new NumericUpDown { Left = kenar, Top = yNum, Width = 110, Minimum = 0.5m, Maximum = 2.0m, DecimalPlaces = 2, Increment = 0.05m, Font = Tema.FontMono, Value = (decimal)Math.Min(2.0, Math.Max(0.5, curD)) };
         f.Controls.Add(num);
-        f.Controls.Add(new Label { Left = kenar + 120, Top = yNum + 3, AutoSize = true, Text = "0.5 - 2.0 arası. Oklarla 0.05 artır/azalt.", ForeColor = Tema.AltMetin, BackColor = Color.Transparent });
+        f.Controls.Add(new Label { Left = kenar, Top = yIpucu, AutoSize = true, Text = ipucuMetin, ForeColor = Tema.AltMetin, BackColor = Color.Transparent });
         num.ValueChanged += delegate
         {
             secim = (double)num.Value;
@@ -1731,8 +1753,8 @@ partial class MainForm : Form
             }
         };
 
-        var ok = new VurguButon { Text = "Uygula", Left = kenar + en - 100, Top = yButon, Width = 100, Height = 32 };
-        var ipt = new IkincilButon { Text = "İptal", Left = kenar + en - 100 - 8 - 90, Top = yButon, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = icGen - kenar - 100, Top = yButon, Width = 100, Height = 32 };
+        var ipt = new IkincilButon { Text = "İptal", Left = icGen - kenar - 100 - 8 - 90, Top = yButon, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
         f.Controls.Add(ok);
         f.Controls.Add(ipt);
         ok.Click += delegate
