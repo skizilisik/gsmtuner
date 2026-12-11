@@ -414,7 +414,8 @@ partial class MainForm
             if (aktifEkran == "uygulamalar") ApkYukleSurukle(d[0]);
             else if (aktifEkran == "apkduzenle") ApkDuzenleSurukle(d[0]);
             else if (aktifEkran == "apkkutusu") KutuyaDosyaBirak(d);
-            else ApkKur(d[0]);
+            else if (aktifEkran == "dosyalar") DosyayaBirak(d);
+            else if (aktifEkran == "paketler") ApkKur(d[0]);
         };
 
         ProfilleriDoldur();
@@ -4872,6 +4873,27 @@ partial class MainForm
         if (MessageBox.Show("Silinsin mi?\n\n" + yol, "Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         RunAdb("-s", secilen.Serial, "shell", "rm -rf \"" + yol + "\"");
         Log("Silindi: " + yol);
+        DosyaListele();
+    }
+
+    // Dosyalar ekranina birakilan dosyalari telefona kopyala (kurmadan)
+    void DosyayaBirak(string[] dosyalar)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (dosyalar == null || dosyalar.Length == 0) return;
+        int ok = 0, hata = 0;
+        foreach (var d in dosyalar)
+        {
+            try
+            {
+                var r = RunAdb("-s", secilen.Serial, "push", d, dosyaYol.TrimEnd('/') + "/");
+                if (r.Any(x => x.IndexOf("pushed", StringComparison.OrdinalIgnoreCase) >= 0)) ok++;
+                else hata++;
+            }
+            catch { hata++; }
+        }
+        Log("Dosya kopyalama (" + dosyaYol + "): " + ok + " tamam, " + hata + " hatalı.");
+        Toast(ok + " dosya telefona kopyalandı.", hata == 0 ? Tema.Basari : Tema.Uyari);
         DosyaListele();
     }
 
