@@ -5882,13 +5882,7 @@ partial class MainForm
         string a2 = Shell("settings get global transition_animation_scale").Trim();
         string a3 = Shell("settings get global animator_duration_scale").Trim();
 
-        string mesaj = "Yapılacaklar:\n" +
-            "• " + reklamlar.Count + " reklam/takip paketi kapatılacak\n" +
-            "• DNS reklam engelleme açılacak (dns.adguard.com)\n" +
-            "• Animasyonlar 0.5x'e alınacak\n\n" +
-            "Mevcut: DNS=" + (dnsMod.Length > 0 ? dnsMod : "-") + (dnsHost.Length > 0 ? "/" + dnsHost : "") + " · animasyon=" + (a1.Length > 0 ? a1 : "-") + "\n\n" +
-            "Her adım öncesi yedek alınır ve İşlem Geçmişi'nden geri alınabilir. Devam edilsin mi?";
-        if (MessageBox.Show(mesaj, "Hızlı Temizlik", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (!HizliTemizlikOnizle(dnsMod, dnsHost, a1, a2, a3, reklamlar.Count)) return;
 
         Yedekle("hizli_temizlik");
         try
@@ -5928,6 +5922,54 @@ partial class MainForm
         PaketleriDoldur();
         Toast("Hızlı Temizlik tamam: " + paketOk + " paket kapalı, DNS açık, animasyon 0.5x", Tema.Basari);
         HizliBildirimiGuncelle();
+    }
+
+    // Hizli Temizlik onizlemesi: mevcut ayarlar vs uygulanacak ayarlar
+    bool HizliTemizlikOnizle(string dnsMod, string dnsHost, string a1, string a2, string a3, int reklam)
+    {
+        Func<string, string, string, string> satir = delegate(string ad, string once, string sonra)
+        {
+            return ad.PadRight(22) + once.PadRight(30) + sonra;
+        };
+        string metin =
+            satir("AYAR", "ŞU AN", "UYGULANACAK") + Environment.NewLine +
+            new string('-', 72) + Environment.NewLine +
+            satir("DNS", (dnsMod.Length > 0 ? dnsMod : "-") + (dnsHost.Length > 0 ? " / " + dnsHost : ""), "hostname / dns.adguard.com") + Environment.NewLine +
+            satir("Animasyon (pencere)", a1.Length > 0 ? a1 : "-", "0.5") + Environment.NewLine +
+            satir("Animasyon (geçiş)", a2.Length > 0 ? a2 : "-", "0.5") + Environment.NewLine +
+            satir("Animasyon (süre)", a3.Length > 0 ? a3 : "-", "0.5") + Environment.NewLine +
+            satir("Reklam paketleri", reklam + " açık", "kapatılacak") + Environment.NewLine +
+            Environment.NewLine +
+            "Her adım öncesi yedek alınır; İşlem Geçmişi'nden geri alınabilir.";
+
+        var f = new Form
+        {
+            Text = "Hızlı Temizlik - Önizleme",
+            Width = 560,
+            Height = 320,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var tb = new TextBox
+        {
+            Left = 14, Top = 14, Width = 516, Height = 190, Multiline = true, ReadOnly = true,
+            Font = Tema.FontMono, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Tema.Yuzey, ForeColor = Tema.Metin,
+            Text = metin
+        };
+        var ok = new VurguButon { Text = "Uygula", Left = 330, Top = 220, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Left = 440, Top = 220, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(tb);
+        f.Controls.Add(ok);
+        f.Controls.Add(ipt);
+        f.AcceptButton = ok;
+        f.CancelButton = ipt;
+        return f.ShowDialog(this) == DialogResult.OK;
     }
 
     // Son Hizli Temizlik geri alinabilir mi? Bildirim seridini guncelle
