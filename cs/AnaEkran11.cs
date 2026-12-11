@@ -143,6 +143,8 @@ partial class MainForm
     Dictionary<string, long> bolumBoyutlari = new Dictionary<string, long>();
     TextBox txtKomut, txtTerminalCikti, txtLogcatFiltre;
     CheckBox cbTerminalTum;
+    Process logcatProcess;
+    Button btnLogcatAkis;
     ListView lvDosyalar;
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
@@ -4514,11 +4516,14 @@ partial class MainForm
         txtLogcatFiltre = new IpucuKutusu { Width = 220, Ipucu = "Logcat filtre...", Margin = new Padding(0, 2, 6, 0) };
         var bLogcat = new IkincilButon { Text = "Logcat al", Width = 100, Height = 26 };
         bLogcat.Click += delegate { LogcatAl(); };
+        btnLogcatAkis = new IkincilButon { Text = "Canlı akış", Width = 100, Height = 26 };
+        btnLogcatAkis.Click += delegate { LogcatAkisDegistir(); };
         var bTemizle = new IkincilButon { Text = "Temizle", Width = 80, Height = 26 };
         bTemizle.Click += delegate { txtTerminalCikti.Clear(); };
         cbTerminalTum = new CheckBox { Text = "Tüm cihazlarda", AutoSize = true, Margin = new Padding(10, 5, 0, 0) };
         logcatKart.Controls.Add(txtLogcatFiltre);
         logcatKart.Controls.Add(bLogcat);
+        logcatKart.Controls.Add(btnLogcatAkis);
         logcatKart.Controls.Add(bTemizle);
         logcatKart.Controls.Add(cbTerminalTum);
         yer.Controls.Add(logcatKart, 0, 1);
@@ -4563,6 +4568,57 @@ partial class MainForm
             n++;
         }
         CiktiEkle("--- logcat: " + n + " satır ---");
+    }
+
+    void LogcatAkisDegistir()
+    {
+        if (logcatProcess != null) LogcatAkisDurdur();
+        else LogcatAkisBaslat();
+    }
+
+    void LogcatAkisBaslat()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            psi.Arguments = "-s \"" + secilen.Serial + "\" logcat -v time";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            logcatProcess = new Process { StartInfo = psi };
+            logcatProcess.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+            {
+                if (e.Data == null) return;
+                string satir = e.Data;
+                if (txtTerminalCikti == null || !txtTerminalCikti.IsHandleCreated) return;
+                try
+                {
+                    txtTerminalCikti.BeginInvoke((MethodInvoker)delegate
+                    {
+                        string filtre = txtLogcatFiltre.Text.Trim();
+                        if (filtre.Length > 0 && satir.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) < 0) return;
+                        CiktiEkle(satir);
+                        if (txtTerminalCikti.TextLength > 400000) txtTerminalCikti.Text = txtTerminalCikti.Text.Substring(200000);
+                    });
+                }
+                catch { }
+            };
+            logcatProcess.Start();
+            logcatProcess.BeginOutputReadLine();
+            if (btnLogcatAkis != null) btnLogcatAkis.Text = "Akışı durdur";
+            Log("Canlı logcat başladı: " + secilen.Serial);
+        }
+        catch (Exception ex) { Toast("Logcat başlatılamadı: " + ex.Message, Tema.Hata); logcatProcess = null; }
+    }
+
+    void LogcatAkisDurdur()
+    {
+        try { if (logcatProcess != null && !logcatProcess.HasExited) logcatProcess.Kill(); } catch { }
+        logcatProcess = null;
+        if (btnLogcatAkis != null) btnLogcatAkis.Text = "Canlı akış";
+        Log("Canlı logcat durduruldu.");
     }
 
     void CiktiEkle(string s)

@@ -1228,6 +1228,7 @@ partial class MainForm : Form
         {
             Tema.Ayarlar["pencere"] = Location.X + "," + Location.Y + "," + Width + "," + Height;
             Tema.AyarlariKaydet(KOK);
+            try { if (logcatProcess != null && !logcatProcess.HasExited) logcatProcess.Kill(); } catch { }
             GitOtomatikKaydet();
         };
     }
