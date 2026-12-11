@@ -1669,7 +1669,7 @@ partial class MainForm : Form
 
         var fontCip = new Font("Segoe UI", 9f);
         int en = olcekler.Max(o => Tema.CipGenisligi(o + "   (mevcut)", fontCip));
-        int istemci = 14 + en + 14 + 210 + 14;
+        int istemci = 14 + en + 14 + 170 + 14;
 
         var f = new Form
         {
@@ -1707,7 +1707,7 @@ partial class MainForm : Form
 
         var sol = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         yer.Controls.Add(sol, 0, 1);
-        TextBox txtElle = null;
+        NumericUpDown num = null;
         var cipler = new List<Cip>();
         foreach (var o in olcekler)
         {
@@ -1719,7 +1719,7 @@ partial class MainForm : Form
             {
                 secim = ov;
                 foreach (var q in cipler) { q.Aktif = (q == c); q.Temala(); }
-                if (txtElle != null) txtElle.Text = "";
+                if (num != null) num.Value = (decimal)Math.Min(2.0, Math.Max(0.5, ov));
             };
             cipler.Add(c);
             sol.Controls.Add(c);
@@ -1727,12 +1727,31 @@ partial class MainForm : Form
 
         var sag = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(10) };
         yer.Controls.Add(sag, 1, 1);
-        var lblElle = new Label { Text = "Elle giriş", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
-        txtElle = new TextBox { Dock = DockStyle.Top, Font = Tema.FontMono };
-        var lblNot = new Label { Text = "0.5 - 2.0 arası değer (ör. 1.1). Boş bırakırsan soldaki seçim uygulanır.", Dock = DockStyle.Top, Height = 60, Tag = "alt", Font = Tema.FontKucuk, BackColor = Color.Transparent };
+        var lblElle = new Label { Text = "Ölçek değeri", Font = Tema.FontAltBaslik, Dock = DockStyle.Top, Height = 24, BackColor = Color.Transparent };
+        var pnlNum = new Panel { Dock = DockStyle.Top, Height = 30 };
+        num = new NumericUpDown
+        {
+            Left = 0, Top = 2, Width = 130,
+            Minimum = 0.5m, Maximum = 2.0m, DecimalPlaces = 2, Increment = 0.05m,
+            Font = Tema.FontMono,
+            Value = (decimal)Math.Min(2.0, Math.Max(0.5, curD))
+        };
+        pnlNum.Controls.Add(num);
+        var lblNot = new Label { Text = "0.5 - 2.0 arası. Oklarla 0.05 artır/azalt.", Dock = DockStyle.Top, Height = 60, Tag = "alt", Font = Tema.FontKucuk, BackColor = Color.Transparent };
         sag.Controls.Add(lblNot);
-        sag.Controls.Add(txtElle);
+        sag.Controls.Add(pnlNum);
         sag.Controls.Add(lblElle);
+        num.ValueChanged += delegate
+        {
+            secim = (double)num.Value;
+            foreach (var q in cipler)
+            {
+                double qv;
+                if (!double.TryParse(q.Text.Split(' ')[0].Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qv)) continue;
+                q.Aktif = Math.Abs(qv - secim) < 0.001;
+                q.Temala();
+            }
+        };
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
         yer.Controls.Add(alt, 0, 2);
@@ -1743,17 +1762,7 @@ partial class MainForm : Form
         alt.Controls.Add(ipt);
         ok.Click += delegate
         {
-            string s = txtElle.Text.Trim().Replace(',', '.');
-            if (s.Length > 0)
-            {
-                double v;
-                if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v < 0.5 || v > 2.0)
-                {
-                    MessageBox.Show("Geçersiz değer. 0.5 - 2.0 arası sayı girin (ör. 1.1).", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                secim = v;
-            }
+            secim = (double)num.Value;
             f.DialogResult = DialogResult.OK;
             f.Close();
         };
