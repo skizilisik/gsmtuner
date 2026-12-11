@@ -2022,17 +2022,39 @@ partial class MainForm
         Yedekle(ac ? "dns_ac" : "dns_kapat");
         if (ac)
         {
-            Invoke("settings put global private_dns_mode hostname");
-            Invoke("settings put global private_dns_specifier dns.adguard.com");
-            Log("Özel DNS açıldı: dns.adguard.com (reklam engelleme).");
-            Toast("Reklam engelleme açıldı (özel DNS).", Tema.Basari);
+            var r1 = Invoke("settings put global private_dns_mode hostname");
+            var r2 = Invoke("settings put global private_dns_specifier dns.adguard.com");
+            if (r1.Ok && r2.Ok) { Log("Özel DNS açıldı: dns.adguard.com (reklam engelleme)."); Toast("Reklam engelleme açıldı (özel DNS).", Tema.Basari); }
+            else
+            {
+                Log("HATA: DNS ayarı uygulanamadı - " + r1.Text);
+                if (MessageBox.Show("DNS ayarı uygulanamadı. Telefondaki Özel DNS ayarlarını açayım mı?", "İzin reddedildi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    AyarlarEkraniAc("dns");
+            }
         }
         else
         {
-            Invoke("settings put global private_dns_mode off");
-            Log("Özel DNS kapatıldı.");
-            Toast("Reklam engelleme kapatıldı.", Tema.Uyari);
+            var r = Invoke("settings put global private_dns_mode off");
+            if (r.Ok) { Log("Özel DNS kapatıldı."); Toast("Reklam engelleme kapatıldı.", Tema.Uyari); }
+            else
+            {
+                Log("HATA: DNS kapatılamadı - " + r.Text);
+                if (MessageBox.Show("DNS ayarı değiştirilemedi. Telefondaki Özel DNS ayarlarını açayım mı?", "İzin reddedildi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    AyarlarEkraniAc("dns");
+            }
         }
+    }
+
+    // Telefonda ilgili ayar ekranini ac (izin yoksa kullanici elle degistirsin)
+    void AyarlarEkraniAc(string tur)
+    {
+        if (secilen == null) return;
+        string a = "android.settings.SETTINGS";
+        if (tur == "font") a = "android.settings.DISPLAY_SETTINGS";
+        else if (tur == "anim") a = "android.settings.APPLICATION_DEVELOPMENT_SETTINGS";
+        else if (tur == "dns") a = "android.settings.WIRELESS_SETTINGS";
+        RunAdb("-s", secilen.Serial, "shell", "am start -a " + a);
+        Log("Telefonda ayar ekranı açıldı: " + a);
     }
 
     // =====================================================================
