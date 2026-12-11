@@ -19,3 +19,6 @@ _temp/
 
 # Heimdall kurulum zipi (acilmis suite zaten var)
 apks/heimdall/*.zip
+islem_gecmisi.json
+cihaz_veritabani.json
+apks/scrcpy/*.zip
