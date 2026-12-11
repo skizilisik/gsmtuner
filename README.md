@@ -40,4 +40,10 @@ Start-Process .\GSMTunerGUI.exe
 - [GSM_TOOL_PLAN.md](GSM_TOOL_PLAN.md) - yol haritası
 
 ## Açık kaynak araçlar
-APKEditor (REAndroid), apktool (iBotPeaches), uber-apk-signer (patrickfav), Heimdall (Benjamin-Dobell), Zadig.
+APKEditor (REAndroid), apktool (iBotPeaches), uber-apk-signer (patrickfav), Heimdall (Benjamin-Dobell), Zadig, scrcpy (Genymobile), SharpOdinClient (Alephgsm).
+
+## Lisans
+GSMTuner, **GNU GPL v3** (`GPL-3.0-only`) lisansı altındadır - bkz. [LICENSE](LICENSE).
+Üçüncü taraf araçların lisansları: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+GPL gereği: uygulama dağıtıldığında kaynak kodu da erişilebilir olmalıdır. Kaynak deposu yayınlandığında buraya adresi eklenecek.

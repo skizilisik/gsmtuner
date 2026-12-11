@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
 using System.Collections.Generic;
 
 public class Pkg
