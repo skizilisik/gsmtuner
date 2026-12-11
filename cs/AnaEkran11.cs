@@ -42,6 +42,17 @@ class GuncellemeGirdi
     public bool Guncelle;
 }
 
+// Root yoneticisi surumu (KernelSU / Magisk / APatch / KernelSU Next)
+class RootSurum
+{
+    public string Proje;
+    public string Depo;
+    public string Etiket;
+    public DateTime Tarih;
+    public string ApkAd;
+    public string ApkUrl;
+}
+
 // Recovery (TWRP) gorseli girdisi
 class RecoveryGirdi
 {
@@ -123,6 +134,15 @@ partial class MainForm
     ListView lvDosyalar;
     TextBox txtDosyaYol;
     string dosyaYol = "/sdcard";
+    ListView lvRoot;
+    Label lblRootCihaz;
+    List<RootSurum> rootSurumler = new List<RootSurum>();
+    static string[,] rootProjeler = {
+        { "Magisk", "topjohnwu/Magisk" },
+        { "KernelSU", "tiann/KernelSU" },
+        { "KernelSU Next", "KernelSU-Next/KernelSU-Next" },
+        { "APatch", "bmax121/APatch" }
+    };
     SplitContainer bolKutu;
     TextBox txtKutuBilgi;
     Dictionary<string, string> kutuBilgiOnbellek = new Dictionary<string, string>();
@@ -245,6 +265,7 @@ partial class MainForm
         MenuEkle(menu, "bolumler", "Bölümler");
         MenuEkle(menu, "terminal", "Terminal / Logcat");
         MenuEkle(menu, "dosyalar", "Dosyalar");
+        MenuEkle(menu, "rootaraclari", "Root Araçları");
         MenuEkle(menu, "hesaplar", "Hesaplar");
         MenuEkle(menu, "ayarlar", "Ayarlar");
 
@@ -293,6 +314,7 @@ partial class MainForm
         ekranlar["bolumler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["terminal"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["dosyalar"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["rootaraclari"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
@@ -364,6 +386,7 @@ partial class MainForm
         KurBolumEkrani();
         KurTerminalEkrani();
         KurDosyaEkrani();
+        KurRootEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -433,6 +456,7 @@ partial class MainForm
             else if (ad == "bolumler") baslik = "Bölümler";
             else if (ad == "terminal") baslik = "Terminal / Logcat";
             else if (ad == "dosyalar") baslik = "Dosya Yöneticisi";
+            else if (ad == "rootaraclari") baslik = "Root Araçları";
             else if (ad == "hesaplar") baslik = "Hesaplar";
             lblEkranBaslik.Text = baslik;
         }
@@ -458,6 +482,7 @@ partial class MainForm
         if (ad == "bootloader") BootDurumOku();
         if (ad == "bolumler") BolumleriYukle();
         if (ad == "dosyalar") DosyaListele();
+        if (ad == "rootaraclari") RootCihazBilgi();
     }
 
     // =====================================================================
@@ -5234,5 +5259,150 @@ partial class MainForm
         }
         catch { }
         return hazir;
+    }
+
+    // =====================================================================
+    //  ROOT ARACLARI (KernelSU / Magisk / APatch / KernelSU Next surumleri)
+    // =====================================================================
+    void KurRootEkrani()
+    {
+        var p = ekranlar["rootaraclari"];
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        p.Controls.Add(yer);
+
+        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        kart.Controls.Add(new Label { Text = "Root Araçları", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        lblRootCihaz = new Label { Text = "Cihaz seçilmedi.", Font = Tema.FontKucuk, AutoSize = false, Width = 700, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
+        kart.Controls.Add(lblRootCihaz);
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 10, 8, 0) };
+        var bGetir = new IkincilButon { Text = "Sürümleri getir", Width = 120, Height = 28 };
+        bGetir.Click += delegate { RootSurumleriGetir(); };
+        var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
+        bAc.Click += delegate { try { Directory.CreateDirectory(ApkKutusuKlasoru()); Process.Start("explorer.exe", ApkKutusuKlasoru()); } catch { } };
+        sag.Controls.Add(bGetir);
+        sag.Controls.Add(bAc);
+        kart.Controls.Add(sag);
+        yer.Controls.Add(kart, 0, 0);
+
+        lvRoot = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lvRoot.Columns.Add("Root Yöneticisi", 150);
+        lvRoot.Columns.Add("Sürüm", 170);
+        lvRoot.Columns.Add("Tarih", 110);
+        lvRoot.Columns.Add("APK", 280);
+        lvRoot.DoubleClick += delegate { RootIndir(); };
+        yer.Controls.Add(lvRoot, 0, 1);
+
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
+        var bIndir = new VurguButon { Text = "Seçileni indir", Width = 130 };
+        bIndir.Click += delegate { RootIndir(); };
+        alt.Controls.Add(bIndir);
+        alt.Controls.Add(new Label { Text = "Not: Son sürüm her telefonun boot imajıyla uyumlu olmayabilir - listeden eski sürüm seçebilirsin.", Font = Tema.FontKucuk, AutoSize = true, Margin = new Padding(10, 8, 0, 0), Tag = "alt" });
+        yer.Controls.Add(alt, 0, 2);
+    }
+
+    void RootCihazBilgi()
+    {
+        if (lblRootCihaz == null) return;
+        if (secilen == null) { lblRootCihaz.Text = "Cihaz seçilmedi."; return; }
+        var paketler = RunAdb("-s", secilen.Serial, "shell", "pm list packages");
+        var eslesen = paketler.Where(x => x.Contains("kernelsu") || x.Contains("magisk") || x.Contains("apatch") || x.Contains("ksunext"))
+            .Select(x => x.Replace("package:", "").Trim()).Distinct().ToList();
+        string metin = "Cihaz: " + secilen.Serial + "   ·   Yüklü root yöneticisi: " + (eslesen.Count == 0 ? "yok" : string.Join(", ", eslesen.ToArray()));
+        if (eslesen.Count > 0)
+        {
+            var d = RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + eslesen[0]);
+            var vm = d.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.StartsWith("versionName="));
+            if (vm != null) metin += "   (" + vm + ")";
+        }
+        lblRootCihaz.Text = metin;
+    }
+
+    void RootSurumleriGetir()
+    {
+        if (lvRoot == null) return;
+        Cursor = Cursors.WaitCursor;
+        rootSurumler = new List<RootSurum>();
+        try
+        {
+            for (int i = 0; i < rootProjeler.GetLength(0); i++)
+            {
+                string proje = rootProjeler[i, 0];
+                string depo = rootProjeler[i, 1];
+                string json = HttpGetTarayici("https://api.github.com/repos/" + depo + "/releases?per_page=15");
+                if (json == null) { Log("Sürümler alınamadı: " + depo); continue; }
+                List<Dictionary<string, object>> liste;
+                try { liste = new JavaScriptSerializer().Deserialize<List<Dictionary<string, object>>>(json); }
+                catch { continue; }
+                foreach (var rel in liste)
+                {
+                    object v;
+                    string etiket = rel.TryGetValue("tag_name", out v) && v != null ? v.ToString() : "?";
+                    DateTime tarih = DateTime.MinValue;
+                    if (rel.TryGetValue("published_at", out v) && v != null) DateTime.TryParse(v.ToString(), out tarih);
+                    IEnumerable assets = rel.TryGetValue("assets", out v) ? v as IEnumerable : null;
+                    if (assets == null) continue;
+                    foreach (var a in assets)
+                    {
+                        var aa = a as Dictionary<string, object>;
+                        if (aa == null) continue;
+                        object nm, du;
+                        if (!aa.TryGetValue("name", out nm) || !aa.TryGetValue("browser_download_url", out du) || nm == null || du == null) continue;
+                        string ad = nm.ToString();
+                        if (!ad.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (ad.IndexOf("debug", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        rootSurumler.Add(new RootSurum { Proje = proje, Depo = depo, Etiket = etiket, Tarih = tarih, ApkAd = ad, ApkUrl = du.ToString() });
+                        break;
+                    }
+                }
+            }
+        }
+        finally { Cursor = Cursors.Default; }
+        rootSurumler = rootSurumler.OrderBy(x => x.Proje).ThenByDescending(x => x.Tarih).ToList();
+        RootListeDoldur();
+        Log("Root sürümleri: " + rootSurumler.Count + " kayıt listelendi.");
+    }
+
+    void RootListeDoldur()
+    {
+        if (lvRoot == null) return;
+        lvRoot.BeginUpdate();
+        lvRoot.Items.Clear();
+        foreach (var r in rootSurumler)
+        {
+            var it = new ListViewItem(r.Proje);
+            it.SubItems.Add(r.Etiket);
+            it.SubItems.Add(r.Tarih > DateTime.MinValue ? r.Tarih.ToString("dd.MM.yyyy") : "-");
+            it.SubItems.Add(r.ApkAd);
+            it.Tag = r;
+            lvRoot.Items.Add(it);
+        }
+        lvRoot.EndUpdate();
+    }
+
+    void RootIndir()
+    {
+        if (lvRoot == null || lvRoot.SelectedItems.Count == 0) { Toast("Listeden bir sürüm seçin.", Tema.Uyari); return; }
+        var r = lvRoot.SelectedItems[0].Tag as RootSurum;
+        if (r == null) return;
+        string klasor = ApkKutusuKlasoru();
+        Directory.CreateDirectory(klasor);
+        string hedef = Path.Combine(klasor, r.ApkAd);
+        if (File.Exists(hedef) && MessageBox.Show("Zaten var:\n" + hedef + "\n\nÜzerine indirilsin mi?", "İndir", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "GSMTuner");
+                wc.DownloadFile(r.ApkUrl, hedef);
+            }
+            Log("İndirildi: " + hedef);
+            Toast("İndirildi: " + r.ApkAd, Tema.Basari);
+        }
+        catch (Exception ex) { Toast("İndirme hatası: " + ex.Message, Tema.Hata); Log("İndirme hatası: " + ex.Message); }
+        finally { Cursor = Cursors.Default; }
     }
 }
