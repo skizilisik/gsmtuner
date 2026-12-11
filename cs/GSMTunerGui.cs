@@ -1304,6 +1304,16 @@ partial class MainForm : Form
         bool adbHata = cikti.Any(x => x.StartsWith("adb: error") || x.Contains("error: device"));
         bool bad = adbHata || Regex.IsMatch(text, "Error|Exception|Failure|Unknown package|does not exist|not found|denied");
         if (bad && text.Length == 0) text = "adb hata döndürdü";
+        // Izin hatasi: root varsa su ile yeniden dene (ör. MIUI settings put)
+        if (bad && Regex.IsMatch(text, "permission|denied", RegexOptions.IgnoreCase))
+        {
+            var suCikti = RunAdb("-s", secilen.Serial, "shell", SuKomut(cmd));
+            string suText = string.Join("\n", suCikti).Trim();
+            bool suBad = suCikti.Any(x => x.StartsWith("adb: error"))
+                || Regex.IsMatch(suText, "Error|Exception|Failure|denied|not found", RegexOptions.IgnoreCase);
+            if (!suBad) return new Sonuc { Ok = true, Text = suText };
+            text = text + Environment.NewLine + "[root denemesi]: " + suText;
+        }
         return new Sonuc { Ok = !bad, Text = text };
     }
 
@@ -1801,6 +1811,8 @@ partial class MainForm : Form
         Yedekle("yazi_boyutu");
         var r = Invoke("settings put system font_scale " + gir);
         Log(r.Ok ? "Yazı ölçeği " + gir + " yapıldı." : "HATA: " + r.Text);
+        if (!r.Ok && MessageBox.Show("Cihaz yazma iznini reddetti (MIUI kısıtı olabilir).\n\nTelefonun kendi yazı boyutu ayarlarını açayım mı?", "İzin reddedildi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            AyarlarEkraniAc("font");
     }
 
     void AodDress(bool aod)

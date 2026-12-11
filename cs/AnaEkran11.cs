@@ -5283,11 +5283,14 @@ partial class MainForm
             Log("Animasyon yedeği alınamadı: " + ex.Message);
             if (MessageBox.Show("Yedek alınamadı. Yine de devam edilsin mi?", "Uyarı", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         }
-        Invoke("settings put global window_animation_scale " + deger);
-        Invoke("settings put global transition_animation_scale " + deger);
-        Invoke("settings put global animator_duration_scale " + deger);
-        Log("Animasyon ölçeği: " + deger + "x");
-        Toast("Animasyon ölçeği " + deger + "x yapıldı.", Tema.Basari);
+        var r1 = Invoke("settings put global window_animation_scale " + deger);
+        var r2 = Invoke("settings put global transition_animation_scale " + deger);
+        var r3 = Invoke("settings put global animator_duration_scale " + deger);
+        bool hepsi = r1.Ok && r2.Ok && r3.Ok;
+        Log(hepsi ? "Animasyon ölçeği: " + deger + "x" : "HATA: animasyon ayarı uygulanamadı - " + r1.Text);
+        Toast(hepsi ? "Animasyon ölçeği " + deger + "x yapıldı." : "Animasyon ayarı uygulanamadı.", hepsi ? Tema.Basari : Tema.Uyari);
+        if (!hepsi && MessageBox.Show("Animasyon ayarı uygulanamadı. Geliştirici seçeneklerini açayım mı?", "İzin reddedildi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            AyarlarEkraniAc("anim");
     }
 
     // APK/APKS dosyasindan uygulama ikonunu cikar (ARSC cozumleyici ile)
