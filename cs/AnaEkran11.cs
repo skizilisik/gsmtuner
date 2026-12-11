@@ -485,7 +485,7 @@ partial class MainForm
         if (ad == "recovery") RecoveryTara(true);
         if (ad == "bootloader") BootDurumOku();
         if (ad == "bolumler") BolumleriYukle();
-        if (ad == "dosyalar") { dosyaYol = "/sdcard"; DosyaListele(); }
+        if (ad == "dosyalar") DosyaBaslat();
         if (ad == "rootaraclari") RootCihazBilgi();
     }
 
@@ -4707,10 +4707,10 @@ partial class MainForm
         return i > 0 ? ad.Substring(i + 1) : "";
     }
 
-    void DosyaListele()
+    int DosyaListele()
     {
-        if (lvDosyalar == null) return;
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (lvDosyalar == null) return 0;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return 0; }
         if (txtDosyaYol != null) txtDosyaYol.Text = dosyaYol;
         Cursor = Cursors.WaitCursor;
         try
@@ -4764,8 +4764,24 @@ partial class MainForm
             }
             lvDosyalar.EndUpdate();
             Log("Dosyalar: " + dosyaYol + " (" + (lvDosyalar.Items.Count - 1) + " öğe)");
+            return lvDosyalar.Items.Count - 1;
         }
         finally { Cursor = Cursors.Default; }
+    }
+
+    // Dosya yoneticisini baslat: ilk dolu depolama yolunu sec
+    void DosyaBaslat()
+    {
+        if (secilen == null) { DosyaListele(); return; }
+        foreach (var aday in new string[] { "/sdcard", "/storage/emulated/0", "/data/media/0", "/external_sd" })
+        {
+            dosyaYol = aday;
+            int adet = DosyaListele();
+            if (adet > 0) { Log("Dosya Yöneticisi: " + aday + " açıldı (" + adet + " öğe)."); return; }
+        }
+        dosyaYol = "/";
+        DosyaListele();
+        Log("Dosya Yöneticisi: depolama boş/bağlı değil, kök dizin açıldı.");
     }
 
     string DosyaUstYolu()
