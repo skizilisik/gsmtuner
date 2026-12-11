@@ -1253,6 +1253,10 @@ partial class MainForm
         var p = ekranlar["araclar"];
         var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
         p.Controls.Add(akis);
+        aracIpucu = new ToolTip();
+        aracIpucu.AutoPopDelay = 15000;
+        aracIpucu.InitialDelay = 400;
+        aracIpucu.ReshowDelay = 100;
 
         // Son Hizli Temizlik geri alinabilir bildirimi
         hizliBildirim = new KartPanel { Width = 760, Height = 62, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Visible = false };
@@ -1269,39 +1273,40 @@ partial class MainForm
         hizliBildirim.Controls.Add(bKapat);
         akis.Controls.Add(hizliBildirim);
 
-        AracKarti(akis, Tema.IkonTamam, "Hızlı Temizlik", "Reklam paketleri + DNS engelleme + animasyon hızlandırma.", delegate { HizliTemizlik(); });
-        AracKarti(akis, Tema.IkonArac, "Çözünürlük", "Fiziksel ekran modları, fabrika/aktif değer.", delegate { CozunurlukDialog(); });
-        AracKarti(akis, Tema.IkonAyar, "Yazı boyutu", "Sistem yazı ölçeğini ayarla.", delegate { YaziDialog(); });
-        AracKarti(akis, Tema.IkonUygulama, "AOD aç/kapat", "Always On Display paketini değiştir.", delegate { AodDress(true); });
-        AracKarti(akis, Tema.IkonUygulama, "Dressroom aç/kapat", "Tema/duvar kağıdı servisini değiştir.", delegate { AodDress(false); });
-        AracKarti(akis, Tema.IkonCihaz, "Cihaz Durumu", "Boot durumunu ve modu kontrol et.", delegate { CihazDurumu(); });
-        AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Normal / Recovery / Download / Fastboot.", delegate { YenidenBaslatMenu(); });
-        AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Aç/kapat: tıklayınca mevcut durum tersine döner (özel DNS).", delegate { DnsToggle(); });
-        AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "Recovery modunda adb backup.", delegate { KurtarmaYedekle(); });
-        AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache sil.", delegate { KurtarmaCacheTemizle(); });
-        AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG dosyasını /sdcard altına gönder.", delegate { KurtarmaDosyaYukle(); });
-        AracKarti(akis, Tema.IkonPaket, "Uygulamalar (APK)", "Kurulu uygulamaları gör, APK yedekle.", delegate { Uygulamalar(); });
-        AracKarti(akis, Tema.IkonHesap, "Hesaplar", "Hesap listesi, DB yedekle/geri yükle.", delegate { Hesaplar(); });
-        AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Telefonun test/diagnostik kodlarını aç.", delegate { GizliKodlar(); });
-        AracKarti(akis, Tema.IkonUygulama, "Ekran görüntüsü al", "Telefonun ekranını PNG olarak kaydet.", delegate { EkranGoruntusu(); });
-        AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "scrcpy kuruluysa ekranı yansıt.", delegate { ScrcpyCalistir(); });
-        AracKarti(akis, Tema.IkonCihaz, "Firmware bilgisi sorgula", "Samsung FUS'tan en son firmware sürümünü sor.", delegate { FirmwareBilgi(); });
-        AracKarti(akis, Tema.IkonDosya, "samfw.com'da firmware ara", "Model/CSC için firmware sitesini tarayıcıda aç.", delegate { FirmwareSiteAc(); });
-        AracKarti(akis, Tema.IkonYenile, "Animasyonları kapat (0x)", "Arayüz animasyonlarını kapat - daha hızlı his.", delegate { AnimasyonAyarla(0); });
-        AracKarti(akis, Tema.IkonYenile, "Animasyonları hızlandır (0.5x)", "Animasyonları yarım hıza al.", delegate { AnimasyonAyarla(0.5); });
-        AracKarti(akis, Tema.IkonYenile, "Animasyonları fabrikaya döndür (1x)", "Varsayılan animasyon hızı.", delegate { AnimasyonAyarla(1); });
+        AracKarti(akis, Tema.IkonTamam, "Hızlı Temizlik", "Önizleme gösterir; onaylarsan reklam paketlerini kapatır, DNS engellemeyi açar, animasyonları 0.5x yapar. Geri alınabilir.", delegate { HizliTemizlik(); });
+        AracKarti(akis, Tema.IkonArac, "Çözünürlük", "Fabrika ve aktif çözünürlüğü gösterir; panel/ölçek modunu seçip uygular (wm size + density).", delegate { CozunurlukDialog(); });
+        AracKarti(akis, Tema.IkonAyar, "Yazı boyutu", "Sistem yazı ölçeğini seçerek uygular (font_scale).", delegate { YaziDialog(); });
+        AracKarti(akis, Tema.IkonUygulama, "AOD aç/kapat", "AOD paketini açar/kapatır. Kapalıyken Always On Display çalışmaz.", delegate { AodDress(true); });
+        AracKarti(akis, Tema.IkonUygulama, "Dressroom aç/kapat", "Dressroom (tema/duvar kağıdı) servisini açar/kapatır. Kapalıyken tema değiştirilemez.", delegate { AodDress(false); });
+        AracKarti(akis, Tema.IkonCihaz, "Cihaz Durumu", "Telefonun normal / recovery / download / fastboot modunu tespit edip log'a yazar.", delegate { CihazDurumu(); });
+        AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Menü açar: Normal, Recovery, Download, Fastboot ve TWRP eylemleri.", delegate { YenidenBaslatMenu(); });
+        AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Mevcut özel DNS durumunu gösterir; tıklayınca açar (dns.adguard.com) veya kapatır.", delegate { DnsToggle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "TWRP nandroid yedeğini bulup PC'ye çeker (TWRP modu gerekir).", delegate { KurtarmaYedekle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache içeriğini siler.", delegate { KurtarmaCacheTemizle(); });
+        AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG seçer; IMG ise boot/recovery hedefini sorar, /sdcard/Download'a gönderir.", delegate { KurtarmaDosyaYukle(); });
+        AracKarti(akis, Tema.IkonPaket, "Uygulamalar (APK)", "Kurulu uygulamalar: APK/veri yedekle, ikonlar, detay, toplu yedek.", delegate { Uygulamalar(); });
+        AracKarti(akis, Tema.IkonHesap, "Hesaplar", "Hesap listesi; root ile hesap veritabanını yedekle/geri yükle.", delegate { Hesaplar(); });
+        AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Test/diagnostik kodlarını (ör. *#0*#) telefonun arama ekranına gönderir.", delegate { GizliKodlar(); });
+        AracKarti(akis, Tema.IkonUygulama, "Ekran görüntüsü al", "Ekranı PNG olarak kaydeder ve açar.", delegate { EkranGoruntusu(); });
+        AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "Telefon ekranını PC'de gösterir/kontrol eder (projede scrcpy hazır).", delegate { ScrcpyCalistir(); });
+        AracKarti(akis, Tema.IkonCihaz, "Firmware bilgisi sorgula", "FUS'tan son firmware sürümünü sorgular (ağ erişimi gerekir).", delegate { FirmwareBilgi(); });
+        AracKarti(akis, Tema.IkonDosya, "samfw.com'da firmware ara", "Tarayıcıda samfw.com firmware sayfasını açar.", delegate { FirmwareSiteAc(); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları kapat (0x)", "Animasyon ölçeğini 0x yapar (en hızlı, animasyon yok).", delegate { AnimasyonAyarla(0); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları hızlandır (0.5x)", "Animasyon ölçeğini 0.5x yapar (daha çevik his).", delegate { AnimasyonAyarla(0.5); });
+        AracKarti(akis, Tema.IkonYenile, "Animasyonları fabrikaya döndür (1x)", "Animasyon ölçeğini 1x yapar (varsayılan).", delegate { AnimasyonAyarla(1); });
     }
 
     int aracRenkSayac = 0;
     Color[] aracRenkleri = { Tema.Vurgu, Tema.Basari, Tema.Uyari, Tema.Hata, Color.FromArgb(123, 97, 255), Color.FromArgb(0, 150, 136) };
+    ToolTip aracIpucu;
 
     void AracKarti(FlowLayoutPanel pnl, string ikon, string baslik, string aciklama, Action islem)
     {
         Color renk = aracRenkleri[aracRenkSayac++ % aracRenkleri.Length];
-        var kart = new KartPanel { Width = 246, Height = 112, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Cursor = Cursors.Hand };
+        var kart = new KartPanel { Width = 246, Height = 126, Margin = new Padding(0, 0, 10, 10), BackColor = Tema.Yuzey, Cursor = Cursors.Hand };
         var lIkon = new Label { Text = ikon, Font = Tema.FontIkon, AutoSize = true, Location = new Point(14, 14), ForeColor = renk, BackColor = Color.Transparent };
         var lBas = new Label { Text = baslik, Font = Tema.FontAltBaslik, AutoSize = false, Width = 210, Height = 20, Location = new Point(44, 12), AutoEllipsis = true, BackColor = Color.Transparent };
-        var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 40, Location = new Point(14, 44), Tag = "alt", BackColor = Color.Transparent };
+        var lAck = new Label { Text = aciklama, Font = Tema.FontKucuk, AutoSize = false, Width = 214, Height = 60, Location = new Point(14, 44), Tag = "alt", BackColor = Color.Transparent };
         kart.Controls.Add(lIkon);
         kart.Controls.Add(lBas);
         kart.Controls.Add(lAck);
@@ -1318,7 +1323,9 @@ partial class MainForm
         {
             k.Cursor = Cursors.Hand;
             k.Click += delegate { tikla(); };
+            if (aracIpucu != null) aracIpucu.SetToolTip(k, aciklama);
         }
+        if (aracIpucu != null) aracIpucu.SetToolTip(kart, aciklama);
         pnl.Controls.Add(kart);
     }
 
