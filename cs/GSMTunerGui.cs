@@ -1787,9 +1787,41 @@ partial class MainForm : Form
     void KurtarmaYedekle()
     {
         if (secilen == null) { Log("Önce cihaz seçin."); return; }
-        if (MessageBox.Show("TWRP modunda yedekleme yapılsın mı? (adb backup)", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string mod = CihazModu();
+        if (mod.IndexOf("TWRP", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            Log("TWRP: Yedekle - cihaz TWRP modunda değil (" + mod + ").");
+            if (MessageBox.Show("Cihaz TWRP modunda değil.\n\nBölüm (partition) yedeği için Bölümler ekranı kullanılabilir.\n\nYine de eski 'adb backup' yöntemi denensin mi?", "TWRP Yedek", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                EskiAdbBackup();
+            return;
+        }
+        // TWRP'nin Backup menüsünden alınmış nandroid yedeklerini bul
+        var liste = RunAdb("-s", secilen.Serial, "shell", "find /sdcard/TWRP/BACKUPS -maxdepth 2 -type d")
+            .Select(x => (x ?? "").Trim())
+            .Where(x => x.StartsWith("/sdcard/TWRP/BACKUPS/") && x.Split('/').Length >= 6)
+            .ToList();
+        if (liste.Count == 0)
+        {
+            Log("TWRP nandroid yedeği bulunamadı. TWRP > Backup menüsünden yedek alın.");
+            Toast("TWRP'de yedek bulunamadı - Backup menüsünden alın.", Tema.Uyari);
+            return;
+        }
+        string son = liste.OrderByDescending(x => x).First();
+        if (MessageBox.Show("En son TWRP yedeği PC'ye çekilsin mi?\n\n" + son, "TWRP Yedek", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string hedef = Path.Combine(KOK, "yedek", "twrp_" + Path.GetFileName(son.TrimEnd('/')) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+        Directory.CreateDirectory(hedef);
+        Cursor = Cursors.WaitCursor;
+        RunAdb("-s", secilen.Serial, "pull", son, hedef);
+        Cursor = Cursors.Default;
+        Log("TWRP yedeği PC'ye çekildi: " + hedef);
+        Toast("TWRP yedeği çekildi.", Tema.Basari);
+    }
+
+    void EskiAdbBackup()
+    {
+        if (MessageBox.Show("adb backup (eski yöntem) çalıştırılsın mı?\n\nNot: Android 12+ ve çoğu cihazda desteklenmez; .ab dosyası telefonda /sdcard'da kalır.", "adb backup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         RunAdb("-s", secilen.Serial, "backup", "-apk", "-shared", "-all", "-f", "/sdcard/GSMTuner_TWRP_backup.ab");
-        Log("TWRP modunda yedekleme komutu gönderildi: /sdcard/GSMTuner_TWRP_backup.ab");
+        Log("adb backup komutu gönderildi: /sdcard/GSMTuner_TWRP_backup.ab");
     }
 
     void KurtarmaCacheTemizle()
