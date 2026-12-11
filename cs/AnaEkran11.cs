@@ -5884,11 +5884,13 @@ partial class MainForm
             if (r.Ok) { paketOk++; e.On = false; e.Hedef = false; e.Durum = "kapalı"; }
             else paketHata++;
         }
-        Invoke("settings put global private_dns_mode hostname");
-        Invoke("settings put global private_dns_specifier dns.adguard.com");
-        Invoke("settings put global window_animation_scale 0.5");
-        Invoke("settings put global transition_animation_scale 0.5");
-        Invoke("settings put global animator_duration_scale 0.5");
+        var rD1 = Invoke("settings put global private_dns_mode hostname");
+        var rD2 = Invoke("settings put global private_dns_specifier dns.adguard.com");
+        var rA1 = Invoke("settings put global window_animation_scale 0.5");
+        var rA2 = Invoke("settings put global transition_animation_scale 0.5");
+        var rA3 = Invoke("settings put global animator_duration_scale 0.5");
+        bool dnsOk = rD1.Ok && rD2.Ok;
+        bool animOk = rA1.Ok && rA2.Ok && rA3.Ok;
 
         IslemKaydet(new IslemKaydi
         {
@@ -5898,11 +5900,18 @@ partial class MainForm
             Tur = "hizli_temizlik",
             Onceki = "paketler=" + string.Join(",", reklamlar.Select(x => x.PkgName).ToArray()) +
                      ";dns_mode=" + dnsMod + ";dns_host=" + dnsHost + ";anim1=" + a1 + ";anim2=" + a2 + ";anim3=" + a3,
-            Sonraki = "dns_mode=hostname;dns_host=dns.adguard.com;anim1=0.5;anim2=0.5;anim3=0.5",
-            Durum = "Paket " + paketOk + " kapalı, " + paketHata + " hatalı; DNS açık; animasyon 0.5x"
+            Sonraki = "dns_mode=" + (dnsOk ? "hostname" : dnsMod) + ";dns_host=" + (dnsOk ? "dns.adguard.com" : dnsHost) +
+                      ";anim1=" + (animOk ? "0.5" : a1) + ";anim2=" + (animOk ? "0.5" : a2) + ";anim3=" + (animOk ? "0.5" : a3),
+            Durum = "Paket " + paketOk + " kapalı, " + paketHata + " hatalı; DNS " + (dnsOk ? "açık" : "UYGULANAMADI") + "; animasyon " + (animOk ? "0.5x" : "UYGULANAMADI")
         });
         PaketleriDoldur();
-        Toast("Hızlı Temizlik tamam: " + paketOk + " paket kapalı, DNS açık, animasyon 0.5x", Tema.Basari);
+        Toast("Hızlı Temizlik: " + paketOk + " paket kapalı · DNS " + (dnsOk ? "açık" : "uygulanamadı") + " · animasyon " + (animOk ? "0.5x" : "uygulanamadı"),
+            dnsOk && animOk ? Tema.Basari : Tema.Uyari);
+        if (!dnsOk || !animOk)
+        {
+            if (MessageBox.Show("Bazı ayarlar yazılamadı (cihaz izni). Telefondaki ilgili ayar ekranı açılsın mı?", "İzin reddedildi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                AyarlarEkraniAc(!dnsOk ? "dns" : "anim");
+        }
         HizliBildirimiGuncelle();
     }
 
