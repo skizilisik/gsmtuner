@@ -5945,7 +5945,7 @@ partial class MainForm
         var f = new Form
         {
             Text = "Hızlı Temizlik - Önizleme",
-            Width = 560,
+            Width = 640,
             Height = 320,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -5957,18 +5957,24 @@ partial class MainForm
         };
         var tb = new TextBox
         {
-            Left = 14, Top = 14, Width = 516, Height = 190, Multiline = true, ReadOnly = true,
+            Left = 14, Top = 14, Width = 596, Height = 190, Multiline = true, ReadOnly = true,
             Font = Tema.FontMono, BorderStyle = BorderStyle.FixedSingle,
             BackColor = Tema.Yuzey, ForeColor = Tema.Metin,
-            Text = metin
+            Text = metin, TabStop = false
         };
-        var ok = new VurguButon { Text = "Uygula", Left = 330, Top = 220, Width = 100, Height = 32, DialogResult = DialogResult.OK };
-        var ipt = new IkincilButon { Text = "İptal", Left = 440, Top = 220, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        var ok = new VurguButon { Text = "Uygula", Left = 410, Top = 220, Width = 100, Height = 32, DialogResult = DialogResult.OK };
+        var ipt = new IkincilButon { Text = "İptal", Left = 520, Top = 220, Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
         f.Controls.Add(tb);
         f.Controls.Add(ok);
         f.Controls.Add(ipt);
         f.AcceptButton = ok;
         f.CancelButton = ipt;
+        f.Shown += delegate
+        {
+            ok.Focus();
+            tb.SelectionStart = 0;
+            tb.SelectionLength = 0;
+        };
         return f.ShowDialog(this) == DialogResult.OK;
     }
 
