@@ -1667,10 +1667,14 @@ partial class MainForm : Form
         double.TryParse(cur.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out curD);
         double secim = curD;
 
+        var fontCip = new Font("Segoe UI", 9f);
+        int en = olcekler.Max(o => Tema.CipGenisligi(o + "   (mevcut)", fontCip));
+        int istemci = 14 + en + 14 + 210 + 14;
+
         var f = new Form
         {
             Text = "Yazı Boyutu",
-            Width = 560,
+            Width = istemci + 16,
             Height = 360,
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -1681,8 +1685,8 @@ partial class MainForm : Form
             ForeColor = Tema.Metin
         };
         var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(14, 10, 14, 6) };
-        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, en));
+        yer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
@@ -1708,7 +1712,7 @@ partial class MainForm : Form
         foreach (var o in olcekler)
         {
             double ov = double.Parse(o.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            var c = new Cip { Text = o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""), Width = 280, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft };
+            var c = new Cip { Text = o + (Math.Abs(ov - curD) < 0.001 ? "   (mevcut)" : ""), Width = en, Height = 32, Margin = new Padding(0, 0, 0, 6), Aktif = Math.Abs(ov - curD) < 0.001, TextAlign = ContentAlignment.MiddleLeft, Font = fontCip };
             c.Padding = new Padding(10, 0, 0, 0);
             c.Temala();
             c.Click += delegate
@@ -1755,6 +1759,7 @@ partial class MainForm : Form
         };
         f.AcceptButton = ok;
         f.CancelButton = ipt;
+        f.Height = 49 + 38 + olcekler.Count * 38 + 54;
         if (f.ShowDialog() != DialogResult.OK) return;
         string gir = secim.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
         Yedekle("yazi_boyutu");
