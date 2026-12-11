@@ -292,7 +292,7 @@ partial class MainForm
         MenuEkle(menu, "bootloader", "Bootloader");
         MenuEkle(menu, "bolumler", "Bölümler");
         MenuEkle(menu, "terminal", "Terminal / Logcat");
-        MenuEkle(menu, "dosyalar", "Dosyalar");
+        MenuEkle(menu, "dosyalar", "Dosya Gezgini");
         MenuEkle(menu, "rootaraclari", "Root Araçları");
         MenuEkle(menu, "yedekler", "Yedek Yönetimi");
         MenuEkle(menu, "islemler", "İşlem Geçmişi");
@@ -490,7 +490,7 @@ partial class MainForm
             else if (ad == "bootloader") baslik = "Bootloader";
             else if (ad == "bolumler") baslik = "Bölümler";
             else if (ad == "terminal") baslik = "Terminal / Logcat";
-            else if (ad == "dosyalar") baslik = "Dosya Yöneticisi";
+            else if (ad == "dosyalar") baslik = "Dosya Gezgini";
             else if (ad == "rootaraclari") baslik = "Root Araçları";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
@@ -4777,7 +4777,7 @@ partial class MainForm
         p.Controls.Add(yer);
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
-        kart.Controls.Add(new Label { Text = "Dosya Yöneticisi", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
+        kart.Controls.Add(new Label { Text = "Dosya Gezgini", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
         txtDosyaYol = new TextBox { Left = 14, Top = 36, Width = 420, Font = Tema.FontMono };
         txtDosyaYol.Text = dosyaYol;
         var bGit = new IkincilButon { Text = "Git", Width = 70, Height = 26, Left = 444, Top = 35 };
@@ -4912,11 +4912,11 @@ partial class MainForm
         {
             dosyaYol = aday;
             int adet = DosyaListele();
-            if (adet > 0) { Log("Dosya Yöneticisi: " + aday + " açıldı (" + adet + " öğe)."); return; }
+            if (adet > 0) { Log("Dosya Gezgini: " + aday + " açıldı (" + adet + " öğe)."); return; }
         }
         dosyaYol = "/";
         DosyaListele();
-        Log("Dosya Yöneticisi: depolama boş/bağlı değil, kök dizin açıldı.");
+        Log("Dosya Gezgini: depolama boş/bağlı değil, kök dizin açıldı.");
     }
 
     string DosyaUstYolu()
