@@ -215,6 +215,36 @@ partial class MainForm
         OdinLog("Cihaz zamanında açılmadı - hedef moda geçilemedi.");
     }
 
+    // Bölüm adı seçtirme diyaloğu
+    string BolumSecDialog(List<string> adlar)
+    {
+        var f = new Form
+        {
+            Text = "Hedef Bölüm",
+            Width = 420,
+            Height = 130,
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin,
+            ShowIcon = false
+        };
+        var cb = new ComboBox { Left = 12, Top = 12, Width = 380, DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (var a in adlar) cb.Items.Add(a);
+        if (cb.Items.Count > 0) cb.SelectedIndex = 0;
+        var ok = new Button { Text = "Tamam", Left = 230, Top = 48, Width = 75, DialogResult = DialogResult.OK };
+        var ipt = new Button { Text = "İptal", Left = 315, Top = 48, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(cb);
+        f.Controls.Add(ok);
+        f.Controls.Add(ipt);
+        f.AcceptButton = ok;
+        f.CancelButton = ipt;
+        return f.ShowDialog(this) == DialogResult.OK ? cb.SelectedItem as string : null;
+    }
+
     // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
     void OdinImgYaz()
     {
@@ -232,9 +262,9 @@ partial class MainForm
         if (hedef == null)
         {
             var adlar = sonPit.Where(x => x.MpartitionName != null).Select(x => x.MpartitionName).OrderBy(x => x).ToList();
-            int idx = SecenekDialog("Hedef bölüm", "IMG: " + Path.GetFileName(ofd.FileName) + "\nHangi bölüme yazılacak?", adlar, 0);
-            if (idx < 0) return;
-            hedef = sonPit.First(x => x.MpartitionName == adlar[idx]);
+            string secilenAd = BolumSecDialog(adlar);
+            if (secilenAd == null) return;
+            hedef = sonPit.First(x => x.MpartitionName == secilenAd);
         }
         string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + Path.GetFileName(ofd.FileName) + "  ->  " + hedef.MpartitionName + "\n\nYazmayı onaylamak için YAZ yazın:", "Son onay", "");
         if (onay == null || onay.Trim().ToUpperInvariant() != "YAZ") { OdinLog("Yazma iptal edildi."); return; }
