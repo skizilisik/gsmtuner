@@ -566,7 +566,7 @@ partial class MainForm
     {
         var p = ekranlar["paketler"];
         var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         p.Controls.Add(yer);
 
