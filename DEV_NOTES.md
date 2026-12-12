@@ -1,144 +1,110 @@
-# GSMTuner 1.1 - Geliştirme Devir Notları
+# GSMTuner - Development Handoff Notes
 
-Son güncelleme: 10.12.2026
-Bu not, projeyi **başka bir PC'de** (OpenCode kurulu) sorunsuz devam ettirebilmen için gereken her şeyi içerir.
+Last update: 12.12.2026
+These notes contain everything needed to continue development on **another PC** (with OpenCode installed).
 
 ---
 
-## 1. Genel Bakış
+## 1. Overview
 
-- **Ne:** Samsung/Android telefonlar için Windows GUI aracı (adb tabanlı): paket yönetimi, APK/veri yedekleme, APK düzenleme, recovery/bootloader işlemleri, bölüm yedekleme, terminal, dosya yöneticisi.
-- **Dil/teknoloji:** C# 5 (WinForms), .NET Framework 4.x. `csc.exe` ile derlenir (Visual Studio GEREKMEZ).
-- **Ana çıktı:** `GSMTunerGUI.exe` (tek dosya, ~440 KB) + yanındaki veri/araç dosyaları.
-- **Platform:** Windows (PowerShell 5.1), en az Win10 önerilir (Segoe MDL2 ikonları, tar.exe).
+- **What:** Windows GUI tool for Samsung/Android phones (adb-based): package management, APK/data backup, APK editing, recovery/bootloader operations, partition backup, terminal, file manager, Download-mode (Odin) tools.
+- **Stack:** C# 5 (WinForms), .NET Framework 4.x. Built with `csc.exe` (no Visual Studio required).
+- **Main output:** `GSMTunerGUI.exe` (single file) plus the data/tool files next to it.
+- **Platform:** Windows (PowerShell 5.1), Windows 10+ recommended.
+- **License:** GPL-3.0 (see `LICENSE`).
 
-## 2. Klasör Yapısı (surum1-1)
+## 2. Folder layout (surum1-1)
 
 ```
 surum1-1\
-  GSMTunerGUI.exe        <- derlenmiş uygulama
-  build.ps1              <- taşınabilir derleme betiği (BU dosyayı kullan)
-  icon.ico              <- uygulama ikonu (exe'ye gömülür)
-  device_db.json  <- yerel cihaz kayıtları (model -> kod adı, profiller)
-  CHANGELOG.md               <- kronolojik değişiklik günlüğü
-  ROADMAP.md       <- eksik özellikler / yol haritası
-  HEIMDALL_PLAN.md       <- Odin'siz flash sürücü planı
-  DEV_NOTES.md         <- bu dosya
+  GSMTunerGUI.exe         <- compiled app (gitignored)
+  build.ps1               <- portable build script (USE THIS)
+  icon.ico                <- app icon (embedded into the exe)
+  device_db.json          <- local device records (gitignored; example: device_db.example.json)
+  CHANGELOG.md            <- chronological change log (older entries in Turkish)
+  ROADMAP.md              <- remaining features / roadmap
+  ODIN_PLAN.md            <- Download-mode integration plan
+  HEIMDALL_PLAN.md        <- Heimdall driver plan
+  DEV_NOTES.md            <- this file
   cs\
-    GSMTunerGui.cs       <- ÇEKİRDEK: adb, MainForm(partial), AppForm, HesapForm, GuiDb, GuiProgram
-    AnaEkran11.cs        <- MainForm(partial): 1.1 arayüzü, ekranlar, tüm yeni modüller
-    Tema.cs              <- tema renkleri, özel kontroller (KartPanel, Rozet, Cip, PilKontrol...)
-    Etki.cs              <- paket etki analizi (risk seviyesi, servisler, geri alma)
-    ApkAnaliz.cs         <- APK analizi: AXML manifest okuyucu, izin/model, reklam SDK tespiti
-    Catalogs.cs          <- 144 paketlik katalog (Samsung/Xiaomi/Huawei/Yeni)
+    GSMTunerGui.cs        <- CORE: adb, MainForm (partial), AppForm, HesapForm, GuiDb, GuiProgram
+    AnaEkran11.cs         <- MainForm (partial): 1.1 UI, screens, all newer modules
+    Tema.cs               <- theme colors, custom controls
+    Etki.cs               <- package impact analysis
+    ApkAnaliz.cs          <- APK analysis (AXML manifest, ARSC resolver, DEX scanning)
+    Catalogs.cs           <- 144-package catalog
+    Dil.cs                <- lightweight i18n layer (TR source -> EN dictionary)
+    SurumBilgisi.cs       <- assembly metadata
+    OdinEkrani.cs         <- Download mode (Odin) screen
+    GSMTuner.cs           <- console version (not part of the GUI build)
   apks\
-    APKEditor.jar       <- split APK birleştirme / decode-build
-    apktool.jar         <- smali + kaynak açma/derleme
-    uber-apk-signer.jar <- imzalama (v1/v2/v3)
-    heimdall\           <- Heimdall Suite (Odin'siz Download-mod yazma) + zadig.exe
-  yedek\                 <- (çalışınca oluşur) tüm yedekler
-  recovery\              <- (çalışınca oluşur) indirilen recovery görselleri
-  cache\                 <- (çalışınca oluşur) supported_devices.csv
-  gui_settings.txt        <- (çalışınca oluşur) tema + pencere konumu
-  gsmtuner.log       <- (çalışınca oluşur) log
+    APKEditor.jar  apktool.jar  uber-apk-signer.jar
+    heimdall\  scrcpy\  sharpodin\SharpOdinClient.dll
+  backup\  recovery\  cache\   <- generated at runtime (gitignored)
 ```
 
-> v1 (1.0) karşılaştırma kopyası: `D:\S8\EclipseROM\surum_1_yedek\` (ana kurulum `D:\S8\EclipseROM\` hâlâ v1'dir).
+## 3. New PC setup
 
-## 3. Yeni PC Kurulumu (adım adım)
-
-1. **Windows 10/11** (PowerShell 5.1 hazır).
-2. **.NET Framework 4.x** - Windows'ta hazır gelir. `csc.exe` yolu:
+1. Windows 10/11 with PowerShell 5.1.
+2. .NET Framework 4.x (built into Windows). `csc.exe`:
    `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`
-   (32-bit Windows'ta `Framework` klasörü.)
-3. **Android platform-tools (adb/fastboot)** - PATH'te olmalı:
-   - https://developer.android.com/tools/releases/platform-tools
-   - Örn. `C:\platform-tools` ve ortam değişkenlerine eklenmiş.
-4. **Java (JRE/JDK 17 önerilir)** - APKEditor, apktool ve uber-apk-signer için:
-   - https://adoptium.net (Eclipse Temurin)
-   - `java -version` çalışmalı.
-5. **OpenCode** - proje klasörünü aç, `DEV_NOTES.md` + `CHANGELOG.md`'yi okut, devam.
-6. **Proje klasörünü kopyala** - bu `surum1-1` klasörünü olduğu gibi (apks\ dahil) yeni PC'ye taşı.
-   - Araçlar yeniden inecekse: APKEditor (github.com/REAndroid/APKEditor), apktool (github.com/iBotPeaches/Apktool), uber-apk-signer (github.com/patrickfav/uber-apk-signer), Heimdall (bitbucket.org/benjamin_dobell/heimdall), Zadig (zadig.akeo.ie).
-7. **Derle:**
+3. **Android platform-tools** (`adb`, `fastboot`) in PATH.
+4. **Java 17** (for APKEditor / apktool / uber-apk-signer).
+5. **OpenCode** installed.
+6. Copy the whole `surum1-1` folder (including `apks\`).
+7. Build:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\build.ps1
    ```
-   Beklenen çıktı: `DERLEME HATASIZ`
-8. **Çalıştır:**
-   ```powershell
-   Start-Process .\GSMTunerGUI.exe
-   ```
-   Telefon bağlıysa: Cihazlar > Yenile.
+   Expected: `DERLEME HATASIZ`
+8. Run: `Start-Process .\GSMTunerGUI.exe`
 
-## 4. Derleme Detayı
+## 4. Build details
 
-`build.ps1` şu komutu üretir:
+`build.ps1` calls `csc.exe` with `/target:winexe /codepage:65001 /win32icon:icon.ico /win32manifest:cs\app.manifest` and compiles all `.cs` files in `cs\` that are listed in the script. **When you add a new .cs file, add it to `build.ps1`.**
+
+Close the running app before building (file lock):
+```powershell
+Get-Process GSMTunerGUI -ErrorAction SilentlyContinue | Stop-Process -Force
 ```
-csc.exe /nologo /target:winexe /codepage:65001 /win32icon:icon.ico /out:GSMTunerGUI.exe
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
-  /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll
-  cs\GSMTunerGui.cs cs\Catalogs.cs cs\Tema.cs cs\AnaEkran11.cs cs\Etki.cs cs\ApkAnaliz.cs
-```
-- **Yeni .cs dosyası eklersen `build.ps1`'e de ekle.**
-- `GSMTuner.exe`, `GSMTuner_native.exe`, `GSMTuner.bat/ps1` konsol sürümüdür (farklı kök).
-- Derlemeden önce çalışan `GSMTunerGUI.exe` olmalı, yoksa "dosya başka işlem tarafından kullanılıyor" hatası alırsın:
-  ```powershell
-  Get-Process GSMTunerGUI -ErrorAction SilentlyContinue | Stop-Process -Force
-  ```
 
-## 5. Kaynak Dosya Haritası
+## 5. Architecture notes
 
-| Dosya | İçerik |
-|---|---|
-| `GSMTunerGui.cs` | `GuiDb` (cihaz DB okuma), `HesapForm`, `AppForm` (uygulamalar ekranı: APK/veri yedekleme, bölümler, detay), `MainForm` (partial - adb, cihaz tarama, paketler, bölüm/recovery/dosya/terminal yardımcıları), `GuiProgram.Main` |
-| `AnaEkran11.cs` | `MainForm` (partial) - 1.1 arayüzü: kenar çubuğu, ekranlar (Paketler, Cihazlar, Araçlar, Ayarlar, Uygulamalar, APK Düzenle, APK Kutusu, Recovery, Bootloader, Bölümler, Terminal, Dosyalar), tema, toast, komut paleti, GitHub/TWRP/recovery/firmware yardımcıları |
-| `Tema.cs` | `Tema` (renkler, ayarlar `gui_settings.txt`), özel kontroller: `KartPanel`, `CihazKartPanel`, `PilKontrol`, `VurguButon`, `IkincilButon`, `MenuButon`, `Cip`, `Rozet`, `IpucuKutusu`, `BosDurum` |
-| `Etki.cs` | `Etki.Analiz(GuiEnt)` - paket kapatılırsa risk seviyesi, etkilenecek servisler, geri alma komutu |
-| `ApkAnaliz.cs` | `ApkAnaliz.Incele(yol)` - ZIP içeriği, AXML manifest (paket/sürüm/SDK/izin), DEX reklam/izleyici taraması, GitHub depo tespiti |
-| `Catalogs.cs` | `Katalog.Liste()` - 144 paket (etiket, paket adı, açıklama, risk, grup) |
+- `MainForm` is a **partial class** split across `GSMTunerGui.cs` (core) and `AnaEkran11.cs` (+ `OdinEkrani.cs`).
+- `KOK` = the folder containing the exe. Data files (`device_db.json`, `icon.ico`, `apks\`, `backup\`) are read from there.
+- `secilen` = the active `GuiCihaz`; every adb operation uses its `Serial`.
+- Screens live in the `ekranlar` dictionary; `EkranSec("paketler")` toggles visibility.
+- Language: `Dil.Cevir("Türkçe metin")` returns the English translation when selected; `Dil.Yukle()` runs at startup (saved setting `dil=` in `gui_settings.txt`, otherwise the system language).
 
-### Mimari Notlar
-- `MainForm` **iki dosyaya bölünmüş partial class**: eski çekirdek `GSMTunerGui.cs` + yeni arayüz `AnaEkran11.cs`.
-- `KOK` = exe'nin bulunduğu klasör. `device_db.json`, `icon.ico`, `apks\`, `yedek\` oradan okunur.
-- `secilen` = aktif `GuiCihaz`; tüm işlemler onun `Serial`'i üzerinden adb ile yapılır.
-- Ekranlar `ekranlar` sözlüğünde; `EkranSec("paketler")` görünürlüğü değiştirir.
-- Yerel DB şeması: `{"cihazlar":[{id, ad, modeller[], cihazlar[], vendorlar[], kodlar[], fiziksel, profiller[], seriler[]}], "baglar":[{anahtar, cihazId}]}`.
+## 6. CRITICAL GOTCHAS
 
-## 6. KRİTİK TUZAKLAR (bunları atlarsan bozulur!)
+1. **C# 5 only** (old `csc.exe`): no string interpolation, `?.`, `nameof`, expression-bodied members, pattern matching, tuples, `out var`, local functions.
+2. **Encoding:** all `.cs` files are UTF-8 without BOM. Never use PowerShell `Get-Content`/`Set-Content`; use `[IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)` / `[IO.File]::WriteAllText($p, $t, (New-Object Text.UTF8Encoding($false)))`.
+3. **Never translate logic values:** `"kaldirildi"`, `"açık"`, `"kapalı"`, `"device"`, `"recovery"`, `"offline"`, `"unauthorized"` are compared in code.
+4. Prefer simple adb shell commands; complex quoting through `RunAdb` breaks easily.
+5. When adding UI: add fields to the right partial file, screen to `ekranlar`, menu item via `MenuEkle()`, title in `EkranSec()`, and call the `Kur...` method from `KurArayuz11()`.
+6. Delete the app process before rebuilding (file lock).
 
-1. **C# 5 sınırı:** Derleyici eski `csc.exe` (C# 5). KULLANMA: string interpolation `$"..."`, `?.`, `nameof`, expression-bodied üyeler, pattern matching, `out var`, tuples, local functions. Lambdalar, LINQ, `delegate {}`, `var`, generics serbesttir.
-2. **Türkçe kodlama:** Tüm .cs dosyaları **UTF-8 (BOM'suz)**. PowerShell ile dosya okuma/yazma yaparken ASLA `Get-Content` / `Set-Content` (varsayılan ANSI) kullanma; şunu kullan:
-   ```powershell
-   $m = [IO.File]::ReadAllText($yol, [Text.Encoding]::UTF8)
-   [IO.File]::WriteAllText($yol, $m, (New-Object Text.UTF8Encoding($false)))
-   ```
-   Bir kez bu hata yüzünden tüm Türkçe karakterler bozuldu (`açık` -> `aÃ§Ä±k`).
-3. **Mantık değerlerini çevirme!** Kod içinde karşılaştırılan değerler: `"kaldirildi"`, `"açık"`, `"kapalı"`, `"device"`, `"recovery"`, `"offline"`, `"unauthorized"`. Bunlar ekranda gösterilse de değiştirilirse program bozulur.
-4. **cmd/ps1 kullanmayın:** Komutları `RunAdb()` ile argüman dizisi olarak ver (her argüman tırnaklanır). PowerShell'den `adb shell 'uzun karmaşık komut'` çalıştırmak tırnak kaçışları yüzünden bozulabilir - uygulama içinde basit komutlar tercih edildi.
-- **Buton/ekran eklerken:** yeni alanları ilgili partial dosyaya, ekranı `ekranlar` sözlüğüne, menüyü `MenuEkle()`'ye, başlığı `EkranSec()`'e ekle.
-- **Tema:** yeni kontrollerde renkleri `Tema.*` üzerinden al; `Tag="alt"/"risk"/"uyari"/"yuzey"` etiketleri `Tema.Uygula()` tarafından yorumlanır.
-- **Exe kilitli:** derlemeden önce çalışan örneği kapat.
+## 7. External tools
 
-## 7. Dış Bağımlılıklar / Araçlar
-
-| Araç | Yer | Ne için |
+| Tool | Location | Purpose |
 |---|---|---|
-| `adb` / `fastboot` | PATH (platform-tools) | Tüm telefon işlemleri |
-| `java` (17) | PATH | APKEditor, apktool, uber-apk-signer |
-| `APKEditor.jar` | `apks\` | Split birleştirme, APK decode/build |
-| `apktool.jar` | `apks\` | Smali açma/derleme |
-| `uber-apk-signer.jar` | `apks\` | Yeniden imzalama |
-| `heimdall.exe` | `apks\heimdall\Heimdall Suite\` | Odin'siz Download-mod yazma |
-| `zadig.exe` | `apks\heimdall\Heimdall Suite\Drivers\` | Heimdall için WinUSB sürücüsü |
+| adb / fastboot | PATH | All phone operations |
+| java (17) | PATH | APK tools |
+| APKEditor.jar | `apks\` | Split merge, decode/build |
+| apktool.jar | `apks\` | Smali decode/build |
+| uber-apk-signer.jar | `apks\` | Re-signing |
+| SharpOdinClient.dll | `apks\sharpodin\` | Download-mode (Odin/LOKE) protocol |
+| heimdall.exe | `apks\heimdall\Heimdall Suite\` | Download-mode flashing without Odin |
+| scrcpy | `apks\scrcpy\` | Screen mirroring |
 
-## 8. Test Kontrol Listesi
+## 8. Test checklist
 
 ```powershell
-# 1) Derleme
+# 1) Build
 powershell -ExecutionPolicy Bypass -File .\build.ps1     # -> DERLEME HATASIZ
 
-# 2) Açılış (9 sn bekle - pencere başlığı gecikebilir)
+# 2) Startup (wait ~9 s - first launch is slow)
 $p = Start-Process .\GSMTunerGUI.exe -PassThru; Start-Sleep 9; $p.Refresh()
 $p.MainWindowTitle    # -> GSMTuner 1.1
 Stop-Process -Id $p.Id -Force
@@ -146,45 +112,23 @@ Stop-Process -Id $p.Id -Force
 # 3) adb
 adb devices -l
 ```
-Gerçek cihazda: Cihazlar > Yenile, bir uygulama seç, APK yedekle, Recovery Yükle > Tara (TWRP listesi), APK Kutusu > dosya seç.
+With a real device: Devices > Refresh, select an app, APK backup, Recovery screen scan, Download mode (Odin) port + PIT read.
 
-## 9. Kalan İşler (yol haritası)
+## 9. Remaining work
 
-1. Async adb (arayüz donmasını bitirme) - en büyük teknik borç
-2. Samsung firmware indirme (FUS/samloader) + APK çıkarma
-3. Gerçek uygulama ikonları
-4. Toplu yedekleme
-5. Çoklu cihaz desteği
-6. Yedek şifreleme / zamanlanmış yedek
-7. Çok dil (TR/EN)
-8. DPI-aware manifest (yüksek ölçekte layout riski nedeniyle ertelendi)
+1. Full English coverage of all UI strings (i18n infrastructure exists; only navigation/titles/tool cards are translated).
+2. Firmware download (Samsung FUS) - blocked on some networks (HTTP 403).
+3. Download-mode flashing on a real device (write path implemented but untested; the user must explicitly approve any write).
+4. Scheduled backups.
+5. App self-update check (needs a release server).
 
-## 10. Dokümanlar
+## 10. Git
 
-- `CHANGELOG.md` - yapılanların kronolojik listesi
-- `ROADMAP.md` - kapsamlı yol haritası + GitHub muadilleri
-- `HEIMDALL_PLAN.md` - Heimdall sürücü planı
-- `RESEARCH_1.1.md` (üst klasörde / kopyası) - 1.1 arayüz araştırması
-
-## 11. Git ile Taşıma
-
-Bu klasör bir git deposudur (`main` dalı, `v1.1` etiketi).
-
-Yeni PC'de:
+This folder is a git repository (`main`, tag `v1.1`). Remote: https://github.com/skizilisik/gsmtuner
 ```powershell
-# 1) Klasörü kopyaladıysan (en kolay - apks araçları dahil):
-git -C .\surum1-1 log --oneline --decorate
-
-# 2) veya git sunucusu / USB üzerinden klonla:
-git clone <depo-yolu> surum1-1
-
-# Değişiklik yaptıktan sonra:
 git status
 git add -A
-git commit -m "kisa aciklama"
+git commit -m "short description"
+git push
 ```
-
-Not: `.gitignore` sayesinde `yedek\, recovery\, cache\, *.log, exe` gibi üretilen dosyalar depoya girmez. `apks\` araçları (APKEditor, apktool, uber-apk-signer, Heimdall) depoya dahildir - yeni PC'de ek indirme gerekmez.
-
-Ek: Uygulama kapanınca `GitOtomatikKaydet()` çalışır - klasör bir git deposuysa değişiklikler otomatik commit edilir (git PATH'te değilse sessizce atlanır).
-
+`.gitignore` excludes generated files (`backup\`, `recovery\`, `cache\`, `*.log`, exe, personal data files). The app auto-commits when it closes (`GitOtomatikKaydet`).

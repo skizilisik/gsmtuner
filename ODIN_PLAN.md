@@ -1,71 +1,46 @@
-# Download Modu (Odin) Entegrasyon Planı
+# Download Mode (Odin) Integration Plan
 
-Tarih: 11.12.2026 · Durum: araştırma tamam, entegrasyon bekliyor
+Last update: 12.12.2026 · Status: core flow implemented (port, LOKE, PIT, slots); real flashing untested.
 
-## 1. Bulgular
+## 1. Findings
 
-- **SharpOdinClient** (Alephgsm, GPL-3.0, C#, .NET 4.5.1) hazır derlenmiş DLL olarak indirildi:
-  `surum1-1\apks\sharpodin\SharpOdinClient.dll` (328 KB, Costura ile bağımlılıkları gömülü)
-- USB iletişimi **COM portu** üzerinden (Samsung USB sürücüsü) - WinUSB değişimi GEREKMEZ.
-- DLL bu makinede yüklendi ve çalıştı (cihaz yokken `FindDownloadModePort` boş port döndürdü).
-- Public API (doğrulandı):
-  - `FindDownloadModePort()` → `Task<ItypePort>`
-  - `FindAndSetDownloadMode()` / `IsOdin()` → `Task<bool>`
-  - `Read_Pit()` → `Task<ReadPitResult>`
-  - `FlashSingleFile(FileFlash, List<TPIT_Entry>, EfsClear, BootUpdate, Debug)` → `Task<bool>`
-  - `FlashFirmware(List<...>, List<...>, EfsClear, BootUpdate, Debug)` → `Task<bool>`
-  - `PDAToNormal()` → `Task<bool>` (Download modundan çık, yeniden başlat)
-  - Olaylar: `Log(string Text, MsgType Color)`, `ProgressChanged(string filename, long max, long value, long WritenSize)`
+- **SharpOdinClient** (Alephgsm, GPL-3.0, C#): prebuilt DLL in `apks\sharpodin\SharpOdinClient.dll` (dependencies embedded via Costura).
+- USB communication uses a **COM port** (Samsung USB driver) - **no WinUSB replacement needed**.
+- Public API (verified):
+  - `FindDownloadModePort()` -> `Task<ItypePort>`
+  - `FindAndSetDownloadMode()` / `SetDownloadMode(port)` / `IsOdin()` -> `Task<bool>`
+  - `LOKE_Initialize(totalFileSize)` -> `Task<bool>`
+  - `Read_Pit()` -> `Task<ReadPitResult>` (struct: Result, data, error, Pit list)
+  - `Write_Pit(byte[]/file)`
+  - `FlashSingleFile(FileFlash, List<TPIT_Entry>, EfsClear, BootUpdate, Debug)` -> `Task<bool>`
+  - `FlashFirmware(List<FileFlash>, List<TPIT_Entry>, ...)` -> `Task<bool>`
+  - `PDAToNormal()` -> `Task<bool>`, `DVIF()`, `PrintInfo()`, `StopOperations()`
+  - Events: `Log(text, MsgType)`, `ProgressChanged(filename, max, value, written)`
+- `FileFlash` properties: `FileName`, `FilePath`, `RawSize`, `Enable`.
+- `FlashFirmware` matches each PIT entry to a `FileFlash` (`FoundItem`); for tar packages `FilePath` = tar path, `FileName` = member inside the tar, `RawSize` = member size (from `Tar.TarInformation`).
 
-## 2. ÖNEMLİ: Lisans Kararı Gerekiyor
+## 2. Implemented in GSMTuner
 
-SharpOdinClient **GPL-3.0**. Onu GSMTuner exe'sine bağlarsak ve uygulamayı dağıtırsak, GPL koşulları GSMTuner'ın tamamına yayılır (yani GSMTuner'ın da GPL-3.0 açık kaynak olması gerekir).
+- Port detection: library search, plus registry fallback (`HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`, Samsung modem `ssudmdm` preferred) because the library only matches "(COMx)" in the PnP name.
+- Fresh Odin session per scan; `StopOperations()` + GC to release the COM handle.
+- `IsOdin()` + `LOKE_Initialize()` before PIT/flash (this was the cause of the earlier timeouts).
+- PIT read and save: `backup\pit\pit_<serial|COM>_<timestamp>.pit`, plus a PIT table viewer.
+- Odin-style slots **BL / AP / CP / CSC / USERDATA**:
+  - `İçeriği göster` lists tar members
+  - `Yuvaları yaz` builds `FileFlash` lists and calls `FlashFirmware` (or `FlashSingleFile` for img/bin)
+  - `.tar.md5` integrity is verified before writing
+- Reboot target menu: System / Recovery / Download.
+- Device info (`DVIF`) - the bootloader may not answer on every device.
 
-Seçenekler:
-- **A) GSMTuner'ı GPL-3.0 yap** (kaynağı yayınla) → entegrasyon serbest.
-- **B) Ayrı bir GPL araç exe'si** olarak tut, GSMTuner'dan süreç başlatarak kullan (temiz ayrım).
-- **C) Entegre etme**, yalnız belgeler ve harici araç olarak kalsın.
+## 3. Risks / Limits
 
-> Bu karar senin; hangisini istediğini söylemeden kodu bağlamıyorum.
+- Writing the wrong file to the wrong partition can **brick** the device.
+- Requires the Samsung USB driver and a phone in Download mode.
+- No real write has been executed by the developer; the user must explicitly approve and test.
+- IMEI/EFS modification is out of scope (legal boundary).
 
-## 3. Riskler
+## 4. Hardware/Tool Requirements
 
-- Yanlış dosya/bölüm yazmak **cihazı tuğlaya çevirebilir**.
-- Samsung Download modu + doğru USB sürücüsü gerekir.
-- Gerçek cihaz olmadan test edilemez; önce PIT okuma gibi **salt-okuma** adımlar test edilmeli.
-- Bu araç asla IMEI/EFS değiştirme için kullanılmaz (yasal sınır) - yalnız resmi firmware/recovery yazma.
-
-## 4. Aşamalı Uygulama Planı (GPL kararı verildikten sonra)
-
-**Aşama A - salt okuma (güvenli):**
-- Yeni ekran: "Download Modu (Odin)"
-- "Cihazı bul" → `FindDownloadModePort` / `FindAndSetDownloadMode`
-- "PIT oku" → `Read_Pit` → bölüm tablosunu ListView'de göster (ad, boyut)
-- Log olayını mevcut log paneline bağla
-- Test: cihazı Download moduna al, PIT listesi gelmeli.
-
-**Aşama B - tek dosya yazma (onaylı):**
-- Tar/img seç → hedef bölüm (PIT'ten) → çoklu onay ("BRICK riski" yazılı onay)
-- `FlashSingleFile` + `ProgressChanged` → yüzde çubuğu
-- Bitince `PDAToNormal` sorulur
-- Test: bilinen iyi bir recovery.tar ile.
-
-**Aşama C - tam firmware:**
-- tar.md5 seç → `FlashFirmware` → ilerleme + sonuç logu.
-
-## 5. Diğer GitHub Araçları (listeye kayıtlı)
-
-| Proje | Yıldız | Dil | Değerlendirme |
-|---|---|---|---|
-| bkerler/edl | 2.764 | Python | Qualcomm EDL yazma. EDL sürücüsü + cihaza özel firehose programmer dosyası gerekir - ağır entegrasyon. |
-| shomykohai/penumbra | 553 | Rust | MediaTek flash. Rust yok; önceden derlenmiş binary gerekir. |
-| qualcomm/qdl | 484 | C | EDL CLI. Derleme + sürücü gerekir. |
-| PHATWalrus/universal-flasher | 87 | Python | Fastboot/MTK evrensel flash. Python var; sürücü gerekir. |
-| mvt-project/mvt | 16.367 | Python | Adli inceleme (yedek analizi). Python var; bir yedek dosyasıyla sarılabilir. |
-| xenon92/efs-backup, Android-partition-backup | - | Java/Shell | EFS/NV/GPT yedeği. Bizde zaten Bölümler ekranı var (daha kapsamlı). |
-| Alephgsm/SharpOdinClient | 60 | C# | **En uygun**: aynı dil, hazır DLL, COM portu. |
-
-## 6. Şimdiye Kadar Eklenen
-- `SharpOdinClient.dll` indirildi (`apks\sharpodin\`)
-- API'si çıkarıldı ve bu makinede çalıştığı doğrulandı
-- Bölümler ekranına "Kritik seç" ön ayarı (EFS, persist, modem, boot, recovery, param, vbmeta, dtbo, keydata) eklendi
+- Samsung phone with Download mode
+- Samsung USB driver (COM port)
+- Good USB cable

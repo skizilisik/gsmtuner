@@ -1,67 +1,41 @@
-# Heimdall (Odin'siz Download-mod yazma) - Kurulum Planı
+# Heimdall (flashing in Download mode without Odin) - Setup Plan
 
-Tarih: 10.12.2026 · Klasör: `surum1-1\apks\heimdall\`
+Last update: 12.12.2026
 
-## 1. Mevcut Durum
-- **Heimdall Suite 1.4.0 (win32)** indirildi ve açıldı:
-  - `Heimdall Suite\heimdall.exe`
-  - `Heimdall Suite\heimdall-frontend.exe`
-  - `Heimdall Suite\libusb-1.0.dll` (gerekli)
-  - `Heimdall Suite\Drivers\zadig.exe` (sürücü bağlama aracı)
-- Uygulama bu klasörü otomatik tanır → Recovery ekranında "Heimdall ile yükle" butonu görünür.
-- Odin alternatifi hazır: `D:\S8\Odin3_v3.14.4\Odin3 v3.14.4.exe`
+## 1. Current state
+- **Heimdall Suite 1.4.0 (win32)** is bundled at `apks\heimdall\Heimdall Suite\`:
+  - `heimdall.exe`, `heimdall-frontend.exe`, `libusb-1.0.dll`, `Drivers\zadig.exe`
+- GSMTuner detects it automatically: the **Recovery** screen shows "Heimdall ile yükle" when the executable is present.
+- Odin alternative is available: Odin3 in `D:\S8\Odin3_v3.14.4\`.
 
-## 2. Neden Sürücü Gerekli?
-Download modundaki Samsung cihaz, Windows'ta Samsung USB sürücüsüyle görünür.
-Heimdall, USB cihazına erişmek için **libusb/WinUSB** sürücüsü ister.
-Bu bağlama işlemi bir kez yapılır ve **geri alınabilir**.
+## 2. Why a driver step is needed
+In Download mode Windows normally binds the device to the Samsung USB driver.
+Heimdall needs the device bound to **libusb/WinUSB** instead. This is a one-time, reversible driver swap.
 
-## 3. Adımlar (Bir kez)
-
-1. **Telefonu Download moduna al**
-   - Uygulama → Recovery Yükle → **Download modu** butonu (veya Ses Aşağı + Bixby/Home + güç tuş kombinasyonu)
-   - Ekranda "Downloading..." uyarısı görünmeli.
-
-2. **Zadig'ı yönetici olarak çalıştır**
-   - `D:\S8\EclipseROM\surum1-1\apks\heimdall\Heimdall Suite\Drivers\zadig.exe`
-
-3. **Zadig ayarları**
-   - Menü: `Options` → **List All Devices** işaretle.
-   - Üstteki listede Download modundaki cihazı bul:
-     - Genellikle `SAMSUNG Android Phone` / `Samsung USB Composite Device` / `Gadget Serial` benzeri.
-   - **DİKKAT:** Telefon DIŞINDA bir cihaz seçme (klavye, fare, ses kartı gibi) - seçilen cihazın sürücüsü değişir!
-
-4. **Sürücüyü değiştir**
-   - Sağdaki yeşil ok kutusunda hedef sürücü olarak **WinUSB** seç.
-   - **Replace Driver** (veya Install Driver) butonuna bas.
-   - "The driver was installed successfully" görmelisin.
-
-5. **Test (Download modundayken)**
+## 3. Steps (once)
+1. Put the phone into **Download mode** (app: Recovery > Download mode button, or the hardware key combo).
+2. Run `zadig.exe` **as administrator** (from `apks\heimdall\Heimdall Suite\Drivers\`).
+3. `Options` > **List All Devices**.
+4. Select the **phone** in the list (SAMSUNG ... / Gadget Serial ...). **Do not select a keyboard/mouse/other device** - its driver would be replaced.
+5. Target driver: **WinUSB** > **Replace Driver**.
+6. Test while in Download mode:
    ```powershell
-   & 'D:\S8\EclipseROM\surum1-1\apks\heimdall\Heimdall Suite\heimdall.exe' detect
+   & '.\apks\heimdall\Heimdall Suite\heimdall.exe' detect
    ```
-   → `Device detected` yazmalı.
-   Ek olarak PIT kontrolü:
-   ```powershell
-   & '...\heimdall.exe' print-pit
-   ```
+   -> should print `Device detected`.
+   Optional: `heimdall.exe print-pit`.
+7. In GSMTuner: Recovery screen > select a suitable `.img` > **Heimdall ile yükle**.
 
-6. **Uygulamada kullanım**
-   - Telefon Download modunda
-   - Recovery Yükle → listeden uygun `.img` seç
-   - **Heimdall ile yükle** → onay → `heimdall flash --RECOVERY <img>`
+## 4. Risks and rollback
 
-## 4. Riskler ve Geri Dönüş
-
-| Risk | Önlem / Geri dönüş |
+| Risk | Mitigation / rollback |
 |---|---|
-| Yanlış cihaza WinUSB bağlama (klavye/fare çalışmaz) | Aygıt Yöneticisi → cihaz → "Sürücüyü kaldır" → yeniden tak |
-| Odin artık cihazı göremez | WinUSB sürücüsünü kaldır → Samsung USB sürücüsü geri gelir (Odin paketindeki sürücü veya Samsung USB Driver yeniden kurulur) |
-| Heimdall 1.4.0 eski (2017) - yeni modellerde PIT/protokol hatası | Önce `print-pit` ile dene; hata verirse Odin kullan |
-| Yanlış recovery yazma | Uygulama dosya adında kod adı kontrolü yapar; dd öncesi otomatik yedek alır |
-| Yazma sonrası cihaz açılmazsa | Download moduna girip Odin ile stok firmware yükle |
+| Wrong device bound to WinUSB (keyboard/mouse stops working) | Device Manager > device > "Uninstall driver" > replug |
+| Odin no longer sees the device | Remove the WinUSB driver; the Samsung driver comes back (reinstall Samsung USB driver) |
+| Heimdall 1.4.0 is old (2017) - newer devices may fail | Try `print-pit` first; if it fails use Odin |
+| Wrong recovery written | The app checks the device codename in the file name; dd backup is taken first |
 
-## 5. Notlar
-- Heimdall **yalnızca Download modu** içindir; normal sistemde çalışmaz.
-- Windows'ta erişim reddedilirse (`libusb error`), heimdall'ı **yönetici olarak** çalıştır.
-- Bu kurulum tamamen isteğe bağlıdır: Odin zaten kurulu ve çalışıyor. Heimdall'ı "gereksiz" bulursak `apks\heimdall` klasörünü silmek yeterli - uygulama butonu otomatik gizler.
+## 5. Notes
+- Heimdall only works in **Download mode**.
+- If access is denied, run heimdall **as administrator**.
+- Purely optional: delete `apks\heimdall` to remove it - the button disappears automatically.
