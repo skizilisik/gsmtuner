@@ -41,13 +41,16 @@ partial class MainForm
         kart.Controls.Add(new Label { Text = "Download Modu (Odin)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
         lblOdinDurum = new Label { Text = "Cihazı Download moduna alıp 'Cihazı bul'a basın.", Font = Tema.FontKucuk, AutoSize = false, Width = 700, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
         kart.Controls.Add(lblOdinDurum);
-        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 260, Padding = new Padding(0, 10, 8, 0) };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 370, Padding = new Padding(0, 10, 8, 0) };
         var bIndir = new IkincilButon { Text = "Download moduna al", Width = 130, Height = 28 };
         bIndir.Click += delegate { OdinDownloadModunaAl(); };
         var bBul = new IkincilButon { Text = "Cihazı bul", Width = 100, Height = 28 };
         bBul.Click += delegate { OdinBul(); };
+        var bBilgi = new IkincilButon { Text = "Cihaz bilgisi", Width = 110, Height = 28 };
+        bBilgi.Click += delegate { OdinCihazBilgi(); };
         sag.Controls.Add(bIndir);
         sag.Controls.Add(bBul);
+        sag.Controls.Add(bBilgi);
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
@@ -86,12 +89,18 @@ partial class MainForm
         bIcerik.Click += delegate { OdinYuvalariGoster(); };
         var bYuva = new IkincilButon { Text = "Yuvaları yaz...", Width = 120, Height = 28 };
         bYuva.Click += delegate { OdinYuvalariYaz(); };
+        var bPitTablo = new IkincilButon { Text = "PIT tablosu", Width = 100, Height = 28 };
+        bPitTablo.Click += delegate { OdinPitTablosu(); };
+        var bMd5 = new IkincilButon { Text = "MD5 doğrula", Width = 100, Height = 28 };
+        bMd5.Click += delegate { OdinMd5Dogrula(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
         alt.Controls.Add(bPit);
         alt.Controls.Add(bReboot);
         alt.Controls.Add(bYaz);
         alt.Controls.Add(bIcerik);
         alt.Controls.Add(bYuva);
+        alt.Controls.Add(bPitTablo);
+        alt.Controls.Add(bMd5);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 3);
     }
@@ -411,6 +420,13 @@ partial class MainForm
         for (int i = 0; i < odinSlotAd.Length; i++)
             if (odinSlot[i] != null && !string.IsNullOrEmpty(odinSlot[i].Text) && File.Exists(odinSlot[i].Text)) secili.Add(odinSlot[i].Text);
         if (secili.Count == 0) { OdinLog("Hiç yuva seçili değil."); return; }
+        // tar.md5 ise once butunluk dogrula
+        foreach (var yol in secili)
+            if (yol.EndsWith(".md5", StringComparison.OrdinalIgnoreCase))
+            {
+                string mesaj;
+                if (!TarMd5Dogrula(yol, out mesaj)) { OdinLog("MD5 doğrulaması başarısız: " + Path.GetFileName(yol) + " - " + mesaj); return; }
+            }
         long toplam = secili.Sum(x => new FileInfo(x).Length);
         string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + string.Join("\n", secili.Select(Path.GetFileName).ToArray()) +
             "\n\nToplam " + (toplam / 1024 / 1024) + " MB yazılacak.\nOnaylamak için YAZ yazın:", "Son onay", "");
@@ -457,5 +473,112 @@ partial class MainForm
         OdinLog("Yuva yazma bitti: " + ok + " tamam, " + hata + " hatalı.");
         if (ok > 0 && MessageBox.Show("Yazma bitti.\n\nYeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
+    }
+
+    // Download modundaki cihaz bilgisi (salt okuma)
+    void OdinCihazBilgi()
+    {
+        if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
+        if (!OdinLokeHazirla(0)) { OdinLog("LOKE başlatılamadı - cihaz bilgisi alınamadı."); return; }
+        var o = OdinHazir();
+        object dvif = null;
+        ArkaPlanda(delegate
+        {
+            try
+            {
+                var t = o.DVIF();
+                t.Wait(15000);
+                if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) dvif = t.Result;
+            }
+            catch (Exception ex) { OdinLog("DVIF hatası: " + ex.Message); }
+            try { o.PrintInfo().Wait(15000); } catch (Exception ex) { OdinLog("PrintInfo hatası: " + ex.Message); }
+        });
+        if (dvif != null) OdinLog("DVIF: " + dvif);
+        OdinLog("Cihaz bilgisi istendi - ayrıntılar kütüphane log satırlarında.");
+    }
+
+    // PIT tablosunu liste halinde goster (salt okuma)
+    void OdinPitTablosu()
+    {
+        if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        var f = new Form
+        {
+            Text = "PIT Tablosu (" + sonPit.Count + " bölüm)",
+            Width = 760,
+            Height = 520,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, Font = Tema.FontGovde, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+        lv.Columns.Add("Bölüm", 200);
+        lv.Columns.Add("Blok sayısı", 110);
+        lv.Columns.Add("Boyut (MB)", 110);
+        lv.Columns.Add("Dosya adı", 240);
+        foreach (var x in sonPit.OrderByDescending(x => x.MfileSize))
+        {
+            var it = new ListViewItem(x.MpartitionName ?? "-");
+            it.SubItems.Add(x.MblockCount.ToString());
+            it.SubItems.Add((x.MfileSize / 1024.0 / 1024.0).ToString("0.0"));
+            it.SubItems.Add(x.MflashFilename ?? "-");
+            lv.Items.Add(it);
+        }
+        var ipt = new IkincilButon { Text = "Kapat", Dock = DockStyle.Bottom, Height = 34, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(lv);
+        f.Controls.Add(ipt);
+        f.CancelButton = ipt;
+        f.ShowDialog(this);
+    }
+
+    // Yuvalardaki .tar.md5 dosyalarinin bütünlüğünü doğrula
+    void OdinMd5Dogrula()
+    {
+        int say = 0, ok = 0, hata = 0;
+        for (int i = 0; i < odinSlotAd.Length; i++)
+        {
+            string yol = odinSlot[i] == null ? "" : odinSlot[i].Text;
+            if (string.IsNullOrEmpty(yol) || !File.Exists(yol) || !yol.EndsWith(".md5", StringComparison.OrdinalIgnoreCase)) continue;
+            say++;
+            string mesaj;
+            bool b = TarMd5Dogrula(yol, out mesaj);
+            if (b) ok++; else hata++;
+            OdinLog("MD5 [" + odinSlotAd[i] + "] " + Path.GetFileName(yol) + ": " + mesaj);
+        }
+        if (say == 0) OdinLog("Doğrulanacak .tar.md5 dosyası yok.");
+        else Toast(ok + " doğru, " + hata + " hatalı.", hata == 0 ? Tema.Basari : Tema.Hata);
+    }
+
+    // tar.md5: son 32 bayt md5 metnidir; kalan verinin md5'i ile karşılaştır
+    bool TarMd5Dogrula(string yol, out string mesaj)
+    {
+        mesaj = "";
+        try
+        {
+            var fi = new FileInfo(yol);
+            if (fi.Length < 100) { mesaj = "dosya çok küçük"; return false; }
+            using (var fs = File.OpenRead(yol))
+            using (var md = System.Security.Cryptography.MD5.Create())
+            {
+                long kalan = fi.Length - 32;
+                var tampon = new byte[1024 * 1024];
+                while (kalan > 0)
+                {
+                    int n = fs.Read(tampon, 0, (int)Math.Min(tampon.Length, kalan));
+                    if (n <= 0) break;
+                    md.TransformBlock(tampon, 0, n, null, 0);
+                    kalan -= n;
+                }
+                md.TransformFinalBlock(new byte[0], 0, 0);
+                string hesaplanan = BitConverter.ToString(md.Hash).Replace("-", "").ToLowerInvariant();
+                var son = new byte[32];
+                fs.Read(son, 0, 32);
+                string beklenen = System.Text.Encoding.ASCII.GetString(son).Trim().ToLowerInvariant();
+                bool ayni = hesaplanan == beklenen;
+                mesaj = ayni ? "doğru" : ("UYUŞMUYOR (hesaplanan " + hesaplanan + " / dosyada " + beklenen + ")");
+                return ayni;
+            }
+        }
+        catch (Exception ex) { mesaj = "kontrol hatası: " + ex.Message; return false; }
     }
 }
