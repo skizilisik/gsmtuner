@@ -527,14 +527,16 @@ partial class MainForm
             }
             lv.Items.Add(it);
         }
-        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(10) };
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 78, Padding = new Padding(10) };
         var lbl = new Label { Width = 560, Height = 22, Text = "Toplam: " + (toplamBoy / 1024 / 1024) + " MB · " + (engel > 0 ? "ENGELLENEN: " + engel : "boyut kontrolleri geçti"), ForeColor = engel > 0 ? Tema.Hata : Tema.AltMetin };
         var ok = new VurguButon { Text = "Devam", Width = 100, Height = 32 };
         var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        var uyari = new Label { Width = 840, Height = 20, ForeColor = Tema.Hata, Text = "Yazma sırasında kabloyu çıkarmayın · pili %50 üzerinde tutun · kesinti cihazı tuğlaya çevirebilir" };
         ok.Click += delegate { f.DialogResult = DialogResult.OK; f.Close(); };
         alt.Controls.Add(lbl);
         alt.Controls.Add(ok);
         alt.Controls.Add(ipt);
+        alt.Controls.Add(uyari);
         f.Controls.Add(lv);
         f.Controls.Add(alt);
         f.AcceptButton = ipt;
@@ -554,6 +556,24 @@ partial class MainForm
         }
         string son = InputBox("Son onay: yazmayı başlatmak için YAZ yazın:", "Son Onay", "");
         return son != null && son.Trim().ToUpperInvariant() == "YAZ";
+    }
+
+    // Android boot imajinin basligindaki ad (boot / recovery); okunamazsa bos
+    string ImajAdi(string yol)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(yol))
+            {
+                var b = new byte[64];
+                if (fs.Read(b, 0, 64) < 64) return "";
+                if (Encoding.ASCII.GetString(b, 0, 8) != "ANDROID!") return "";
+                uint surum = BitConverter.ToUInt32(b, 40);
+                if (surum > 2) return "";
+                return Encoding.ASCII.GetString(b, 48, 16).TrimEnd('\0', ' ');
+            }
+        }
+        catch { return ""; }
     }
 
     // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
@@ -583,6 +603,11 @@ partial class MainForm
             hedef = sonPit.First(x => x.MpartitionName == secilenAd);
         }
         long imgBoy = new FileInfo(ofd.FileName).Length;
+        string imajAd = ImajAdi(ofd.FileName);
+        if (imajAd.Length > 0 && imajAd.IndexOf(hedef.MpartitionName, StringComparison.OrdinalIgnoreCase) < 0 && hedef.MpartitionName.IndexOf(imajAd, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            if (MessageBox.Show("DİKKAT: İmaj başlığı '" + imajAd + "' ama hedef bölüm '" + hedef.MpartitionName + "'.\n\nYanlış imaj olabilir. Yine de devam edilsin mi?", "Başlık uyuşmuyor", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
+        }
         if (hedef.MfileSize > 0 && imgBoy > hedef.MfileSize)
         {
             MessageBox.Show("Seçilen dosya hedef bölümden büyük!\n\nDosya: " + imgBoy + " bayt\nBölüm: " + hedef.MfileSize + " bayt\n\nYazma engellendi.", "Boyut hatası", MessageBoxButtons.OK, MessageBoxIcon.Stop);
@@ -607,6 +632,8 @@ partial class MainForm
             if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) ok = t.Result;
         });
         OdinLog(ok ? "Yazma tamamlandı: " + hedef.MpartitionName : "Yazma başarısız.");
+        if (!ok)
+            MessageBox.Show("Yazma tamamlanmadı!\n\nCihazı KAPATMAYIN, kabloyu çıkarmayın.\nDownload moduna dönüp yeniden yazmayı deneyin; gerekirse resmi Odin ile kurtarın.", "Kesinti / başarısızlık", MessageBoxButtons.OK, MessageBoxIcon.Stop);
         if (ok && MessageBox.Show("Yazma tamamlandı.\n\nCihaz yeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
         }
@@ -699,6 +726,8 @@ partial class MainForm
             catch (Exception ex) { hata++; OdinLog("HATA: " + Path.GetFileName(yol) + " - " + ex.Message); }
         }
         OdinLog("Yuva yazma bitti: " + ok + " tamam, " + hata + " hatalı.");
+        if (hata > 0)
+            MessageBox.Show("Yazma tamamlanmadı!\n\nCihazı KAPATMAYIN, kabloyu çıkarmayın.\nDownload moduna dönüp aynı dosyayı yeniden yazmayı deneyin; gerekirse resmi Odin ile kurtarın.", "Kesinti / başarısızlık", MessageBoxButtons.OK, MessageBoxIcon.Stop);
         if (ok > 0 && MessageBox.Show("Yazma bitti.\n\nYeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
         }
