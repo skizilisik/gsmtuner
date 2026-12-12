@@ -141,6 +141,8 @@ partial class MainForm
         if (odin != null) { try { odin.StopOperations(); } catch { } }
         odin = null;
         odinLokeHazir = false;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         var o = OdinHazir();
         OdinLog("Cihaz aranıyor (Download modu, COM port)...");
         var portlar = ComPortlari();
