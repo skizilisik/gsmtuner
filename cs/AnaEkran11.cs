@@ -5602,12 +5602,16 @@ partial class MainForm
                 new UTF8Encoding(false));
             string sh = "#!/system/bin/sh\nsleep 25\nwm size " + size + "\nwm density " + dpi + "\n";
             File.WriteAllText(Path.Combine(gecici, "service.sh"), sh.Replace("\r\n", "\n"), new UTF8Encoding(false));
-            RunAdb("-s", secilen.Serial, "shell", SuKomut("mkdir -p /data/adb/modules/gsmtuner_resolution"));
-            RunAdb("-s", secilen.Serial, "push", gecici, "/data/adb/modules/");
+            RunAdb("-s", secilen.Serial, "push", gecici, "/data/local/tmp/");
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("rm -rf /data/adb/modules/gsmtuner_resolution"));
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("cp -r /data/local/tmp/gsmtuner_resolution /data/adb/modules/"));
             RunAdb("-s", secilen.Serial, "shell", SuKomut("chmod 755 /data/adb/modules/gsmtuner_resolution/service.sh"));
             RunAdb("-s", secilen.Serial, "shell", SuKomut("restorecon -R /data/adb/modules/gsmtuner_resolution"));
-            Log("Çözünürlük kalıcılık modülü kuruldu: /data/adb/modules/gsmtuner_resolution (" + size + " @ " + dpi + ")");
-            Toast("Kalıcı yapıldı - yeniden başlatınca otomatik uygulanır.", Tema.Basari);
+            RunAdb("-s", secilen.Serial, "shell", "rm -rf /data/local/tmp/gsmtuner_resolution");
+            var kontrol = RunAdb("-s", secilen.Serial, "shell", SuKomut("ls /data/adb/modules/gsmtuner_resolution"));
+            bool kuruldu = kontrol.Any(x => !string.IsNullOrEmpty(x) && (x.Contains("module.prop") || x.Contains("service.sh")));
+            Log("Çözünürlük kalıcılık modülü " + (kuruldu ? "kuruldu" : "KURULAMADI") + ": /data/adb/modules/gsmtuner_resolution (" + size + " @ " + dpi + ")");
+            Toast(kuruldu ? "Kalıcı yapıldı - yeniden başlatınca otomatik uygulanır." : "Modül kurulamadı (root erişimi?).", kuruldu ? Tema.Basari : Tema.Hata);
         }
         catch (Exception ex) { Log("Kalıcılık modülü hatası: " + ex.Message); Toast("Kurulamadı (log).", Tema.Hata); }
         finally { try { Directory.Delete(gecici, true); } catch { } }
