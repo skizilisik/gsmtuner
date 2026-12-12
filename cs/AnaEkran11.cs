@@ -476,6 +476,7 @@ partial class MainForm
 
         ProfilleriDoldur();
         EkranSec("cihazlar");
+        YedekTimerBaslat();
         Tema.Uygula(this);
         ResumeLayout();
         PerformLayout();
@@ -1407,11 +1408,19 @@ partial class MainForm
         hakkinda.Controls.Add(btnGuncelle);
         akis.Controls.Add(hakkinda);
 
-        var veri = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        var veri = new KartPanel { Width = 620, Height = 152, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         veri.Controls.Add(new Label { Text = "Veri ve yedekler", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         veri.Controls.Add(new Label { Text = "Yedekler: " + Path.Combine(KOK, "backup"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 38), AutoEllipsis = true, Tag = "alt" });
         veri.Controls.Add(new Label { Text = "Profiller: " + Path.Combine(KOK, "profiles"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
-        var btnYedek = new IkincilButon { Text = "Yedek klasörünü aç", Width = 150, Height = 28, Location = new Point(14, 80) };
+        var cbHatirlat = new CheckBox { Text = "Günlük yedek hatırlatıcısı", Left = 18, Top = 80, AutoSize = true, Checked = (Tema.Ayarlar.ContainsKey("yedekHatirlat") && Tema.Ayarlar["yedekHatirlat"] == "1") };
+        cbHatirlat.CheckedChanged += delegate
+        {
+            Tema.Ayarlar["yedekHatirlat"] = cbHatirlat.Checked ? "1" : "0";
+            Tema.AyarlariKaydet(KOK);
+            Toast(cbHatirlat.Checked ? "Günlük yedek hatırlatıcısı açık." : "Günlük yedek hatırlatıcısı kapalı.", Tema.Vurgu);
+        };
+        veri.Controls.Add(cbHatirlat);
+        var btnYedek = new IkincilButon { Text = "Yedek klasörünü aç", Width = 150, Height = 28, Location = new Point(14, 108) };
         btnYedek.Click += delegate { try { Directory.CreateDirectory(Path.Combine(KOK, "backup")); Process.Start("explorer.exe", Path.Combine(KOK, "backup")); } catch { } };
         veri.Controls.Add(btnYedek);
         akis.Controls.Add(veri);
@@ -5478,6 +5487,41 @@ partial class MainForm
                 try { Process.Start("https://github.com/skizilisik/gsmtuner/releases"); } catch { }
         }
         else Toast("Güncel sürüm: 1.1", Tema.Basari);
+    }
+
+    Timer yedekTimer;
+    DateTime sonYedekHatirlatma = DateTime.MinValue;
+
+    // Gunluk yedek hatirlaticisi: son yedek 24 saatten eskiyse 6 saatte bir uyarir
+    void YedekTimerBaslat()
+    {
+        yedekTimer = new Timer { Interval = 5 * 60 * 1000 };
+        yedekTimer.Tick += delegate { YedekHatirlatKontrol(); };
+        yedekTimer.Start();
+        YedekHatirlatKontrol();
+    }
+
+    void YedekHatirlatKontrol()
+    {
+        string ayar;
+        if (!Tema.Ayarlar.TryGetValue("yedekHatirlat", out ayar) || ayar != "1") return;
+        if ((DateTime.Now - sonYedekHatirlatma).TotalHours < 6) return;
+        DateTime son = DateTime.MinValue;
+        try
+        {
+            string kok = Path.Combine(KOK, "backup");
+            if (Directory.Exists(kok))
+                foreach (var d in Directory.GetFiles(kok, "*", SearchOption.AllDirectories))
+                {
+                    var t = File.GetLastWriteTime(d);
+                    if (t > son) son = t;
+                }
+        }
+        catch { }
+        if (son != DateTime.MinValue && (DateTime.Now - son).TotalHours < 24) return;
+        sonYedekHatirlatma = DateTime.Now;
+        Toast("Günlük yedek zamanı - Yedek Yönetimi'nden yedek alın.", Tema.Uyari);
+        Log("Yedek hatırlatıcısı: son yedek " + (son == DateTime.MinValue ? "yok" : son.ToString("dd.MM.yyyy HH:mm")));
     }
 
     void IlerlemeBaslat(string mesaj)
