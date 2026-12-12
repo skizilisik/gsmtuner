@@ -211,6 +211,7 @@ partial class MainForm
             if (tl.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) loke = tl.Result;
         });
         OdinLog("Odin protokolü: " + (isOdin ? "EVET" : "HAYIR") + "   LOKE: " + (loke ? "HAZIR" : "BAŞARISIZ"));
+        if (!isOdin) OdinLog("İpucu: telefonu Download modundan çıkarıp yeniden girin (Güç + Ses Aşağı, sonra Ses Yukarı) ve USB'yi söküp takın.");
         odinLokeHazir = isOdin && loke;
         return odinLokeHazir;
     }
@@ -292,10 +293,9 @@ partial class MainForm
             {
                 RunAdb("-s", seri0, "reboot", "download");
                 OdinLog("Komut gönderildi: reboot download");
+                return;
             }
-            else if (odinPortHazir) OdinLog("Cihaz zaten Download modunda - işlem yapılmadı.");
-            else OdinLog("adb cihazı yok ve Download portu da bulunamadı.");
-            return;
+            OdinLog("adb cihazı yok - Download modundan çıkılıp yeniden Download'a alınacak.");
         }
         var o = OdinHazir();
         if (odinPortHazir) OdinLokeHazirla(0);
