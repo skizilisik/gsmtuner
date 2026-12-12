@@ -24,3 +24,5 @@ cihaz_datatabani.json
 apks/scrcpy/*.zip
 OpenCode-Session.cmd
 SharpOdinClient.dll
+apks/booteditor/boot_editor_v15_r1/boot.img
+apks/booteditor/boot_editor_v15_r1/payload.bin
