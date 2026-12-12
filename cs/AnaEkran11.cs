@@ -642,16 +642,25 @@ partial class MainForm
         var detayYer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         detayYer.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         detayYer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        detayYer.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        detayYer.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
         lblRiskSeviye = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Padding = new Padding(8, 0, 0, 0), Tag = "risk", AutoEllipsis = true };
         lblDetay = new Label { Dock = DockStyle.Fill, AutoSize = false, Font = Tema.FontKucuk, Padding = new Padding(2) };
         var detayAlt = new FlowLayoutPanel { Dock = DockStyle.Fill };
         var btnAc = new IkincilButon { Text = "Aç", Width = 70, Height = 26 };
         btnAc.Click += delegate { SeciliHedef(true); };
-        var btnKapat = new IkincilButon { Text = "Kapat", Width = 70, Height = 26 };
+        var btnKapat = new IkincilButon { Text = "Devre Dışı", Width = 80, Height = 26 };
         btnKapat.Click += delegate { SeciliHedef(false); };
+        var btnDondur = new IkincilButon { Text = "Dondur", Width = 70, Height = 26 };
+        btnDondur.Click += delegate { SeciliDondur(true); };
+        var btnCoz = new IkincilButon { Text = "Çöz", Width = 60, Height = 26 };
+        btnCoz.Click += delegate { SeciliDondur(false); };
+        var btnIzin = new IkincilButon { Text = "İzinler", Width = 70, Height = 26 };
+        btnIzin.Click += delegate { IzinleriYonet(); };
         detayAlt.Controls.Add(btnAc);
         detayAlt.Controls.Add(btnKapat);
+        detayAlt.Controls.Add(btnDondur);
+        detayAlt.Controls.Add(btnCoz);
+        detayAlt.Controls.Add(btnIzin);
         detayYer.Controls.Add(lblRiskSeviye, 0, 0);
         detayYer.Controls.Add(lblDetay, 0, 1);
         detayYer.Controls.Add(detayAlt, 0, 2);
@@ -6604,5 +6613,79 @@ partial class MainForm
         Cursor = Cursors.WaitCursor;
         try { BootEditorGorev("unpack", ofd.FileName, "Payload"); }
         finally { Cursor = Cursors.Default; }
+    }
+
+    // Uygulamayi dondur / coz (pm suspend - veri korunur)
+    void SeciliDondur(bool dondur)
+    {
+        if (lvPaketler == null || lvPaketler.SelectedItems.Count == 0) { Toast("Bir paket seçin.", Tema.Uyari); return; }
+        var e = lvPaketler.SelectedItems[0].Tag as GuiEnt;
+        if (e == null) return;
+        if (MessageBox.Show((dondur ? "Dondurulsun mu: " : "Çözülsün mü: ") + e.PkgName + "\n\n(Dondurulan uygulama arka planda çalışmaz, verisi korunur)", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        Yedekle(dondur ? "dondur" : "coz");
+        var r = Invoke("pm " + (dondur ? "suspend" : "unsuspend") + " --user 0 " + e.PkgName);
+        Log(r.Ok ? e.Label + (dondur ? " donduruldu." : " çözüldü.") : "HATA: " + r.Text);
+    }
+
+    // Calisma zamani izinlerini goruntule / ver-kaldir (pm grant/revoke)
+    void IzinleriYonet()
+    {
+        if (lvPaketler == null || lvPaketler.SelectedItems.Count == 0) { Toast("Bir paket seçin.", Tema.Uyari); return; }
+        var e = lvPaketler.SelectedItems[0].Tag as GuiEnt;
+        if (e == null) return;
+        var d = RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + e.PkgName);
+        var izinler = new Dictionary<string, bool>();
+        foreach (var s in d)
+        {
+            var m = Regex.Match(s ?? "", "^\\s*(android\\.permission\\.[A-Z_0-9]+): granted=(true|false)");
+            if (m.Success) izinler[m.Groups[1].Value] = m.Groups[2].Value == "true";
+        }
+        if (izinler.Count == 0) { Toast("Değiştirilebilir izin bulunamadı.", Tema.Uyari); return; }
+        var f = new Form
+        {
+            Text = "İzinler - " + e.Label,
+            Width = 700,
+            Height = 520,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true, BorderStyle = BorderStyle.None, BackColor = Tema.Yuzey, ForeColor = Tema.Metin, Font = Tema.FontKucuk };
+        lv.Columns.Add("İzin", 520);
+        lv.Columns.Add("Durum", 120);
+        foreach (var kv in izinler.OrderBy(x => x.Key))
+        {
+            var it = new ListViewItem(kv.Key);
+            it.SubItems.Add(kv.Value ? "verildi" : "verilmedi");
+            it.Checked = kv.Value;
+            it.Tag = kv.Key;
+            lv.Items.Add(it);
+        }
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8) };
+        var ok = new VurguButon { Text = "Uygula", Width = 100, Height = 30 };
+        var kapat = new IkincilButon { Text = "Kapat", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
+        ok.Click += delegate
+        {
+            int n = 0, hata = 0;
+            foreach (ListViewItem it in lv.Items)
+            {
+                string izin = it.Tag as string;
+                bool vardi;
+                if (!izinler.TryGetValue(izin, out vardi) || it.Checked == vardi) continue;
+                var r = Invoke("pm " + (it.Checked ? "grant" : "revoke") + " " + e.PkgName + " " + izin);
+                if (r.Ok) n++;
+                else { hata++; Log("İzin hatası: " + izin + " - " + r.Text); }
+            }
+            Log(n + " izin değiştirildi (" + e.PkgName + "), " + hata + " hatalı.");
+            Toast(n + " izin güncellendi.", hata == 0 ? Tema.Basari : Tema.Uyari);
+            f.Close();
+        };
+        alt.Controls.Add(ok);
+        alt.Controls.Add(kapat);
+        f.Controls.Add(lv);
+        f.Controls.Add(alt);
+        f.CancelButton = kapat;
+        f.ShowDialog(this);
     }
 }
