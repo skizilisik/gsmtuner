@@ -406,13 +406,13 @@ partial class MainForm
 
         // log paneli
         var logPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Tema.Yuzey2, Tag = "yuzey2" };
-        logPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        logPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         logPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var logUst = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(4, 2, 0, 0) };
         logUst.Controls.Add(new Label { Text = "LOG", Font = new Font("Segoe UI", 8f, FontStyle.Bold), AutoSize = true, Margin = new Padding(6, 7, 10, 0), ForeColor = Tema.AltMetin, Tag = "alt" });
-        var btnLogTemizle = new IkincilButon { Text = "Temizle", Width = 66, Height = 22, Margin = new Padding(2, 1, 2, 0) };
+        var btnLogTemizle = new IkincilButon { Text = "Temizle", Width = 66, Height = 24, Margin = new Padding(2, 4, 2, 0) };
         btnLogTemizle.Click += delegate { txtLog.Clear(); };
-        var btnLogKopyala = new IkincilButon { Text = "Kopyala", Width = 66, Height = 22, Margin = new Padding(2, 1, 2, 0) };
+        var btnLogKopyala = new IkincilButon { Text = "Kopyala", Width = 66, Height = 24, Margin = new Padding(2, 4, 2, 0) };
         btnLogKopyala.Click += delegate
         {
             try { if (txtLog.TextLength > 0) { Clipboard.SetText(txtLog.Text); Toast("Log kopyalandı.", Tema.Basari); } }
