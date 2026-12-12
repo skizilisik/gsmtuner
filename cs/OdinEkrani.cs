@@ -18,6 +18,7 @@ partial class MainForm
     ProgressBar pbOdin;
     List<TPIT_Entry> sonPit;
     bool odinPortHazir;
+    bool odinLokeHazir;
 
     // =====================================================================
     //  DOWNLOAD MODU (ODIN) - A asama: cihaz bul, PIT oku, normal moda don
@@ -150,9 +151,30 @@ partial class MainForm
         return l;
     }
 
+    // Odin protokolunu hazirla: IsOdin() + LOKE_Initialize (yazarken toplam boyut verilir)
+    bool OdinLokeHazirla(long toplamBoy)
+    {
+        var o = OdinHazir();
+        bool isOdin = false, loke = false;
+        ArkaPlanda(delegate
+        {
+            var ti = o.IsOdin();
+            ti.Wait(15000);
+            if (ti.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) isOdin = ti.Result;
+            if (!isOdin) return;
+            var tl = o.LOKE_Initialize(toplamBoy);
+            tl.Wait(20000);
+            if (tl.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) loke = tl.Result;
+        });
+        OdinLog("Odin protokolü: " + (isOdin ? "EVET" : "HAYIR") + "   LOKE: " + (loke ? "HAZIR" : "BAŞARISIZ"));
+        odinLokeHazir = isOdin && loke;
+        return odinLokeHazir;
+    }
+
     void OdinPitOku()
     {
         if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun (port atanmamış)."); return; }
+        if (!OdinLokeHazirla(0)) { OdinLog("LOKE başlatılamadı - PIT okunamadı."); return; }
         var o = OdinHazir();
         OdinLog("PIT okunuyor...");
         ReadPitResult sonuc = default(ReadPitResult);
@@ -215,6 +237,7 @@ partial class MainForm
 
     void OdinYenidenBaslat(string hedef)
     {
+        odinLokeHazir = false;
         var o = OdinHazir();
         bool ok = false;
         OdinLog("Download modundan çıkılıyor (" + hedef + " hedefi)...");
@@ -304,6 +327,7 @@ partial class MainForm
         }
         string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + Path.GetFileName(ofd.FileName) + "  ->  " + hedef.MpartitionName + "\n\nYazmayı onaylamak için YAZ yazın:", "Son onay", "");
         if (onay == null || onay.Trim().ToUpperInvariant() != "YAZ") { OdinLog("Yazma iptal edildi."); return; }
+        if (!OdinLokeHazirla(new FileInfo(ofd.FileName).Length)) { OdinLog("LOKE başlatılamadı - yazma yapılmadı."); return; }
         var ff = new FileFlash
         {
             FileName = Path.GetFileName(ofd.FileName),
