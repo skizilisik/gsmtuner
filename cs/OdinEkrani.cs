@@ -280,8 +280,21 @@ partial class MainForm
 
     void OdinYenidenBaslat(string hedef)
     {
-        odinLokeHazir = false;
+        if (hedef == "download")
+        {
+            var liste0 = RunAdbSure(3000, "devices");
+            string seri0 = secilen != null ? secilen.Serial : null;
+            if (seri0 != null && liste0.Any(x => x.StartsWith(seri0) && x.Contains("device")))
+            {
+                RunAdb("-s", seri0, "reboot", "download");
+                OdinLog("Komut gönderildi: reboot download");
+            }
+            else if (odinPortHazir) OdinLog("Cihaz zaten Download modunda - işlem yapılmadı.");
+            else OdinLog("adb cihazı yok ve Download portu da bulunamadı.");
+            return;
+        }
         var o = OdinHazir();
+        if (odinPortHazir) OdinLokeHazirla(0);
         bool ok = false;
         OdinLog("Download modundan çıkılıyor (" + hedef + " hedefi)...");
         ArkaPlanda(delegate
@@ -290,6 +303,7 @@ partial class MainForm
             t.Wait(15000);
             if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) ok = t.Result;
         });
+        odinLokeHazir = false;
         OdinLog(ok ? "Çıkış komutu gönderildi." : "Çıkış komutu başarısız veya yanıt yok.");
         if (hedef == "normal") return;
         string hedefKomut = hedef == "recovery" ? "recovery" : "download";
@@ -493,7 +507,16 @@ partial class MainForm
             catch (Exception ex) { OdinLog("DVIF hatası: " + ex.Message); }
             try { o.PrintInfo().Wait(15000); } catch (Exception ex) { OdinLog("PrintInfo hatası: " + ex.Message); }
         });
-        if (dvif != null) OdinLog("DVIF: " + dvif);
+        if (dvif != null)
+        {
+            var sozluk = dvif as System.Collections.IDictionary;
+            if (sozluk != null)
+            {
+                foreach (System.Collections.DictionaryEntry kv in sozluk)
+                    OdinLog("  " + kv.Key + ": " + kv.Value);
+            }
+            else OdinLog("DVIF: " + dvif);
+        }
         OdinLog("Cihaz bilgisi istendi - ayrıntılar kütüphane log satırlarında.");
     }
 
