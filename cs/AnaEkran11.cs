@@ -321,6 +321,7 @@ partial class MainForm
         MenuEkle(menu, "yedekler", "Yedek Yönetimi");
         MenuEkle(menu, "islemler", "İşlem Geçmişi");
         MenuEkle(menu, "moduller", "Modüller");
+        MenuEkle(menu, "performans", "Performans");
         MenuEkle(menu, "hesaplar", "Hesaplar");
         MenuEkle(menu, "ayarlar", "Ayarlar");
 
@@ -373,6 +374,7 @@ partial class MainForm
         ekranlar["yedekler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["islemler"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["moduller"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["performans"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["odin"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
@@ -450,6 +452,7 @@ partial class MainForm
         KurYedekEkrani();
         KurIslemEkrani();
         KurModulEkrani();
+        KurPerformansEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -527,6 +530,7 @@ partial class MainForm
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "moduller") baslik = "Modüller";
+            else if (ad == "performans") baslik = "Performans";
             else if (ad == "hesaplar") baslik = "Hesaplar";
             lblEkranBaslik.Text = Tema.Baslik(Dil.Cevir(baslik));
         }
@@ -556,6 +560,7 @@ partial class MainForm
         if (ad == "yedekler") YedekleriTara();
         if (ad == "islemler") IslemListele();
         if (ad == "moduller") ModulleriYukle();
+        if (ad == "performans") PerformansTest();
         if (ad == "araclar") HizliBildirimiGuncelle();
     }
 

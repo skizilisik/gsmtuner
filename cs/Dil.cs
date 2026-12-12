@@ -28,6 +28,7 @@ static class Dil
         { "Yedek Yönetimi", "Backup Manager" },
         { "İşlem Geçmişi", "Operation History" },
         { "Modüller", "Modules" },
+        { "Performans", "Performance" },
         { "Hesaplar", "Accounts" },
         { "Ayarlar", "Settings" },
 

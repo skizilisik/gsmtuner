@@ -22,6 +22,7 @@ $argList += (Join-Path $orta 'SurumBilgisi.cs')
 $argList += (Join-Path $orta 'Dil.cs')
 $argList += (Join-Path $orta 'OdinEkrani.cs')
 $argList += (Join-Path $orta 'ModulEkrani.cs')
+$argList += (Join-Path $orta 'PerformansEkrani.cs')
 $odinDll = Join-Path $kok 'apks\sharpodin\SharpOdinClient.dll'
 if (Test-Path $odinDll) {
     $argList += ('/r:"' + $odinDll + '"')
