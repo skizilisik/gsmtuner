@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 using SharpOdinClient;
 using SharpOdinClient.Pit;
@@ -34,7 +35,7 @@ partial class MainForm
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
         p.Controls.Add(yer);
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
@@ -91,6 +92,12 @@ partial class MainForm
         bYuva.Click += delegate { OdinYuvalariYaz(); };
         var bPitTablo = new IkincilButon { Text = "PIT tablosu", Width = 100, Height = 28 };
         bPitTablo.Click += delegate { OdinPitTablosu(); };
+        var bPitDisa = new IkincilButon { Text = "PIT dışa aktar", Width = 110, Height = 28 };
+        bPitDisa.Click += delegate { OdinPitDisaAktar(); };
+        var bPitKarsi = new IkincilButon { Text = "PIT karşılaştır", Width = 110, Height = 28 };
+        bPitKarsi.Click += delegate { OdinPitKarsilastir(); };
+        var bTar = new IkincilButon { Text = "Tar içeriği", Width = 100, Height = 28 };
+        bTar.Click += delegate { OdinTarIcerik(); };
         var bMd5 = new IkincilButon { Text = "MD5 doğrula", Width = 100, Height = 28 };
         bMd5.Click += delegate { OdinMd5Dogrula(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
@@ -98,8 +105,11 @@ partial class MainForm
         alt.Controls.Add(bReboot);
         alt.Controls.Add(bYaz);
         alt.Controls.Add(bIcerik);
+        alt.Controls.Add(bTar);
         alt.Controls.Add(bYuva);
         alt.Controls.Add(bPitTablo);
+        alt.Controls.Add(bPitDisa);
+        alt.Controls.Add(bPitKarsi);
         alt.Controls.Add(bMd5);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 3);
@@ -632,6 +642,30 @@ partial class MainForm
         {
             OdinLog("Cihaz bilgisi (" + bilgi.Count + " alan):");
             foreach (var kv in bilgi) OdinLog("  " + kv.Key + ": " + kv.Value);
+            var f = new Form
+            {
+                Text = "Cihaz Bilgisi",
+                Width = 620,
+                Height = 420,
+                StartPosition = FormStartPosition.CenterParent,
+                Font = Tema.FontGovde,
+                BackColor = Tema.Yuzey,
+                ForeColor = Tema.Metin
+            };
+            var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, BackColor = Tema.Yuzey, ForeColor = Tema.Metin };
+            lv.Columns.Add("Alan", 200);
+            lv.Columns.Add("Değer", 380);
+            foreach (var kv in bilgi)
+            {
+                var it = new ListViewItem(kv.Key);
+                it.SubItems.Add(kv.Value);
+                lv.Items.Add(it);
+            }
+            var kapat = new IkincilButon { Text = "Kapat", Dock = DockStyle.Bottom, Height = 34, DialogResult = DialogResult.Cancel };
+            f.Controls.Add(lv);
+            f.Controls.Add(kapat);
+            f.CancelButton = kapat;
+            f.ShowDialog(this);
         }
         else OdinLog("Cihaz bilgisi alınamadı - bootloader DVIF yanıtı vermedi (tekrar deneyin).");
     }
@@ -719,5 +753,126 @@ partial class MainForm
             }
         }
         catch (Exception ex) { mesaj = "kontrol hatası: " + ex.Message; return false; }
+    }
+
+    // ---------------- PIT disa aktarma / karsilastirma ----------------
+    void OdinPitDisaAktar()
+    {
+        if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        var sfd = new SaveFileDialog { Filter = "CSV|*.csv|Metin|*.txt", FileName = "pit_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv" };
+        if (sfd.ShowDialog(this) != DialogResult.OK) return;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Partition;Blocks;SizeBytes;FlashFilename;FotaFilename");
+        foreach (var x in sonPit)
+            sb.AppendLine(x.MpartitionName + ";" + x.MblockCount + ";" + x.MfileSize + ";" + x.MflashFilename + ";" + x.MfotaFilename);
+        File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(false));
+        OdinLog("PIT dışa aktarıldı: " + sfd.FileName);
+        Toast("PIT dışa aktarıldı.", Tema.Basari);
+    }
+
+    // Ikili PIT dosyasini coz (8 veya 0 bayt baslik varsayimi, gecerli olani secilir)
+    List<string[]> PitOku(byte[] d)
+    {
+        var enIyi = new List<string[]>();
+        foreach (var bas in new int[] { 8, 0 })
+        {
+            var liste = new List<string[]>();
+            bool bozuk = false;
+            for (int p = bas; p + 132 <= d.Length; p += 132)
+            {
+                string ad = Encoding.ASCII.GetString(d, p + 36, 32).TrimEnd('\0', ' ');
+                if (ad.Length == 0) continue;
+                if (ad.Any(ch => ch < 32 || ch >= 127)) { bozuk = true; break; }
+                uint blok = BitConverter.ToUInt32(d, p + 24);
+                uint boy = BitConverter.ToUInt32(d, p + 32);
+                liste.Add(new string[] { ad, blok.ToString(), boy.ToString() });
+            }
+            if (!bozuk && liste.Count > enIyi.Count) enIyi = liste;
+        }
+        return enIyi;
+    }
+
+    void OdinPitKarsilastir()
+    {
+        if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        var ofd = new OpenFileDialog { Filter = "PIT|*.pit|Tüm dosyalar|*.*", Title = "Karşılaştırılacak PIT dosyası" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        var eski = PitOku(File.ReadAllBytes(ofd.FileName));
+        if (eski.Count == 0) { OdinLog("PIT dosyası okunamadı: " + ofd.FileName); return; }
+        var yeni = sonPit.Select(x => new string[] { x.MpartitionName, x.MblockCount.ToString(), x.MfileSize.ToString() }).ToList();
+        var eskiAd = eski.Select(x => x[0]).ToList();
+        var yeniAd = yeni.Select(x => x[0]).ToList();
+        var sb = new System.Text.StringBuilder();
+        foreach (var x in eski) if (!yeniAd.Contains(x[0])) sb.AppendLine("KALDIRILMIŞ: " + x[0]);
+        foreach (var x in yeni) if (!eskiAd.Contains(x[0])) sb.AppendLine("YENİ: " + x[0]);
+        foreach (var x in yeni)
+        {
+            var e = eski.FirstOrDefault(y => y[0] == x[0]);
+            if (e == null) continue;
+            if (e[2] != x[2]) sb.AppendLine("BOYUT FARKLI: " + x[0] + "   " + e[2] + " -> " + x[2]);
+        }
+        if (sb.Length == 0) sb.AppendLine("Fark yok - PIT'ler aynı görünüyor.");
+        MessageBox.Show(sb.ToString(), "PIT Karşılaştırma (" + Path.GetFileName(ofd.FileName) + ")", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Log("PIT karşılaştırma tamamlandı.");
+    }
+
+    // ---------------- Tar icerigi: listele, ozet, uye cikar ----------------
+    void OdinTarIcerik()
+    {
+        var ofd = new OpenFileDialog { Filter = "Tar / md5|*.tar;*.md5|Tüm dosyalar|*.*", Title = "Firmware tar seçin" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        List<cListFileData> liste;
+        try { liste = new Tar().TarInformation(ofd.FileName).Cast<cListFileData>().ToList(); }
+        catch (Exception ex) { OdinLog("Tar okunamadı: " + ex.Message); return; }
+        if (liste.Count == 0) { OdinLog("Tar boş: " + ofd.FileName); return; }
+
+        var f = new Form
+        {
+            Text = "Tar İçeriği - " + Path.GetFileName(ofd.FileName),
+            Width = 760,
+            Height = 500,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, BackColor = Tema.Yuzey, ForeColor = Tema.Metin, Font = Tema.FontKucuk };
+        lv.Columns.Add("Üye", 440);
+        lv.Columns.Add("Boyut (MB)", 120);
+        foreach (var x in liste)
+        {
+            var it = new ListViewItem(x.Filename);
+            it.SubItems.Add((x.Filesize / 1024.0 / 1024.0).ToString("0.0"));
+            it.Tag = x;
+            lv.Items.Add(it);
+        }
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(10) };
+        var lbl = new Label { Width = 400, Text = liste.Count + " üye · toplam " + (liste.Sum(x => x.Filesize) / 1024 / 1024) + " MB", ForeColor = Tema.AltMetin };
+        var bCikar = new VurguButon { Text = "Seçileni çıkar", Width = 120, Height = 30 };
+        var bKapat = new IkincilButon { Text = "Kapat", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
+        bCikar.Click += delegate
+        {
+            if (lv.SelectedItems.Count == 0) return;
+            var x = lv.SelectedItems[0].Tag as cListFileData;
+            var sfd = new SaveFileDialog { FileName = Path.GetFileName(x.Filename) };
+            if (sfd.ShowDialog(f) != DialogResult.OK) return;
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                var t = new Tar().ExtractFileFromTar(ofd.FileName, x.Filename);
+                t.Wait(120000);
+                File.WriteAllBytes(sfd.FileName, t.Result);
+                Toast("Çıkarıldı: " + sfd.FileName, Tema.Basari);
+            }
+            catch (Exception ex) { Toast("Çıkarma hatası: " + ex.Message, Tema.Hata); }
+            finally { Cursor = Cursors.Default; }
+        };
+        alt.Controls.Add(lbl);
+        alt.Controls.Add(bCikar);
+        alt.Controls.Add(bKapat);
+        f.Controls.Add(lv);
+        f.Controls.Add(alt);
+        f.CancelButton = bKapat;
+        f.ShowDialog(this);
     }
 }
