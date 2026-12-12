@@ -356,7 +356,7 @@ class IkincilButon : YuvarlakButon
     public void Temala()
     {
         Text = Tema.Baslik(Text);
-        BackColor = Tema.Yuzey;
+        BackColor = Tema.Yuzey2;
         ForeColor = Tema.Metin;
         FlatAppearance.BorderColor = Tema.Kenar;
     }
