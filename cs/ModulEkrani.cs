@@ -41,7 +41,8 @@ partial class MainForm
         lvModuller.Columns.Add("Modül", 220);
         lvModuller.Columns.Add("Sürüm", 120);
         lvModuller.Columns.Add("Durum", 90);
-        lvModuller.Columns.Add("Açıklama", 380);
+        lvModuller.Columns.Add("Açıklama", 300);
+        lvModuller.Columns.Add("Güncelleme", 140);
         lvModuller.DoubleClick += delegate { ModulDurumDegistir(); };
         yer.Controls.Add(lvModuller, 0, 1);
 
@@ -50,12 +51,18 @@ partial class MainForm
         bDegistir.Click += delegate { ModulDurumDegistir(); };
         var bEkle = new IkincilButon { Text = "Modül ekle...", Width = 110, Height = 28 };
         bEkle.Click += delegate { ModulEkle(); };
+        var bKontrol = new IkincilButon { Text = "Güncelleme kontrolü", Width = 140, Height = 28 };
+        bKontrol.Click += delegate { ModulGuncellemeKontrol(); };
+        var bGuncelle = new IkincilButon { Text = "Güncelle", Width = 90, Height = 28 };
+        bGuncelle.Click += delegate { ModulGuncelle(); };
         var bSil = new IkincilButon { Text = "Sil", Width = 70, Height = 28 };
         bSil.Click += delegate { ModulSil(); };
         var bReboot = new IkincilButon { Text = "Yeniden başlat", Width = 120, Height = 28 };
         bReboot.Click += delegate { YenidenBaslatMenu(); };
         alt.Controls.Add(bDegistir);
         alt.Controls.Add(bEkle);
+        alt.Controls.Add(bKontrol);
+        alt.Controls.Add(bGuncelle);
         alt.Controls.Add(bSil);
         alt.Controls.Add(bReboot);
         yer.Controls.Add(alt, 0, 2);
@@ -79,20 +86,25 @@ partial class MainForm
                 string dizin = "/data/adb/modules/" + ad;
                 var icerik = RunAdb("-s", secilen.Serial, "shell", SuKomut("ls " + dizin)).Select(x => (x ?? "").Trim()).ToList();
                 string durum = icerik.Contains("remove") ? "SİLİNECEK" : (icerik.Contains("disable") ? "Kapalı" : "Açık");
-                var prop = RunAdb("-s", secilen.Serial, "shell", SuKomut("cat " + dizin + "/module.prop"));
-                string modAd = ad, surum = "-", aciklama = "";
-                foreach (var s in prop)
+                string prop = string.Join("\n", RunAdb("-s", secilen.Serial, "shell", SuKomut("cat " + dizin + "/module.prop")));
+                var g = new ModulGirdi { Klasor = ad };
+                foreach (var s in prop.Split('\n'))
                 {
                     string t = (s ?? "").Trim();
-                    if (t.StartsWith("name=")) modAd = t.Substring(5);
-                    else if (t.StartsWith("version=")) surum = t.Substring(8);
-                    else if (t.StartsWith("description=")) aciklama = t.Substring(12);
+                    if (t.StartsWith("name=")) g.Ad = t.Substring(5);
+                    else if (t.StartsWith("version=")) g.Surum = t.Substring(8);
+                    else if (t.StartsWith("versionCode=")) g.VersionCode = t.Substring(12);
+                    else if (t.StartsWith("updateJson=")) g.UpdateJson = t.Substring(11);
+                    else if (t.StartsWith("description=")) g.Aciklama = t.Substring(12);
                 }
-                var it = new ListViewItem(modAd);
-                it.SubItems.Add(surum);
+                if (string.IsNullOrEmpty(g.Ad)) g.Ad = ad;
+                if (string.IsNullOrEmpty(g.Surum)) g.Surum = "-";
+                var it = new ListViewItem(g.Ad);
+                it.SubItems.Add(g.Surum);
                 it.SubItems.Add(durum);
-                it.SubItems.Add(aciklama);
-                it.Tag = ad;
+                it.SubItems.Add(g.Aciklama ?? "");
+                it.SubItems.Add(g.UpdateJson == null ? "-" : "kontrol edilmedi");
+                it.Tag = g;
                 if (durum == "Kapalı") it.ForeColor = Tema.Uyari;
                 else if (durum == "SİLİNECEK") it.ForeColor = Tema.Hata;
                 else it.ForeColor = Tema.Basari;
@@ -112,7 +124,9 @@ partial class MainForm
     {
         if (lvModuller.SelectedItems.Count == 0) { Toast("Bir modül seçin.", Tema.Uyari); return; }
         var it = lvModuller.SelectedItems[0];
-        string ad = it.Tag as string;
+        var g = it.Tag as ModulGirdi;
+        if (g == null) return;
+        string ad = g.Klasor;
         bool kapali = it.SubItems[2].Text == "Kapalı";
         if (MessageBox.Show((kapali ? "Açılsın mı: " : "Kapatılsın mı: ") + ad + "\n\n(Yeniden başlatınca etkili olur)", "Modül", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         if (kapali) RunAdb("-s", secilen.Serial, "shell", SuKomut("rm -f /data/adb/modules/" + ad + "/disable"));
@@ -124,7 +138,10 @@ partial class MainForm
     void ModulSil()
     {
         if (lvModuller.SelectedItems.Count == 0) { Toast("Bir modül seçin.", Tema.Uyari); return; }
-        string ad = lvModuller.SelectedItems[0].Tag as string;
+        var it = lvModuller.SelectedItems[0];
+        var g = it.Tag as ModulGirdi;
+        if (g == null) return;
+        string ad = g.Klasor;
         if (MessageBox.Show("Kalıcı olarak silinsin mi?\n\n" + ad, "Modül sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         if (MessageBox.Show("Son onay: " + ad + " klasörü tamamen silinecek.", "Son onay", MessageBoxButtons.YesNo, MessageBoxIcon.Stop) != DialogResult.Yes) return;
         RunAdb("-s", secilen.Serial, "shell", SuKomut("rm -rf /data/adb/modules/" + ad));
@@ -160,17 +177,27 @@ partial class MainForm
         var ofd = new OpenFileDialog { Filter = "Modül zip|*.zip|Tüm dosyalar|*.*", Title = "Kurulacak modül zip'i" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         if (MessageBox.Show("Modül kurulsun mu?\n\n" + Path.GetFileName(ofd.FileName) + "\n\nÖnce mevcut modüller otomatik yedeklenir.", "Modül ekle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        string yedek = ModulYedekle("ekleme_oncesi");
-        Log("Kurulum öncesi modül yedeği: " + yedek);
-        string uzak = "/data/local/tmp/gsm_modul_" + DateTime.Now.ToString("HHmmss") + ".zip";
-        RunAdb("-s", secilen.Serial, "push", ofd.FileName, uzak);
-        string arac = "";
+        ModulKurZip(ofd.FileName);
+    }
+
+    string BulModulKurucu()
+    {
         foreach (var a in new string[] { "magisk --install-module", "ksud module install", "apd module install" })
         {
             string bin = a.Split(' ')[0];
             var w = RunAdb("-s", secilen.Serial, "shell", SuKomut("which " + bin));
-            if (w.Any(x => { string t = (x ?? "").Trim(); return t.Length > 0 && t.Contains(bin) && !t.Contains("not found"); })) { arac = a; break; }
+            if (w.Any(x => { string t = (x ?? "").Trim(); return t.Length > 0 && t.Contains(bin) && !t.Contains("not found"); })) return a;
         }
+        return "";
+    }
+
+    void ModulKurZip(string zip)
+    {
+        string yedek = ModulYedekle("ekleme_oncesi");
+        Log("Kurulum öncesi modül yedeği: " + yedek);
+        string uzak = "/data/local/tmp/gsm_modul_" + DateTime.Now.ToString("HHmmss") + ".zip";
+        RunAdb("-s", secilen.Serial, "push", zip, uzak);
+        string arac = BulModulKurucu();
         if (arac.Length == 0)
         {
             MessageBox.Show("Telefonda modül kurucu bulunamadı (magisk / ksud / apd).\n\nModül yedeği alındı: " + yedek, "Modül ekle", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -186,4 +213,75 @@ partial class MainForm
         Toast("Modül kuruldu (yeniden başlatınca etkili).", Tema.Basari);
         ModulleriYukle();
     }
+
+    // module.prop updateJson adreslerinden guncelleme kontrolu
+    void ModulGuncellemeKontrol()
+    {
+        int kontrol = 0, guncel = 0;
+        Cursor = Cursors.WaitCursor;
+        foreach (ListViewItem it in lvModuller.Items)
+        {
+            var g = it.Tag as ModulGirdi;
+            if (g == null || string.IsNullOrEmpty(g.UpdateJson)) { it.SubItems[4].Text = "-"; continue; }
+            kontrol++;
+            string json = HttpGetTarayici(g.UpdateJson);
+            if (json == null) { it.SubItems[4].Text = "kontrol edilemedi"; continue; }
+            try
+            {
+                var d = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+                object v;
+                string uzakSurum = d.TryGetValue("version", out v) && v != null ? v.ToString() : "";
+                string uzakKod = d.TryGetValue("versionCode", out v) && v != null ? v.ToString() : "";
+                string zip = d.TryGetValue("zipUrl", out v) && v != null ? v.ToString() : "";
+                g.UzakSurum = uzakSurum;
+                g.ZipUrl = zip;
+                string karsilastir = uzakKod.Length > 0 ? uzakKod : uzakSurum;
+                if (karsilastir.Length > 0 && SurumKiyas(g.VersionCode ?? "0", karsilastir) < 0)
+                {
+                    it.SubItems[4].Text = "Güncelleme: " + (uzakSurum.Length > 0 ? uzakSurum : uzakKod);
+                    it.SubItems[4].ForeColor = Tema.Basari;
+                    guncel++;
+                }
+                else it.SubItems[4].Text = "güncel";
+            }
+            catch { it.SubItems[4].Text = "hata"; }
+            Application.DoEvents();
+        }
+        Cursor = Cursors.Default;
+        Toast(kontrol + " modül kontrol edildi, " + guncel + " güncelleme.", guncel > 0 ? Tema.Basari : Tema.Vurgu);
+    }
+
+    void ModulGuncelle()
+    {
+        if (lvModuller.SelectedItems.Count == 0) { Toast("Bir modül seçin.", Tema.Uyari); return; }
+        var g = lvModuller.SelectedItems[0].Tag as ModulGirdi;
+        if (g == null || string.IsNullOrEmpty(g.ZipUrl)) { Toast("Güncelleme bilgisi yok - önce 'Güncelleme kontrolü'.", Tema.Uyari); return; }
+        if (!RootVar()) { Toast("Root gerekir.", Tema.Hata); return; }
+        string hedef = Path.Combine(Path.GetTempPath(), Path.GetFileName(new Uri(g.ZipUrl).AbsolutePath));
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            using (var wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "GSMTuner");
+                wc.DownloadFile(g.ZipUrl, hedef);
+            }
+        }
+        catch (Exception ex) { Cursor = Cursors.Default; Toast("İndirme hatası: " + ex.Message, Tema.Hata); return; }
+        Cursor = Cursors.Default;
+        if (MessageBox.Show(g.Ad + " güncellensin mi?\n\n" + g.Surum + " -> " + (g.UzakSurum ?? "yeni"), "Modül güncelle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        ModulKurZip(hedef);
+    }
+}
+
+class ModulGirdi
+{
+    public string Klasor;
+    public string Ad;
+    public string Surum;
+    public string VersionCode;
+    public string UpdateJson;
+    public string ZipUrl;
+    public string UzakSurum;
+    public string Aciklama;
 }
