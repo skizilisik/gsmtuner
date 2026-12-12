@@ -1332,6 +1332,7 @@ partial class MainForm
         AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Mevcut özel DNS durumunu gösterir; tıklayınca açar (dns.adguard.com) veya kapatır.", delegate { DnsToggle(); });
         AracKarti(akis, Tema.IkonDosya, "Sparse imaj dönüştür", "Sparse <-> ham imaj (simg2img / img2simg).", delegate { SparseDonustur(); });
         AracKarti(akis, Tema.IkonDosya, "Boot imajı incele", "boot/recovery img aç: kernel, ramdisk, dtb (boot editor).", delegate { BootImajIncele(); });
+        AracKarti(akis, Tema.IkonDosya, "Boot imajı paketle", "Düzenlenen imajı yeniden paketle (boot editor).", delegate { BootImajPaketle(); });
         AracKarti(akis, Tema.IkonDosya, "Payload.bin çıkar (OTA)", "OTA payload.bin içindeki bölümleri çıkar.", delegate { PayloadCikar(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "TWRP nandroid yedeğini bulup PC'ye çeker (TWRP modu gerekir).", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache içeriğini siler.", delegate { KurtarmaCacheTemizle(); });
@@ -6466,7 +6467,7 @@ partial class MainForm
         return Directory.GetDirectories(k, "boot_editor*", SearchOption.TopDirectoryOnly).FirstOrDefault();
     }
 
-    bool BootEditorCalistir(string girdiDosya, string etiket)
+    bool BootEditorGorev(string gorev, string girdiDosya, string etiket)
     {
         string proje = BootEditorKlasoru();
         if (proje == null) { Toast("Boot editor bulunamadı (apks\\booteditor).", Tema.Hata); return false; }
@@ -6474,10 +6475,13 @@ partial class MainForm
         if (jdk == null) { MessageBox.Show("JDK bulunamadı. Java JDK kurun (gradle derlemesi için).", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return false; }
         try
         {
-            string ad = Path.GetFileName(girdiDosya).ToLowerInvariant();
-            string hedef = Path.Combine(proje, ad.Contains("payload") ? "payload.bin" : "boot.img");
-            File.Copy(girdiDosya, hedef, true);
-            var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(proje, "gradlew.bat") + "\" unpack\"");
+            if (girdiDosya != null)
+            {
+                string ad = Path.GetFileName(girdiDosya).ToLowerInvariant();
+                string hedef = Path.Combine(proje, ad.Contains("payload") ? "payload.bin" : "boot.img");
+                File.Copy(girdiDosya, hedef, true);
+            }
+            var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(proje, "gradlew.bat") + "\" " + gorev + "\"");
             psi.WorkingDirectory = proje;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
@@ -6491,6 +6495,22 @@ partial class MainForm
             p.WaitForExit();
             string cikti = (o + "\n" + e).Trim();
             Log(etiket + " (boot editor): " + (cikti.Length > 800 ? cikti.Substring(cikti.Length - 800) : cikti));
+            if (gorev == "pack")
+            {
+                string yeni = Path.Combine(proje, "boot.img");
+                if (File.Exists(yeni))
+                {
+                    var sfd = new SaveFileDialog { FileName = "boot_yeni.img", Filter = "IMG|*.img" };
+                    if (sfd.ShowDialog(this) == DialogResult.OK)
+                    {
+                        File.Copy(yeni, sfd.FileName, true);
+                        Toast(etiket + " tamam: " + sfd.FileName, Tema.Basari);
+                        return true;
+                    }
+                }
+                Toast(etiket + " başarısız (log).", Tema.Hata);
+                return false;
+            }
             string ciktiKlasor = Path.Combine(proje, "build", "unzip_boot");
             if (Directory.Exists(ciktiKlasor))
             {
@@ -6509,7 +6529,14 @@ partial class MainForm
         var ofd = new OpenFileDialog { Filter = "Boot/Recovery imaj|*.img|Tüm dosyalar|*.*", Title = "boot/recovery imajı seçin" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         Cursor = Cursors.WaitCursor;
-        try { BootEditorCalistir(ofd.FileName, "Boot imajı"); }
+        try { BootEditorGorev("unpack", ofd.FileName, "Boot imajı"); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    void BootImajPaketle()
+    {
+        Cursor = Cursors.WaitCursor;
+        try { BootEditorGorev("pack", null, "Boot paketleme"); }
         finally { Cursor = Cursors.Default; }
     }
 
@@ -6518,7 +6545,7 @@ partial class MainForm
         var ofd = new OpenFileDialog { Filter = "payload.bin|payload.bin;*.bin|Tüm dosyalar|*.*", Title = "payload.bin seçin (OTA)" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         Cursor = Cursors.WaitCursor;
-        try { BootEditorCalistir(ofd.FileName, "Payload"); }
+        try { BootEditorGorev("unpack", ofd.FileName, "Payload"); }
         finally { Cursor = Cursors.Default; }
     }
 }
