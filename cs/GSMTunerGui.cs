@@ -1457,6 +1457,7 @@ partial class MainForm : Form
         RecoveryCihazDegisti();
         RootCihazDegisti();
         CihazKartlariniDoldur();
+        CozunurlukOtoUygula();
         PaketleriYukle();
     }
 
@@ -1754,6 +1755,11 @@ partial class MainForm : Form
         var r1 = Invoke("wm size " + sec.Size);
         var r2 = Invoke("wm density " + sec.Dpi);
         Log(r1.Ok && r2.Ok ? "Çözünürlük uygulandı: " + sec.ToString() : "HATA: " + r1.Text + " " + r2.Text);
+        if (r1.Ok && r2.Ok)
+        {
+            Tema.Ayarlar["coz_" + secilen.Serial] = sec.Size + "@" + sec.Dpi;
+            Tema.AyarlariKaydet(KOK);
+        }
     }
 
     void YaziDialog()

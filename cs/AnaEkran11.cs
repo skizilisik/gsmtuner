@@ -1392,14 +1392,22 @@ partial class MainForm
         var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
         p.Controls.Add(akis);
 
-        var gorunum = new KartPanel { Width = 620, Height = 140, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
+        var gorunum = new KartPanel { Width = 620, Height = 170, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         gorunum.Controls.Add(new Label { Text = "Görünüm", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         rbAcik = new RadioButton { Text = "Açık tema", Location = new Point(18, 44), AutoSize = true, Checked = !Tema.Koyu };
         rbKoyu = new RadioButton { Text = "Koyu tema", Location = new Point(18, 72), AutoSize = true, Checked = Tema.Koyu };
+        var cbOtoCoz = new CheckBox { Text = "Cihaz bağlanınca son çözünürlüğü uygula", Location = new Point(18, 102), AutoSize = true, Checked = (Tema.Ayarlar.ContainsKey("otoCoz") && Tema.Ayarlar["otoCoz"] == "1") };
+        cbOtoCoz.CheckedChanged += delegate
+        {
+            Tema.Ayarlar["otoCoz"] = cbOtoCoz.Checked ? "1" : "0";
+            Tema.AyarlariKaydet(KOK);
+            Toast(cbOtoCoz.Checked ? "Otomatik çözünürlük açık." : "Otomatik çözünürlük kapalı.", Tema.Vurgu);
+        };
         rbAcik.CheckedChanged += delegate { if (rbAcik.Checked) TemaDegistir(false); };
         rbKoyu.CheckedChanged += delegate { if (rbKoyu.Checked) TemaDegistir(true); };
         gorunum.Controls.Add(rbAcik);
         gorunum.Controls.Add(rbKoyu);
+        gorunum.Controls.Add(cbOtoCoz);
         akis.Controls.Add(gorunum);
 
         var dilKart = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
@@ -5576,6 +5584,24 @@ partial class MainForm
         sonYedekHatirlatma = DateTime.Now;
         Toast("Günlük yedek zamanı - Yedek Yönetimi'nden yedek alın.", Tema.Uyari);
         Log("Yedek hatırlatıcısı: son yedek " + (son == DateTime.MinValue ? "yok" : son.ToString("dd.MM.yyyy HH:mm")));
+    }
+
+    // Cihaz bağlanınca son uygulanan çözünürlüğü yeniden uygula (wm kalıcı değildir)
+    void CozunurlukOtoUygula()
+    {
+        if (secilen == null) return;
+        string oto;
+        if (!Tema.Ayarlar.TryGetValue("otoCoz", out oto) || oto != "1") return;
+        string kayit;
+        if (!Tema.Ayarlar.TryGetValue("coz_" + secilen.Serial, out kayit) || string.IsNullOrEmpty(kayit)) return;
+        var par = kayit.Split('@');
+        if (par.Length != 2) return;
+        string ham = Shell("wm size");
+        if (ham.IndexOf("Override size: " + par[0], StringComparison.OrdinalIgnoreCase) >= 0) return;
+        Invoke("wm size " + par[0]);
+        Invoke("wm density " + par[1]);
+        Log("Otomatik çözünürlük uygulandı: " + kayit);
+        Toast("Çözünürlük yeniden uygulandı: " + kayit, Tema.Basari);
     }
 
     void IlerlemeBaslat(string mesaj)
