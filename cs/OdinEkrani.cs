@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using SharpOdinClient;
+using SharpOdinClient.Pit;
 using SharpOdinClient.structs;
 
 partial class MainForm
@@ -15,6 +16,7 @@ partial class MainForm
     Label lblOdinDurum;
     TextBox txtOdinLog;
     ProgressBar pbOdin;
+    List<TPIT_Entry> sonPit;
 
     // =====================================================================
     //  DOWNLOAD MODU (ODIN) - A asama: cihaz bul, PIT oku, normal moda don
@@ -52,9 +54,12 @@ partial class MainForm
         bPit.Click += delegate { OdinPitOku(); };
         var bReboot = new IkincilButon { Text = "Yeniden başlat...", Width = 140, Height = 28 };
         bReboot.Click += delegate { OdinRebootMenu(); };
+        var bYaz = new IkincilButon { Text = "IMG yaz...", Width = 100, Height = 28 };
+        bYaz.Click += delegate { OdinImgYaz(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
         alt.Controls.Add(bPit);
         alt.Controls.Add(bReboot);
+        alt.Controls.Add(bYaz);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 2);
     }
@@ -125,6 +130,11 @@ partial class MainForm
         });
         if (!sonucVar) { OdinLog("PIT okunamadı (cihaz bulundu mu?)."); return; }
         OdinLog("PIT: sonuç=" + sonuc.Result + "   hata=" + (sonuc.error ?? "-") + "   boyut=" + (sonuc.data == null ? 0 : sonuc.data.Length) + "   bölüm=" + (sonuc.Pit == null ? 0 : sonuc.Pit.Count));
+        if (sonuc.Pit != null)
+        {
+            sonPit = sonuc.Pit;
+            OdinLog("PIT bölümleri: " + string.Join(", ", sonPit.Take(12).Select(x => x.MpartitionName).ToArray()) + (sonPit.Count > 12 ? " ..." : ""));
+        }
         if (sonuc.data != null && sonuc.data.Length > 0)
         {
             try
@@ -203,5 +213,48 @@ partial class MainForm
             }
         }
         OdinLog("Cihaz zamanında açılmadı - hedef moda geçilemedi.");
+    }
+
+    // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
+    void OdinImgYaz()
+    {
+        if (odin == null || sonPit == null || sonPit.Count == 0) { OdinLog("Önce cihazı bul ve PIT oku."); return; }
+        var ofd = new OpenFileDialog { Filter = "IMG (*.img)|*.img|Tüm dosyalar|*.*", Title = "Yazılacak IMG dosyasını seçin" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        string dosyaAdi = Path.GetFileNameWithoutExtension(ofd.FileName).ToLowerInvariant();
+        var tahminler = sonPit.Where(x => x.MpartitionName != null && dosyaAdi.Contains(x.MpartitionName.ToLowerInvariant()))
+            .OrderByDescending(x => x.MpartitionName.Length).ToList();
+        TPIT_Entry hedef = tahminler.Count > 0 ? tahminler[0] : null;
+        if (hedef != null)
+        {
+            if (MessageBox.Show("Hedef bölüm tahmini: " + hedef.MpartitionName + "\n\nDoğru mu?", "Hedef bölüm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) hedef = null;
+        }
+        if (hedef == null)
+        {
+            var adlar = sonPit.Where(x => x.MpartitionName != null).Select(x => x.MpartitionName).OrderBy(x => x).ToList();
+            int idx = SecenekDialog("Hedef bölüm", "IMG: " + Path.GetFileName(ofd.FileName) + "\nHangi bölüme yazılacak?", adlar, 0);
+            if (idx < 0) return;
+            hedef = sonPit.First(x => x.MpartitionName == adlar[idx]);
+        }
+        string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + Path.GetFileName(ofd.FileName) + "  ->  " + hedef.MpartitionName + "\n\nYazmayı onaylamak için YAZ yazın:", "Son onay", "");
+        if (onay == null || onay.Trim().ToUpperInvariant() != "YAZ") { OdinLog("Yazma iptal edildi."); return; }
+        var ff = new FileFlash
+        {
+            FileName = Path.GetFileName(ofd.FileName),
+            FilePath = ofd.FileName,
+            RawSize = new FileInfo(ofd.FileName).Length,
+            Enable = true
+        };
+        bool ok = false;
+        OdinLog("Yazılıyor: " + Path.GetFileName(ofd.FileName) + " -> " + hedef.MpartitionName);
+        ArkaPlanda(delegate
+        {
+            var t = odin.FlashSingleFile(ff, sonPit, 0, 0, false);
+            t.Wait(600000);
+            if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) ok = t.Result;
+        });
+        OdinLog(ok ? "Yazma tamamlandı: " + hedef.MpartitionName : "Yazma başarısız.");
+        if (ok && MessageBox.Show("Yazma tamamlandı.\n\nCihaz yeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            OdinRebootMenu();
     }
 }
