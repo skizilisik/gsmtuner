@@ -1402,6 +1402,9 @@ partial class MainForm
         var btnKlasor = new IkincilButon { Text = "Klasörü aç", Width = 90, Height = 28, Location = new Point(14, 124) };
         btnKlasor.Click += delegate { try { Process.Start("explorer.exe", KOK); } catch { } };
         hakkinda.Controls.Add(btnKlasor);
+        var btnGuncelle = new IkincilButon { Text = "Güncelleme kontrolü", Width = 130, Height = 28, Location = new Point(110, 124) };
+        btnGuncelle.Click += delegate { KendiniGuncelleKontrol(); };
+        hakkinda.Controls.Add(btnGuncelle);
         akis.Controls.Add(hakkinda);
 
         var veri = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
@@ -1947,6 +1950,8 @@ partial class MainForm
         };
         var btnKopyala = new IkincilButon { Text = "Raporu kopyala", Width = 100, Height = 28 };
         btnKopyala.Click += delegate { try { Clipboard.SetText(txtApkRapor.Text); Toast("Rapor kopyalandı.", Tema.Basari); } catch { } };
+        var btnImza = new IkincilButon { Text = "İmza karşılaştır", Width = 110, Height = 28 };
+        btnImza.Click += delegate { ImzaKarsilastir(); };
         alt.Controls.Add(btnKur);
         alt.Controls.Add(btnDuzenle);
         alt.Controls.Add(btnDerle);
@@ -1956,6 +1961,7 @@ partial class MainForm
         alt.Controls.Add(btnGeri);
         alt.Controls.Add(btnKlasor);
         alt.Controls.Add(btnKopyala);
+        alt.Controls.Add(btnImza);
         yer.Controls.Add(alt, 0, 2);
     }
 
@@ -5402,6 +5408,76 @@ partial class MainForm
             }
         }
         catch { return null; }
+    }
+
+    // Iki APK'nin imza sertifikalarini karsilastir (v1 imza: META-INF)
+    void ImzaKarsilastir()
+    {
+        var ofd1 = new OpenFileDialog { Filter = "APK|*.apk|Tüm dosyalar|*.*", Title = "1. APK" };
+        if (ofd1.ShowDialog(this) != DialogResult.OK) return;
+        var ofd2 = new OpenFileDialog { Filter = "APK|*.apk|Tüm dosyalar|*.*", Title = "2. APK" };
+        if (ofd2.ShowDialog(this) != DialogResult.OK) return;
+        var s1 = ImzaParmakIzi(ofd1.FileName);
+        var s2 = ImzaParmakIzi(ofd2.FileName);
+        var sb = new StringBuilder();
+        sb.AppendLine(Path.GetFileName(ofd1.FileName) + ":");
+        if (s1.Count == 0) sb.AppendLine("  v1 imza bulunamadı (yalnız v2/v3 olabilir)");
+        foreach (var x in s1) sb.AppendLine("  " + x);
+        sb.AppendLine();
+        sb.AppendLine(Path.GetFileName(ofd2.FileName) + ":");
+        if (s2.Count == 0) sb.AppendLine("  v1 imza bulunamadı (yalnız v2/v3 olabilir)");
+        foreach (var x in s2) sb.AppendLine("  " + x);
+        sb.AppendLine();
+        bool ayni = s1.Count > 0 && s2.Count > 0 && s1.OrderBy(x => x).SequenceEqual(s2.OrderBy(x => x));
+        sb.AppendLine(ayni ? "SONUÇ: AYNI İMZA" : "SONUÇ: FARKLI İMZA (veya biri okunamadı)");
+        MessageBox.Show(sb.ToString(), "İmza Karşılaştırma", MessageBoxButtons.OK, ayni ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        Log("İmza karşılaştırma: " + (ayni ? "aynı" : "farklı") + "  (" + Path.GetFileName(ofd1.FileName) + " / " + Path.GetFileName(ofd2.FileName) + ")");
+    }
+
+    List<string> ImzaParmakIzi(string apk)
+    {
+        var sonuc = new List<string>();
+        try
+        {
+            using (var z = ZipFile.OpenRead(apk))
+            {
+                foreach (var e in z.Entries)
+                {
+                    string ad = e.FullName.ToUpperInvariant();
+                    if (!ad.StartsWith("META-INF/")) continue;
+                    if (!(ad.EndsWith(".RSA") || ad.EndsWith(".DSA") || ad.EndsWith(".EC"))) continue;
+                    byte[] veri;
+                    using (var s = e.Open())
+                    using (var ms = new MemoryStream()) { s.CopyTo(ms); veri = ms.ToArray(); }
+                    var cms = new System.Security.Cryptography.Pkcs.SignedCms();
+                    cms.Decode(veri);
+                    foreach (var cert in cms.Certificates)
+                    {
+                        using (var sha = System.Security.Cryptography.SHA256.Create())
+                            sonuc.Add(cert.Subject + "  sha256:" + BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "").ToLowerInvariant());
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { sonuc.Add("HATA: " + ex.Message); }
+        return sonuc;
+    }
+
+    // Kendi surumumuzu GitHub'daki son surumle karsilastir
+    void KendiniGuncelleKontrol()
+    {
+        Cursor = Cursors.WaitCursor;
+        string json = HttpGetTarayici("https://api.github.com/repos/skizilisik/gsmtuner/releases?per_page=1");
+        Cursor = Cursors.Default;
+        if (json == null) { Toast("Güncelleme kontrolü başarısız (ağ erişimi?).", Tema.Uyari); return; }
+        string tag = System.Text.RegularExpressions.Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+        if (tag.Length == 0) { Toast("Henüz yayınlanmış sürüm yok - güncel.", Tema.Basari); return; }
+        if (SurumKiyas("1.1", tag) < 0)
+        {
+            if (MessageBox.Show("Yeni sürüm var: " + tag + "\n\nTarayıcıda açılsın mı?", "Güncelleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                try { Process.Start("https://github.com/skizilisik/gsmtuner/releases"); } catch { }
+        }
+        else Toast("Güncel sürüm: 1.1", Tema.Basari);
     }
 
     void IlerlemeBaslat(string mesaj)
