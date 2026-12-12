@@ -902,7 +902,7 @@ partial class MainForm
         pano.Controls.Add(panoTablo);
         pano.Controls.Add(panoBaslik);
 
-        string[] alanlar = { "Model", "Cihaz", "Üretici", "Marka", "Android sürümü", "SDK", "Build", "Seri No (SN)", "ADB bağlantısı", "Bağlantı türü", "Donanım", "Bootloader", "Çözünürlük", "Yoğunluk", "Depolama /data", "RAM", "CPU ABI", "Batarya", "Şarj / sıcaklık", "IP adresi", "Çekirdek", "Güvenlik yaması", "Boot durumu", "ADB kullanıcısı", "Root" };
+        string[] alanlar = { "Model", "Cihaz", "Üretici", "Marka", "Android sürümü", "SDK", "Build", "Seri No (SN)", "ADB bağlantısı", "Bağlantı türü", "Donanım", "Bootloader", "Çözünürlük", "Yoğunluk", "Depolama /data", "RAM", "CPU ABI", "Batarya", "Şarj / sıcaklık", "Pil sağlığı", "IP adresi", "Çekirdek", "Güvenlik yaması", "Boot durumu", "ADB kullanıcısı", "Root" };
         int satirSay = (alanlar.Length + 1) / 2;
         panoTablo.RowCount = satirSay;
         for (int r = 0; r < satirSay; r++) panoTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / satirSay));
@@ -1124,6 +1124,10 @@ partial class MainForm
         string stAd = st.Success ? (st.Groups[1].Value == "2" ? "şarj oluyor" : st.Groups[1].Value == "5" ? "dolu" : st.Groups[1].Value == "3" ? "boşalıyor" : st.Groups[1].Value) : "-";
         PanoAyarla("Batarya", lvl.Success ? "%" + lvl.Groups[1].Value : "-");
         PanoAyarla("Şarj / sıcaklık", stAd + (temp.Success ? " · " + (int.Parse(temp.Groups[1].Value) / 10.0).ToString("0.#") + "°C" : ""));
+        string saglik = Shell("cat /sys/class/power_supply/battery/health").Trim();
+        if (saglik.Length == 0) saglik = "-";
+        string dongu = Shell("cat /sys/class/power_supply/battery/cycle_count").Trim();
+        PanoAyarla("Pil sağlığı", saglik + (dongu.Length > 0 ? " · " + dongu + " döngü" : ""));
 
         var ip = Regex.Match(Bolum(bolum, "IP"), "inet (\\S+)");
         PanoAyarla("IP adresi", ip.Success ? ip.Groups[1].Value : "-");
