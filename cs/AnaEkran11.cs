@@ -1323,6 +1323,7 @@ partial class MainForm
         AracKarti(akis, Tema.IkonUygulama, "Ekran görüntüsü al", "Ekranı PNG olarak kaydeder ve açar.", delegate { EkranGoruntusu(); });
         AracKarti(akis, Tema.IkonUygulama, "Ekran yansıt (scrcpy)", "Telefon ekranını PC'de gösterir/kontrol eder (projede scrcpy hazır).", delegate { ScrcpyCalistir(); });
         AracKarti(akis, Tema.IkonCihaz, "Firmware bilgisi sorgula", "FUS'tan son firmware sürümünü sorgular (ağ erişimi gerekir).", delegate { FirmwareBilgi(); });
+        AracKarti(akis, Tema.IkonCihaz, "USB hata ayıklama rehberi", "Cihaz görünmüyorsa adım adım çözüm.", delegate { UsbRehberi(); });
         AracKarti(akis, Tema.IkonDosya, "samfw.com'da firmware ara", "Tarayıcıda samfw.com firmware sayfasını açar.", delegate { FirmwareSiteAc(); });
         AracKarti(akis, Tema.IkonYenile, "Animasyonları kapat (0x)", "Animasyon ölçeğini 0x yapar (en hızlı, animasyon yok).", delegate { AnimasyonAyarla(0); });
         AracKarti(akis, Tema.IkonYenile, "Animasyonları hızlandır (0.5x)", "Animasyon ölçeğini 0.5x yapar (daha çevik his).", delegate { AnimasyonAyarla(0.5); });
@@ -2485,6 +2486,8 @@ partial class MainForm
     // =====================================================================
     string ApkKutusuKlasoru()
     {
+        string ayar;
+        if (Tema.Ayarlar.TryGetValue("apkKutu", out ayar) && ayar.Length > 0 && Directory.Exists(ayar)) return ayar;
         string ust = Path.Combine(Path.GetDirectoryName(KOK) ?? "", "Apk-Ksu-vs");
         string ic = Path.Combine(KOK, "Apk-Ksu-vs");
         if (Directory.Exists(ust)) return ust;
@@ -2505,15 +2508,25 @@ partial class MainForm
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         var baslik = new Label { Text = "APK Kutusu", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) };
         lblKutuYol = new Label { Text = "", Font = Tema.FontKucuk, AutoSize = false, Width = 620, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
-        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 300, Padding = new Padding(0, 10, 8, 0) };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 400, Padding = new Padding(0, 10, 8, 0) };
         var bYenile = new IkincilButon { Text = "Yenile", Width = 72, Height = 28 };
         bYenile.Click += delegate { KutuYenile(); };
         var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
         bAc.Click += delegate { try { Process.Start("explorer.exe", ApkKutusuKlasoru()); } catch { } };
+        var bKlasor = new IkincilButon { Text = "Klasör seç", Width = 96, Height = 28 };
+        bKlasor.Click += delegate
+        {
+            var fbd = new FolderBrowserDialog { Description = "APK Kutusu klasörünü seçin" };
+            if (fbd.ShowDialog(this) != DialogResult.OK) return;
+            Tema.Ayarlar["apkKutu"] = fbd.SelectedPath;
+            Tema.AyarlariKaydet(KOK);
+            KutuYenile();
+        };
         var bTum = new IkincilButon { Text = "Tümünü seç", Width = 96, Height = 28 };
         bTum.Click += delegate { KutuSecim(true); };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bAc);
+        sag.Controls.Add(bKlasor);
         sag.Controls.Add(bTum);
         kart.Controls.Add(sag);
         kart.Controls.Add(baslik);
@@ -5412,6 +5425,21 @@ partial class MainForm
         if (pbBolum != null) pbBolum.Visible = false;
         if (lblBolumIslem != null) lblBolumIslem.Text = "";
         Application.DoEvents();
+    }
+
+    // USB hata ayiklama rehberi
+    void UsbRehberi()
+    {
+        MessageBox.Show(
+            "Telefon bağlı ama uygulamada görünmüyorsa:\n\n" +
+            "1) Ayarlar > Telefon hakkında > 'Derleme numarası'na 7 kez dokun\n" +
+            "2) Geliştirici seçenekleri > USB hata ayıklama AÇIK\n" +
+            "3) Xiaomi/MIUI: 'USB hata ayıklama (Güvenlik ayarları)' da AÇIK\n" +
+            "4) USB modu: Dosya aktarımı (MTP)\n" +
+            "5) Telefondaki 'USB hata ayıklamasına izin ver' onayını kabul et\n" +
+            "6) Kabloyu/portu değiştir, uygulamada Yenile\n" +
+            "7) Windows'ta Samsung/Google USB sürücüsü kurulu olmalı",
+            "USB hata ayıklama rehberi", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     // Animasyon olcekleri: 0 = kapali, 0.5 = hizli, 1 = fabrika
