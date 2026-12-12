@@ -1331,6 +1331,8 @@ partial class MainForm
         AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Menü açar: Normal, Recovery, Download, Fastboot ve TWRP eylemleri.", delegate { YenidenBaslatMenu(); });
         AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Mevcut özel DNS durumunu gösterir; tıklayınca açar (dns.adguard.com) veya kapatır.", delegate { DnsToggle(); });
         AracKarti(akis, Tema.IkonDosya, "Sparse imaj dönüştür", "Sparse <-> ham imaj (simg2img / img2simg).", delegate { SparseDonustur(); });
+        AracKarti(akis, Tema.IkonDosya, "Boot imajı incele", "boot/recovery img aç: kernel, ramdisk, dtb (boot editor).", delegate { BootImajIncele(); });
+        AracKarti(akis, Tema.IkonDosya, "Payload.bin çıkar (OTA)", "OTA payload.bin içindeki bölümleri çıkar.", delegate { PayloadCikar(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "TWRP nandroid yedeğini bulup PC'ye çeker (TWRP modu gerekir).", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache içeriğini siler.", delegate { KurtarmaCacheTemizle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG seçer; IMG ise boot/recovery hedefini sorar, /sdcard/Download'a gönderir.", delegate { KurtarmaDosyaYukle(); });
@@ -6441,5 +6443,82 @@ partial class MainForm
         if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
         if (ok) { Toast("Dekompile edildi.", Tema.Basari); try { Process.Start("explorer.exe", hedef); } catch { } }
         else Toast("jadx başarısız (log'a bakın).", Tema.Hata);
+    }
+
+    // ---------------- boot editor (boot.img / payload.bin) ----------------
+    string JdkBul()
+    {
+        string jh = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrEmpty(jh) && Directory.Exists(jh)) return jh;
+        string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Eclipse Adoptium");
+        if (Directory.Exists(pf))
+        {
+            var jdk = Directory.GetDirectories(pf, "jdk*").OrderByDescending(x => x).FirstOrDefault();
+            if (jdk != null) return jdk;
+        }
+        return null;
+    }
+
+    string BootEditorKlasoru()
+    {
+        string k = Path.Combine(KOK, "apks", "booteditor");
+        if (!Directory.Exists(k)) return null;
+        return Directory.GetDirectories(k, "boot_editor*", SearchOption.TopDirectoryOnly).FirstOrDefault();
+    }
+
+    bool BootEditorCalistir(string girdiDosya, string etiket)
+    {
+        string proje = BootEditorKlasoru();
+        if (proje == null) { Toast("Boot editor bulunamadı (apks\\booteditor).", Tema.Hata); return false; }
+        string jdk = JdkBul();
+        if (jdk == null) { MessageBox.Show("JDK bulunamadı. Java JDK kurun (gradle derlemesi için).", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); return false; }
+        try
+        {
+            string ad = Path.GetFileName(girdiDosya).ToLowerInvariant();
+            string hedef = Path.Combine(proje, ad.Contains("payload") ? "payload.bin" : "boot.img");
+            File.Copy(girdiDosya, hedef, true);
+            var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(proje, "gradlew.bat") + "\" unpack\"");
+            psi.WorkingDirectory = proje;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.EnvironmentVariables["JAVA_HOME"] = jdk;
+            psi.EnvironmentVariables["Path"] = Path.Combine(jdk, "bin") + ";" + Environment.GetEnvironmentVariable("Path");
+            var p = Process.Start(psi);
+            string o = p.StandardOutput.ReadToEnd();
+            string e = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            string cikti = (o + "\n" + e).Trim();
+            Log(etiket + " (boot editor): " + (cikti.Length > 800 ? cikti.Substring(cikti.Length - 800) : cikti));
+            string ciktiKlasor = Path.Combine(proje, "build", "unzip_boot");
+            if (Directory.Exists(ciktiKlasor))
+            {
+                Toast(etiket + " tamam.", Tema.Basari);
+                try { Process.Start("explorer.exe", ciktiKlasor); } catch { }
+                return true;
+            }
+            Toast(etiket + " başarısız (log).", Tema.Hata);
+        }
+        catch (Exception ex) { Log(etiket + " hatası: " + ex.Message); Toast(etiket + " hatası.", Tema.Hata); }
+        return false;
+    }
+
+    void BootImajIncele()
+    {
+        var ofd = new OpenFileDialog { Filter = "Boot/Recovery imaj|*.img|Tüm dosyalar|*.*", Title = "boot/recovery imajı seçin" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        Cursor = Cursors.WaitCursor;
+        try { BootEditorCalistir(ofd.FileName, "Boot imajı"); }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    void PayloadCikar()
+    {
+        var ofd = new OpenFileDialog { Filter = "payload.bin|payload.bin;*.bin|Tüm dosyalar|*.*", Title = "payload.bin seçin (OTA)" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        Cursor = Cursors.WaitCursor;
+        try { BootEditorCalistir(ofd.FileName, "Payload"); }
+        finally { Cursor = Cursors.Default; }
     }
 }
