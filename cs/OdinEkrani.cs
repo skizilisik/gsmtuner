@@ -17,6 +17,7 @@ partial class MainForm
     TextBox txtOdinLog;
     ProgressBar pbOdin;
     List<TPIT_Entry> sonPit;
+    bool odinPortHazir;
 
     // =====================================================================
     //  DOWNLOAD MODU (ODIN) - A asama: cihaz bul, PIT oku, normal moda don
@@ -99,25 +100,30 @@ partial class MainForm
         var o = OdinHazir();
         OdinLog("Cihaz aranıyor (Download modu, COM port)...");
         ItypePort port = default(ItypePort);
+        bool ayarlandi = false;
         ArkaPlanda(delegate
         {
             var t = o.FindDownloadModePort();
             t.Wait(15000);
             if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) port = t.Result;
+            if (!string.IsNullOrEmpty(port.COM)) ayarlandi = o.SetDownloadMode(port);
         });
         string com = port.COM;
         if (string.IsNullOrEmpty(com))
         {
+            odinPortHazir = false;
             OdinLog("Download modunda cihaz bulunamadı. USB sürücüsü (Samsung) kurulu mu? Telefon 'Downloading...' ekranında mı?");
             if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz bulunamadı";
             return;
         }
-        OdinLog("Port bulundu: " + com + "   tip: " + port.Type + "   VID:PID " + port.VID + ":" + port.PID);
-        if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz: " + com + "  ·  " + port.Type;
+        odinPortHazir = ayarlandi;
+        OdinLog("Port bulundu: " + com + "   tip: " + port.Type + "   VID:PID " + port.VID + ":" + port.PID + "   bağlantı: " + (ayarlandi ? "HAZIR" : "KURULAMADI"));
+        if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz: " + com + "  ·  " + port.Type + (ayarlandi ? "  ·  hazır" : "  ·  bağlantı kurulamadı");
     }
 
     void OdinPitOku()
     {
+        if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun (port atanmamış)."); return; }
         var o = OdinHazir();
         OdinLog("PIT okunuyor...");
         ReadPitResult sonuc = default(ReadPitResult);
@@ -248,7 +254,8 @@ partial class MainForm
     // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
     void OdinImgYaz()
     {
-        if (odin == null || sonPit == null || sonPit.Count == 0) { OdinLog("Önce cihazı bul ve PIT oku."); return; }
+        if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
+        if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
         var ofd = new OpenFileDialog { Filter = "IMG (*.img)|*.img|Tüm dosyalar|*.*", Title = "Yazılacak IMG dosyasını seçin" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         string dosyaAdi = Path.GetFileNameWithoutExtension(ofd.FileName).ToLowerInvariant();
