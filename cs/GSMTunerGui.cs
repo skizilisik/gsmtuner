@@ -1228,8 +1228,9 @@ partial class MainForm : Form
                 Size = new Size(w, h);
             }
         }
-        FormClosing += delegate
+        FormClosing += delegate(object gonderici, FormClosingEventArgs e)
         {
+            if (odinMesgul) { e.Cancel = true; Toast("Odin işlemi sürüyor - bitmeden kapatmayın.", Tema.Hata); return; }
             Tema.Ayarlar["pencere"] = Location.X + "," + Location.Y + "," + Width + "," + Height;
             Tema.AyarlariKaydet(KOK);
             try { if (logcatProcess != null && !logcatProcess.HasExited) logcatProcess.Kill(); } catch { }

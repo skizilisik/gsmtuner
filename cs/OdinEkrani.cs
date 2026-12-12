@@ -22,6 +22,7 @@ partial class MainForm
     bool odinPortHazir;
     bool odinLokeHazir;
     string odinCom = "";
+    bool odinMesgul;
     TextBox[] odinSlot = new TextBox[5];
     string[] odinSlotAd = { "BL", "AP", "CP", "CSC", "USERDATA" };
 
@@ -149,6 +150,8 @@ partial class MainForm
     {
         // onceki LOKE oturumu takili kalmasin: durdur ve taze nesne olustur
         if (odin != null) { try { odin.StopOperations(); } catch { } }
+        try { SharpOdinClient.util.utils.Stop = false; } catch { } // statik bayrak sifirlanmali
+        sonPit = null; // yeni cihaz icin PIT yeniden okunmali
         odin = null;
         odinLokeHazir = false;
         GC.Collect();
@@ -243,7 +246,11 @@ partial class MainForm
 
     void OdinPitOku()
     {
+        if (odinMesgul) { OdinLog("Başka bir Odin işlemi sürüyor, bekleyin."); return; }
         if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun (port atanmamış)."); return; }
+        odinMesgul = true;
+        try
+        {
         if (!OdinLokeHazirla(0)) { OdinLog("LOKE başlatılamadı - PIT okunamadı."); return; }
         var o = OdinHazir();
         OdinLog("PIT okunuyor...");
@@ -277,6 +284,8 @@ partial class MainForm
             }
             catch (Exception ex) { OdinLog("PIT kaydedilemedi: " + ex.Message); }
         }
+        }
+        finally { odinMesgul = false; }
     }
 
     // Cihaz Download modunda degilse: adb varsa moda al, yoksa tus kombinasyonunu goster
@@ -482,8 +491,12 @@ partial class MainForm
     // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
     void OdinImgYaz()
     {
+        if (odinMesgul) { OdinLog("Başka bir Odin işlemi sürüyor, bekleyin."); return; }
         if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
         if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        odinMesgul = true;
+        try
+        {
         var ofd = new OpenFileDialog { Filter = "IMG (*.img)|*.img|Tüm dosyalar|*.*", Title = "Yazılacak IMG dosyasını seçin" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         string dosyaAdi = Path.GetFileNameWithoutExtension(ofd.FileName).ToLowerInvariant();
@@ -528,6 +541,8 @@ partial class MainForm
         OdinLog(ok ? "Yazma tamamlandı: " + hedef.MpartitionName : "Yazma başarısız.");
         if (ok && MessageBox.Show("Yazma tamamlandı.\n\nCihaz yeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
+        }
+        finally { odinMesgul = false; }
     }
 
     // Yuvalardaki dosyalarin icerigini (tar uyeleri) log'a yaz
@@ -553,8 +568,12 @@ partial class MainForm
     // Yuvalardaki tar/img dosyalarini PIT ile esleyerek yazar (Odin tarzi)
     void OdinYuvalariYaz()
     {
+        if (odinMesgul) { OdinLog("Başka bir Odin işlemi sürüyor, bekleyin."); return; }
         if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
         if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        odinMesgul = true;
+        try
+        {
         var secili = new List<string>();
         for (int i = 0; i < odinSlotAd.Length; i++)
             if (odinSlot[i] != null && !string.IsNullOrEmpty(odinSlot[i].Text) && File.Exists(odinSlot[i].Text)) secili.Add(odinSlot[i].Text);
@@ -614,6 +633,8 @@ partial class MainForm
         OdinLog("Yuva yazma bitti: " + ok + " tamam, " + hata + " hatalı.");
         if (ok > 0 && MessageBox.Show("Yazma bitti.\n\nYeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
+        }
+        finally { odinMesgul = false; }
     }
 
     // Download modundaki cihaz bilgisi (salt okuma)
