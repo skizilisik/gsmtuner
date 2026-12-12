@@ -5689,7 +5689,7 @@ partial class MainForm
     {
         var p = ekranlar["rootaraclari"];
         var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         p.Controls.Add(yer);
@@ -5698,7 +5698,7 @@ partial class MainForm
         kart.Controls.Add(new Label { Text = "Root Araçları", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
         lblRootCihaz = new Label { Text = "Cihaz seçilmedi.", Font = Tema.FontKucuk, AutoSize = false, Width = 700, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
         kart.Controls.Add(lblRootCihaz);
-        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 10, 8, 0) };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 12, 8, 0), WrapContents = false };
         var bGetir = new IkincilButon { Text = "Sürümleri getir", Width = 120, Height = 28 };
         bGetir.Click += delegate { RootSurumleriGetir(); };
         var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
