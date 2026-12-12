@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -186,6 +187,9 @@ static class Tema
             (int)Math.Round(a.B + (b.B - a.B) * oran));
     }
 
+    // Baslik bicimlendirmede asla degistirilmeyecek ozel adlar
+    static string[] KorunanAdlar = { "skizilisik", "gsmtuner", "opencode", "github", "adb", "twrp" };
+
     // Basligi guzel bicime cevir: her sozcugun (bastaki noktalama korunarak) ilk harfi buyuk.
     // Korunanlar: yol/URL/adres (/ \ : @), alan adi - paket adi - surum (nokta iceren),
     // ve teknik kimlikler (sayi iceren: model kodu, kod adi, hash).
@@ -203,6 +207,7 @@ static class Tema
             if (govde.Length == 0) continue;
             if (!Regex.IsMatch(govde, "^[a-zçğıöşü]")) continue;
             string kontrol = govde.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"');
+            if (KorunanAdlar.Any(x => string.Equals(x, kontrol, StringComparison.OrdinalIgnoreCase))) continue;
             if (Regex.IsMatch(kontrol, "[\\\\/:@]")) continue;
             if (kontrol.IndexOf('.') >= 0) continue;
             if (Regex.IsMatch(kontrol, "\\d")) continue;
