@@ -137,6 +137,10 @@ partial class MainForm
 
     void OdinBul()
     {
+        // onceki LOKE oturumu takili kalmasin: durdur ve taze nesne olustur
+        if (odin != null) { try { odin.StopOperations(); } catch { } }
+        odin = null;
+        odinLokeHazir = false;
         var o = OdinHazir();
         OdinLog("Cihaz aranıyor (Download modu, COM port)...");
         var portlar = ComPortlari();
