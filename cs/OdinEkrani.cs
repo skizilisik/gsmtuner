@@ -501,29 +501,28 @@ partial class MainForm
         if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
         if (!OdinLokeHazirla(0)) { OdinLog("LOKE başlatılamadı - cihaz bilgisi alınamadı."); return; }
         var o = OdinHazir();
-        object dvif = null;
+        Dictionary<string, string> bilgi = null;
         ArkaPlanda(delegate
         {
-            try
+            for (int i = 0; i < 3; i++)
             {
-                var t = o.DVIF();
-                t.Wait(15000);
-                if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) dvif = t.Result;
+                try
+                {
+                    var t = o.DVIF();
+                    t.Wait(15000);
+                    if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) bilgi = t.Result;
+                }
+                catch (Exception ex) { OdinLog("DVIF hatası: " + ex.Message); }
+                if (bilgi != null && bilgi.Count > 0) break;
+                System.Threading.Thread.Sleep(500);
             }
-            catch (Exception ex) { OdinLog("DVIF hatası: " + ex.Message); }
-            try { o.PrintInfo().Wait(15000); } catch (Exception ex) { OdinLog("PrintInfo hatası: " + ex.Message); }
         });
-        if (dvif != null)
+        if (bilgi != null && bilgi.Count > 0)
         {
-            var sozluk = dvif as System.Collections.IDictionary;
-            if (sozluk != null)
-            {
-                foreach (System.Collections.DictionaryEntry kv in sozluk)
-                    OdinLog("  " + kv.Key + ": " + kv.Value);
-            }
-            else OdinLog("DVIF: " + dvif);
+            OdinLog("Cihaz bilgisi (" + bilgi.Count + " alan):");
+            foreach (var kv in bilgi) OdinLog("  " + kv.Key + ": " + kv.Value);
         }
-        OdinLog("Cihaz bilgisi istendi - ayrıntılar kütüphane log satırlarında.");
+        else OdinLog("Cihaz bilgisi alınamadı - bootloader DVIF yanıtı vermedi (tekrar deneyin).");
     }
 
     // PIT tablosunu liste halinde goster (salt okuma)
