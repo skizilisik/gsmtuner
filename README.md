@@ -2,6 +2,8 @@
 
 A modern Android/Samsung device toolkit for Windows (WinForms, C# 5, .NET Framework 4.x).
 
+> **⚠️ Development status:** This project is under active development and is **not fully stable yet**. Some features - especially Download-mode/Odin flashing, recovery and partition tools - are experimental or untested on every device. Use at your own risk and always back up before modifying your device.
+
 ## Features (1.1)
 
 - **Device management:** USB/Wi-Fi adb, liveness checks, factory model + marketing name + codename + battery %, multi-device selection
