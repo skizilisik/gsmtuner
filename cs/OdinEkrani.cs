@@ -9,6 +9,7 @@ using System.Windows.Forms;
 using SharpOdinClient;
 using SharpOdinClient.Pit;
 using SharpOdinClient.structs;
+using SharpOdinClient.util;
 
 partial class MainForm
 {
@@ -20,6 +21,8 @@ partial class MainForm
     bool odinPortHazir;
     bool odinLokeHazir;
     string odinCom = "";
+    TextBox[] odinSlot = new TextBox[5];
+    string[] odinSlotAd = { "BL", "AP", "CP", "CSC", "USERDATA" };
 
     // =====================================================================
     //  DOWNLOAD MODU (ODIN) - A asama: cihaz bul, PIT oku, normal moda don
@@ -27,8 +30,9 @@ partial class MainForm
     void KurOdinEkrani()
     {
         var p = ekranlar["odin"];
-        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         p.Controls.Add(yer);
@@ -47,10 +51,29 @@ partial class MainForm
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
+        // Odin tarzi yazma yuvalari: BL / AP / CP / CSC / USERDATA
+        var slotKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
+        slotKart.Controls.Add(new Label { Text = "Yazma yuvaları (Odin tarzı)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 6) });
+        for (int i = 0; i < odinSlotAd.Length; i++)
+        {
+            int idx = i;
+            slotKart.Controls.Add(new Label { Text = odinSlotAd[i], Left = 14, Top = 32 + i * 26, Width = 70, AutoSize = false, Height = 18 });
+            odinSlot[i] = new TextBox { Left = 90, Top = 30 + i * 26, Width = 620, ReadOnly = true, Font = Tema.FontMono };
+            var bSec = new IkincilButon { Text = "Seç...", Left = 718, Top = 29 + i * 26, Width = 60, Height = 24 };
+            bSec.Click += delegate
+            {
+                var ofd = new OpenFileDialog { Filter = "Odin dosyaları|*.tar;*.tar.md5;*.img;*.bin|Tüm dosyalar|*.*", Title = odinSlotAd[idx] + " yuvası için dosya" };
+                if (ofd.ShowDialog(this) == DialogResult.OK) odinSlot[idx].Text = ofd.FileName;
+            };
+            slotKart.Controls.Add(odinSlot[i]);
+            slotKart.Controls.Add(bSec);
+        }
+        yer.Controls.Add(slotKart, 0, 1);
+
         var logKart = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey, Padding = new Padding(8) };
         txtOdinLog = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Tema.FontMono, BorderStyle = BorderStyle.None };
         logKart.Controls.Add(txtOdinLog);
-        yer.Controls.Add(logKart, 0, 1);
+        yer.Controls.Add(logKart, 0, 2);
 
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var bPit = new IkincilButon { Text = "PIT oku", Width = 90, Height = 28 };
@@ -59,12 +82,18 @@ partial class MainForm
         bReboot.Click += delegate { OdinRebootMenu(); };
         var bYaz = new IkincilButon { Text = "IMG yaz...", Width = 100, Height = 28 };
         bYaz.Click += delegate { OdinImgYaz(); };
+        var bIcerik = new IkincilButon { Text = "İçeriği göster", Width = 110, Height = 28 };
+        bIcerik.Click += delegate { OdinYuvalariGoster(); };
+        var bYuva = new IkincilButon { Text = "Yuvaları yaz...", Width = 120, Height = 28 };
+        bYuva.Click += delegate { OdinYuvalariYaz(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
         alt.Controls.Add(bPit);
         alt.Controls.Add(bReboot);
         alt.Controls.Add(bYaz);
+        alt.Controls.Add(bIcerik);
+        alt.Controls.Add(bYuva);
         alt.Controls.Add(pbOdin);
-        yer.Controls.Add(alt, 0, 2);
+        yer.Controls.Add(alt, 0, 3);
     }
 
     void OdinLog(string s)
@@ -350,6 +379,83 @@ partial class MainForm
         });
         OdinLog(ok ? "Yazma tamamlandı: " + hedef.MpartitionName : "Yazma başarısız.");
         if (ok && MessageBox.Show("Yazma tamamlandı.\n\nCihaz yeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            OdinRebootMenu();
+    }
+
+    // Yuvalardaki dosyalarin icerigini (tar uyeleri) log'a yaz
+    void OdinYuvalariGoster()
+    {
+        for (int i = 0; i < odinSlotAd.Length; i++)
+        {
+            string yol = odinSlot[i] == null ? "" : odinSlot[i].Text;
+            if (string.IsNullOrEmpty(yol) || !File.Exists(yol)) continue;
+            OdinLog("[" + odinSlotAd[i] + "] " + Path.GetFileName(yol) + "   " + (new FileInfo(yol).Length / 1024 / 1024) + " MB");
+            if (yol.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) || yol.EndsWith(".md5", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var liste = new Tar().TarInformation(yol);
+                    foreach (cListFileData x in liste) OdinLog("     - " + x.Filename + "   " + (x.Filesize / 1024) + " KB");
+                }
+                catch (Exception ex) { OdinLog("     tar okunamadı: " + ex.Message); }
+            }
+        }
+    }
+
+    // Yuvalardaki tar/img dosyalarini PIT ile esleyerek yazar (Odin tarzi)
+    void OdinYuvalariYaz()
+    {
+        if (!odinPortHazir) { OdinLog("Önce 'Cihazı bul' ile bağlantı kurun."); return; }
+        if (sonPit == null || sonPit.Count == 0) { OdinLog("Önce PIT oku."); return; }
+        var secili = new List<string>();
+        for (int i = 0; i < odinSlotAd.Length; i++)
+            if (odinSlot[i] != null && !string.IsNullOrEmpty(odinSlot[i].Text) && File.Exists(odinSlot[i].Text)) secili.Add(odinSlot[i].Text);
+        if (secili.Count == 0) { OdinLog("Hiç yuva seçili değil."); return; }
+        long toplam = secili.Sum(x => new FileInfo(x).Length);
+        string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + string.Join("\n", secili.Select(Path.GetFileName).ToArray()) +
+            "\n\nToplam " + (toplam / 1024 / 1024) + " MB yazılacak.\nOnaylamak için YAZ yazın:", "Son onay", "");
+        if (onay == null || onay.Trim().ToUpperInvariant() != "YAZ") { OdinLog("Yazma iptal edildi."); return; }
+        if (!OdinLokeHazirla(toplam)) { OdinLog("LOKE başlatılamadı - yazma yapılmadı."); return; }
+
+        var o = OdinHazir();
+        var tar = new Tar();
+        int ok = 0, hata = 0;
+        foreach (var yol in secili)
+        {
+            try
+            {
+                if (yol.EndsWith(".img", StringComparison.OrdinalIgnoreCase) || yol.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                {
+                    var ff = new FileFlash { FileName = Path.GetFileName(yol), FilePath = yol, RawSize = new FileInfo(yol).Length, Enable = true };
+                    bool b = false;
+                    ArkaPlanda(delegate
+                    {
+                        var t = o.FlashSingleFile(ff, sonPit, 0, 0, true);
+                        t.Wait(600000);
+                        if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) b = t.Result;
+                    });
+                    if (b) ok++; else hata++;
+                    OdinLog((b ? "OK: " : "HATA: ") + Path.GetFileName(yol));
+                }
+                else
+                {
+                    var liste = tar.TarInformation(yol).Cast<cListFileData>().ToList();
+                    var ffListe = liste.Select(x => new FileFlash { FileName = x.Filename, FilePath = yol, RawSize = x.Filesize, Enable = true }).ToList();
+                    bool b = false;
+                    ArkaPlanda(delegate
+                    {
+                        var t = o.FlashFirmware(ffListe, sonPit, 0, 0, true);
+                        t.Wait(1800000);
+                        if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) b = t.Result;
+                    });
+                    if (b) ok++; else hata++;
+                    OdinLog((b ? "OK: " : "HATA: ") + Path.GetFileName(yol) + "  (" + ffListe.Count + " dosya)");
+                }
+            }
+            catch (Exception ex) { hata++; OdinLog("HATA: " + Path.GetFileName(yol) + " - " + ex.Message); }
+        }
+        OdinLog("Yuva yazma bitti: " + ok + " tamam, " + hata + " hatalı.");
+        if (ok > 0 && MessageBox.Show("Yazma bitti.\n\nYeniden başlatılsın mı?", "Tamam", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             OdinRebootMenu();
     }
 }
