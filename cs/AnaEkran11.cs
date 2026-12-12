@@ -5586,6 +5586,33 @@ partial class MainForm
         Log("Yedek hatırlatıcısı: son yedek " + (son == DateTime.MinValue ? "yok" : son.ToString("dd.MM.yyyy HH:mm")));
     }
 
+    // Çözünürlük kalıcılık modülü: her açılışta wm size/density uygular
+    void CozunurlukKaliciYap(string size, string dpi)
+    {
+        if (secilen == null) return;
+        if (!RootVar()) { Toast("Kalıcı yapmak için root gerekir.", Tema.Uyari); return; }
+        string gecici = Path.Combine(Path.GetTempPath(), "gsmtuner_resolution");
+        try
+        {
+            if (Directory.Exists(gecici)) Directory.Delete(gecici, true);
+            Directory.CreateDirectory(gecici);
+            File.WriteAllText(Path.Combine(gecici, "module.prop"),
+                "id=gsmtuner_resolution\nname=GSMTuner Resolution\nauthor=skizilisik\nversion=1.0\nversionCode=1\n" +
+                "description=Ekran cozunurlugunu her acilista yeniden uygular (" + size + " @ " + dpi + " dpi).\n",
+                new UTF8Encoding(false));
+            string sh = "#!/system/bin/sh\nsleep 25\nwm size " + size + "\nwm density " + dpi + "\n";
+            File.WriteAllText(Path.Combine(gecici, "service.sh"), sh.Replace("\r\n", "\n"), new UTF8Encoding(false));
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("mkdir -p /data/adb/modules/gsmtuner_resolution"));
+            RunAdb("-s", secilen.Serial, "push", gecici, "/data/adb/modules/");
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("chmod 755 /data/adb/modules/gsmtuner_resolution/service.sh"));
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("restorecon -R /data/adb/modules/gsmtuner_resolution"));
+            Log("Çözünürlük kalıcılık modülü kuruldu: /data/adb/modules/gsmtuner_resolution (" + size + " @ " + dpi + ")");
+            Toast("Kalıcı yapıldı - yeniden başlatınca otomatik uygulanır.", Tema.Basari);
+        }
+        catch (Exception ex) { Log("Kalıcılık modülü hatası: " + ex.Message); Toast("Kurulamadı (log).", Tema.Hata); }
+        finally { try { Directory.Delete(gecici, true); } catch { } }
+    }
+
     // Cihaz bağlanınca son uygulanan çözünürlüğü yeniden uygula (wm kalıcı değildir)
     void CozunurlukOtoUygula()
     {

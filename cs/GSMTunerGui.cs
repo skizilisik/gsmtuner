@@ -1759,6 +1759,8 @@ partial class MainForm : Form
         {
             Tema.Ayarlar["coz_" + secilen.Serial] = sec.Size + "@" + sec.Dpi;
             Tema.AyarlariKaydet(KOK);
+            if (MessageBox.Show("Bu çözünürlük yeniden başlatmada da kalıcı olsun mu?\n\n(root modülü olarak kurulur - Modüller ekranından kaldırılabilir)", "Kalıcı yap", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                CozunurlukKaliciYap(sec.Size, sec.Dpi);
         }
     }
 
