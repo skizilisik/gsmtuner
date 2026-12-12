@@ -204,13 +204,26 @@ partial class MainForm
         bool isOdin = false, loke = false;
         ArkaPlanda(delegate
         {
-            var ti = o.IsOdin();
-            ti.Wait(15000);
-            if (ti.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) isOdin = ti.Result;
+            System.Threading.Thread.Sleep(500); // port acildiktan sonra bootloader'a zaman tan
+            for (int i = 0; i < 3; i++)
+            {
+                try
+                {
+                    var ti = o.IsOdin();
+                    ti.Wait(15000);
+                    if (ti.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && ti.Result) { isOdin = true; break; }
+                }
+                catch { }
+                System.Threading.Thread.Sleep(700);
+            }
             if (!isOdin) return;
-            var tl = o.LOKE_Initialize(toplamBoy);
-            tl.Wait(20000);
-            if (tl.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) loke = tl.Result;
+            try
+            {
+                var tl = o.LOKE_Initialize(toplamBoy);
+                tl.Wait(20000);
+                if (tl.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) loke = tl.Result;
+            }
+            catch { }
         });
         OdinLog("Odin protokolü: " + (isOdin ? "EVET" : "HAYIR") + "   LOKE: " + (loke ? "HAZIR" : "BAŞARISIZ"));
         if (!isOdin) OdinLog("İpucu: telefonu Download modundan çıkarıp yeniden girin (Güç + Ses Aşağı, sonra Ses Yukarı) ve USB'yi söküp takın.");
