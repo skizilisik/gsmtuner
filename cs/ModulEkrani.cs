@@ -27,10 +27,10 @@ partial class MainForm
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         kart.Controls.Add(new Label { Text = "Modüller (Magisk / KernelSU / APatch)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
         kart.Controls.Add(new Label { Text = "/data/adb/modules · root gerekir · değişiklikler yeniden başlatınca etkili olur", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 36), Tag = "alt" });
-        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 190, Padding = new Padding(0, 10, 8, 0) };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 10, 8, 0) };
         var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
         bYenile.Click += delegate { ModulleriYukle(); };
-        var bAc = new IkincilButon { Text = "PC'ye yedekle", Width = 100, Height = 28 };
+        var bAc = new IkincilButon { Text = "PC'ye yedekle", Width = 110, Height = 28 };
         bAc.Click += delegate { ModulYedekAc(); };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bAc);
