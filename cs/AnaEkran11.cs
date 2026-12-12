@@ -5696,7 +5696,7 @@ partial class MainForm
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         kart.Controls.Add(new Label { Text = "Root Araçları", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
-        lblRootCihaz = new Label { Text = "Cihaz seçilmedi.", Font = Tema.FontKucuk, AutoSize = false, Width = 700, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
+        lblRootCihaz = new Label { Text = "Cihaz seçilmedi.", Font = Tema.FontKucuk, AutoSize = false, Width = 600, Height = 18, Location = new Point(14, 34), Tag = "alt", AutoEllipsis = true };
         kart.Controls.Add(lblRootCihaz);
         var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 12, 8, 0), WrapContents = false };
         var bGetir = new IkincilButon { Text = "Sürümleri getir", Width = 120, Height = 28 };
@@ -5757,12 +5757,12 @@ partial class MainForm
             if (pk2.Contains("kernelsu")) kuruluRootProje = "KernelSU";
         }
         RootProjeleriDoldur();
-        string metin = "Cihaz: " + secilen.Serial + "   ·   Yüklü root yöneticisi: " + (eslesen.Count == 0 ? (RootDurumu(secilen.Serial) ? "root var (yönetici uygulaması tespit edilemedi)" : "yok") : string.Join(", ", eslesen.ToArray()));
+        string metin = "Cihaz: " + secilen.Serial + "   ·   Root: " + (eslesen.Count == 0 ? (RootDurumu(secilen.Serial) ? "var (yönetici yok)" : "yok") : eslesen[0]);
         if (eslesen.Count > 0)
         {
             var d = RunAdb("-s", secilen.Serial, "shell", "dumpsys package " + eslesen[0]);
             var vm = d.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.StartsWith("versionName="));
-            if (vm != null) { kuruluRootSurum = vm.Substring(vm.IndexOf('=') + 1).Trim(); metin += "   (" + vm + ")"; }
+            if (vm != null) { kuruluRootSurum = vm.Substring(vm.IndexOf('=') + 1).Trim(); metin += " " + vm.Replace("versionName=", "v"); }
         }
         else kuruluRootSurum = "";
         lblRootCihaz.Text = metin;
