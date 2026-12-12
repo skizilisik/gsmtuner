@@ -31,7 +31,7 @@ partial class MainForm
         var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
         bYenile.Click += delegate { ModulleriYukle(); };
         var bAc = new IkincilButon { Text = "PC'ye yedekle", Width = 100, Height = 28 };
-        bAc.Click += delegate { ModulKlasoruAc(); };
+        bAc.Click += delegate { ModulYedekAc(); };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bAc);
         kart.Controls.Add(sag);
@@ -48,11 +48,14 @@ partial class MainForm
         var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
         var bDegistir = new VurguButon { Text = "Aç / Kapat", Width = 110, Height = 28 };
         bDegistir.Click += delegate { ModulDurumDegistir(); };
+        var bEkle = new IkincilButon { Text = "Modül ekle...", Width = 110, Height = 28 };
+        bEkle.Click += delegate { ModulEkle(); };
         var bSil = new IkincilButon { Text = "Sil", Width = 70, Height = 28 };
         bSil.Click += delegate { ModulSil(); };
         var bReboot = new IkincilButon { Text = "Yeniden başlat", Width = 120, Height = 28 };
         bReboot.Click += delegate { YenidenBaslatMenu(); };
         alt.Controls.Add(bDegistir);
+        alt.Controls.Add(bEkle);
         alt.Controls.Add(bSil);
         alt.Controls.Add(bReboot);
         yer.Controls.Add(alt, 0, 2);
@@ -129,17 +132,58 @@ partial class MainForm
         ModulleriYukle();
     }
 
-    void ModulKlasoruAc()
+    string ModulYedekle(string etiket)
+    {
+        string hedef = Path.Combine(KOK, "backup", "moduller_" + etiket + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+        Directory.CreateDirectory(hedef);
+        Cursor = Cursors.WaitCursor;
+        try { RunAdb("-s", secilen.Serial, "pull", "/data/adb/modules", hedef); }
+        finally { Cursor = Cursors.Default; }
+        Log("Modüller yedeklendi: " + hedef);
+        return hedef;
+    }
+
+    void ModulYedekAc()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (!RootVar()) { Toast("Root gerekir.", Tema.Hata); return; }
-        string hedef = Path.Combine(KOK, "backup", "moduller_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
-        Directory.CreateDirectory(hedef);
-        Cursor = Cursors.WaitCursor;
-        RunAdb("-s", secilen.Serial, "pull", "/data/adb/modules", hedef);
-        Cursor = Cursors.Default;
-        Toast("Modüller PC'ye çekildi.", Tema.Basari);
-        Log("Modüller PC'ye çekildi: " + hedef);
+        string hedef = ModulYedekle("yedek");
+        Toast("Modüller PC'ye yedeklendi.", Tema.Basari);
         try { Process.Start("explorer.exe", hedef); } catch { }
+    }
+
+    // Modül zip'i kur (magisk/ksud/apd); once mevcut modüller yedeklenir
+    void ModulEkle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (!RootVar()) { Toast("Modül kurmak için root gerekir.", Tema.Hata); return; }
+        var ofd = new OpenFileDialog { Filter = "Modül zip|*.zip|Tüm dosyalar|*.*", Title = "Kurulacak modül zip'i" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        if (MessageBox.Show("Modül kurulsun mu?\n\n" + Path.GetFileName(ofd.FileName) + "\n\nÖnce mevcut modüller otomatik yedeklenir.", "Modül ekle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string yedek = ModulYedekle("ekleme_oncesi");
+        Log("Kurulum öncesi modül yedeği: " + yedek);
+        string uzak = "/data/local/tmp/gsm_modul_" + DateTime.Now.ToString("HHmmss") + ".zip";
+        RunAdb("-s", secilen.Serial, "push", ofd.FileName, uzak);
+        string arac = "";
+        foreach (var a in new string[] { "magisk --install-module", "ksud module install", "apd module install" })
+        {
+            string bin = a.Split(' ')[0];
+            var w = RunAdb("-s", secilen.Serial, "shell", SuKomut("which " + bin));
+            if (w.Any(x => { string t = (x ?? "").Trim(); return t.Length > 0 && t.Contains(bin) && !t.Contains("not found"); })) { arac = a; break; }
+        }
+        if (arac.Length == 0)
+        {
+            MessageBox.Show("Telefonda modül kurucu bulunamadı (magisk / ksud / apd).\n\nModül yedeği alındı: " + yedek, "Modül ekle", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
+            return;
+        }
+        Cursor = Cursors.WaitCursor;
+        var r = RunAdb("-s", secilen.Serial, "shell", SuKomut(arac + " " + uzak));
+        Cursor = Cursors.Default;
+        RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
+        string cikti = string.Join(" | ", r.Where(x => !string.IsNullOrEmpty(x)).Take(4).ToArray());
+        Log("Modül kurulum (" + arac + "): " + cikti);
+        Toast("Modül kuruldu (yeniden başlatınca etkili).", Tema.Basari);
+        ModulleriYukle();
     }
 }

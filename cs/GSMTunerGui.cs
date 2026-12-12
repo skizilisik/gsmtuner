@@ -249,6 +249,7 @@ class HesapForm : Form
             foreach (var a in args) psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
+            psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
             var tOut = p.StandardOutput.ReadToEndAsync();
             var tErr = p.StandardError.ReadToEndAsync();
@@ -462,6 +463,7 @@ class AppForm : Form
             foreach (var a in args) psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
+            psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
             var tOut = p.StandardOutput.ReadToEndAsync();
             var tErr = p.StandardError.ReadToEndAsync();
@@ -1319,6 +1321,8 @@ partial class MainForm : Form
             psi.RedirectStandardOutput = true;
             psi.RedirectStandardError = true;
             psi.RedirectStandardInput = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
             var tOut = p.StandardOutput.ReadToEndAsync();
             var tErr = p.StandardError.ReadToEndAsync();
