@@ -1937,7 +1937,7 @@ partial class MainForm
         var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 98));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
         p.Controls.Add(yer);
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
@@ -1995,6 +1995,8 @@ partial class MainForm
         btnKopyala.Click += delegate { try { Clipboard.SetText(txtApkRapor.Text); Toast("Rapor kopyalandı.", Tema.Basari); } catch { } };
         var btnImza = new IkincilButon { Text = "İmza karşılaştır", Width = 110, Height = 28 };
         btnImza.Click += delegate { ImzaKarsilastir(); };
+        var btnJadx = new IkincilButon { Text = "Dekompile (jadx)", Width = 120, Height = 28 };
+        btnJadx.Click += delegate { JadxDekompile(); };
         alt.Controls.Add(btnKur);
         alt.Controls.Add(btnDuzenle);
         alt.Controls.Add(btnDerle);
@@ -2005,6 +2007,7 @@ partial class MainForm
         alt.Controls.Add(btnKlasor);
         alt.Controls.Add(btnKopyala);
         alt.Controls.Add(btnImza);
+        alt.Controls.Add(btnJadx);
         yer.Controls.Add(alt, 0, 2);
     }
 
@@ -6394,5 +6397,35 @@ partial class MainForm
         else sb.AppendLine(fark + " fark bulundu.");
         MessageBox.Show(sb.ToString(), "Karşılaştırma", MessageBoxButtons.OK, MessageBoxIcon.Information);
         Log("İşlem karşılaştırma: " + k.Baslik + " - " + fark + " fark.");
+    }
+
+    // ---------------- jadx: APK -> Java kaynak ----------------
+    string JadxJar()
+    {
+        string kok = Path.Combine(KOK, "apks", "jadx");
+        if (!Directory.Exists(kok)) return null;
+        return Directory.GetFiles(kok, "jadx-*-all.jar", SearchOption.AllDirectories).FirstOrDefault();
+    }
+
+    void JadxDekompile()
+    {
+        if (duzenlenenApk.Length == 0 || !File.Exists(duzenlenenApk)) { Toast("Önce APK seçin.", Tema.Uyari); return; }
+        string jar = JadxJar();
+        if (jar == null) { Toast("jadx bulunamadı (apks\\jadx).", Tema.Hata); return; }
+        if (!KomutVar("java")) { Toast("Java bulunamadı.", Tema.Hata); return; }
+        string hedef = Path.Combine(Path.GetDirectoryName(duzenlenenApk), Path.GetFileNameWithoutExtension(duzenlenenApk) + "_jadx");
+        if (Directory.Exists(hedef))
+        {
+            if (MessageBox.Show("Klasör zaten var:\n" + hedef + "\n\nÜzerine yazılsın mı?", "jadx", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            try { Directory.Delete(hedef, true); } catch (Exception ex) { Toast("Klasör silinemedi: " + ex.Message, Tema.Hata); return; }
+        }
+        Cursor = Cursors.WaitCursor;
+        string cikti;
+        bool ok = AracCalistir("java", "-jar \"" + jar + "\" -d \"" + hedef + "\" \"" + duzenlenenApk + "\"", out cikti);
+        Cursor = Cursors.Default;
+        Log("jadx dekompile: " + (ok ? "tamam" : "HATA") + " -> " + hedef);
+        if (cikti.Length > 0) Log(cikti.Length > 800 ? cikti.Substring(0, 800) : cikti);
+        if (ok) { Toast("Dekompile edildi.", Tema.Basari); try { Process.Start("explorer.exe", hedef); } catch { } }
+        else Toast("jadx başarısız (log'a bakın).", Tema.Hata);
     }
 }
