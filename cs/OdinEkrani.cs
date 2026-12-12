@@ -99,6 +99,8 @@ partial class MainForm
     {
         var o = OdinHazir();
         OdinLog("Cihaz aranıyor (Download modu, COM port)...");
+        var portlar = ComPortlari();
+        if (portlar.Count > 0) OdinLog("Seri portlar: " + string.Join(", ", portlar.ToArray()));
         ItypePort port = default(ItypePort);
         bool ayarlandi = false;
         ArkaPlanda(delegate
@@ -106,6 +108,11 @@ partial class MainForm
             var t = o.FindDownloadModePort();
             t.Wait(15000);
             if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) port = t.Result;
+            if (string.IsNullOrEmpty(port.COM) && portlar.Count > 0)
+            {
+                // Kutuphane PnP adinda (COMx) bulamazsa: kayit defterindeki portu (Samsung modem) kullan
+                port = new ItypePort { COM = portlar[0], Type = PortType.COM_LPT, VID = "04E8", Name = "Samsung Modem" };
+            }
             if (!string.IsNullOrEmpty(port.COM)) ayarlandi = o.SetDownloadMode(port);
         });
         string com = port.COM;
@@ -119,6 +126,28 @@ partial class MainForm
         odinPortHazir = ayarlandi;
         OdinLog("Port bulundu: " + com + "   tip: " + port.Type + "   VID:PID " + port.VID + ":" + port.PID + "   bağlantı: " + (ayarlandi ? "HAZIR" : "KURULAMADI"));
         if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz: " + com + "  ·  " + port.Type + (ayarlandi ? "  ·  hazır" : "  ·  bağlantı kurulamadı");
+    }
+
+    // Windows'a tanitilmis seri portlar (Samsung modem portu once)
+    List<string> ComPortlari()
+    {
+        var l = new List<string>();
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM"))
+            {
+                if (k == null) return l;
+                foreach (var ad in k.GetValueNames())
+                {
+                    string deger = k.GetValue(ad) as string;
+                    if (string.IsNullOrEmpty(deger)) continue;
+                    if (ad.IndexOf("ssudmdm", StringComparison.OrdinalIgnoreCase) >= 0) l.Insert(0, deger);
+                    else if (!l.Contains(deger)) l.Add(deger);
+                }
+            }
+        }
+        catch { }
+        return l;
     }
 
     void OdinPitOku()
