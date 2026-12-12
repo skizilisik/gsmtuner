@@ -476,6 +476,7 @@ partial class MainForm
 
         ProfilleriDoldur();
         EkranSec("cihazlar");
+        DilGozcuBaslat();
         YedekTimerBaslat();
         Tema.Uygula(this);
         ResumeLayout();
@@ -1892,6 +1893,35 @@ partial class MainForm
             yield return k;
             foreach (var alt in TumKontroller(k)) yield return alt;
         }
+    }
+
+    // Acilan tum diyaloglari Ingilizce'ye cevir (her form icin bir kez)
+    void DilGozcuBaslat()
+    {
+        Application.Idle += delegate
+        {
+            if (Dil.Secili != "en") return;
+            foreach (Form f in Application.OpenForms)
+            {
+                if (f == this) continue;
+                if ((f.Tag as string) == "dil_ok") continue;
+                f.Tag = "dil_ok";
+                CevirForm(f);
+            }
+        };
+    }
+
+    void CevirForm(Form f)
+    {
+        foreach (Control c in TumKontroller(f))
+        {
+            if ((c is Button || c is Label || c is CheckBox || c is RadioButton) && !string.IsNullOrEmpty(c.Text))
+                c.Text = Dil.Cevir(c.Text);
+            var lv = c as ListView;
+            if (lv != null)
+                foreach (ColumnHeader ch in lv.Columns) ch.Text = Dil.Cevir(ch.Text);
+        }
+        f.Text = Dil.Cevir(f.Text);
     }
 
     // =====================================================================

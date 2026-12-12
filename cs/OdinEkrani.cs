@@ -379,6 +379,96 @@ partial class MainForm
         return f.ShowDialog(this) == DialogResult.OK ? cb.SelectedItem as string : null;
     }
 
+    // Yazmadan once eslesme ve boyut kontrolu; kritik bolumler icin ek onay
+    TPIT_Entry EslesenBolum(FileFlash ff)
+    {
+        if (sonPit == null) return null;
+        string filename = ff.FileName;
+        string ext = Path.GetExtension(filename);
+        if (!string.IsNullOrEmpty(ext) && ext.ToLower() == ".lz4") filename = filename.Substring(0, filename.Length - 4);
+        else if (filename.Contains("/")) filename = filename.Substring(filename.IndexOf("/"));
+        foreach (var p in sonPit)
+            if (filename == p.MflashFilename) return p;
+        return null;
+    }
+
+    bool OdinYazmaOnizle(List<FileFlash> dosyalar, long toplamBoy)
+    {
+        var f = new Form
+        {
+            Text = "Yazma Önizlemesi",
+            Width = 880,
+            Height = 480,
+            StartPosition = FormStartPosition.CenterParent,
+            Font = Tema.FontGovde,
+            BackColor = Tema.Yuzey,
+            ForeColor = Tema.Metin
+        };
+        var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, BackColor = Tema.Yuzey, ForeColor = Tema.Metin, Font = Tema.FontKucuk };
+        lv.Columns.Add("Dosya", 280);
+        lv.Columns.Add("Hedef bölüm", 130);
+        lv.Columns.Add("Dosya MB", 80);
+        lv.Columns.Add("Bölüm MB", 80);
+        lv.Columns.Add("Durum", 220);
+        int engel = 0;
+        var kritik = new List<string>();
+        foreach (var ff in dosyalar)
+        {
+            var pit = EslesenBolum(ff);
+            var it = new ListViewItem(ff.FileName);
+            if (pit == null)
+            {
+                it.SubItems.Add("-");
+                it.SubItems.Add((ff.RawSize / 1024.0 / 1024.0).ToString("0.0"));
+                it.SubItems.Add("-");
+                it.SubItems.Add("EŞLEŞME YOK - atlanır");
+                it.ForeColor = Tema.Uyari;
+            }
+            else
+            {
+                string durum = "uygun";
+                if (pit.MfileSize > 0 && ff.RawSize > pit.MfileSize) { durum = "ENGELLENDİ: dosya bölümden büyük"; engel++; it.BackColor = Tema.Karistir(Tema.Yuzey, Tema.Hata, 0.2); }
+                else if (pit.MfileSize > 0 && ff.RawSize < pit.MfileSize * 0.5) { durum = "uyarı: çok küçük"; it.ForeColor = Tema.Uyari; }
+                else it.ForeColor = Tema.Basari;
+                it.SubItems.Add(pit.MpartitionName);
+                it.SubItems.Add((ff.RawSize / 1024.0 / 1024.0).ToString("0.0"));
+                it.SubItems.Add((pit.MfileSize / 1024.0 / 1024.0).ToString("0.0"));
+                it.SubItems.Add(durum);
+                string pn = (pit.MpartitionName ?? "").ToLowerInvariant();
+                if ((pn.Contains("bootloader") || pn.Contains("param") || pn.Contains("efs") || pn.Contains("modem") || pn.Contains("vbmeta")) && !kritik.Contains(pit.MpartitionName))
+                    kritik.Add(pit.MpartitionName);
+            }
+            lv.Items.Add(it);
+        }
+        var alt = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(10) };
+        var lbl = new Label { Width = 560, Height = 22, Text = "Toplam: " + (toplamBoy / 1024 / 1024) + " MB · " + (engel > 0 ? "ENGELLENEN: " + engel : "boyut kontrolleri geçti"), ForeColor = engel > 0 ? Tema.Hata : Tema.AltMetin };
+        var ok = new VurguButon { Text = "Devam", Width = 100, Height = 32 };
+        var ipt = new IkincilButon { Text = "İptal", Width = 90, Height = 32, DialogResult = DialogResult.Cancel };
+        ok.Click += delegate { f.DialogResult = DialogResult.OK; f.Close(); };
+        alt.Controls.Add(lbl);
+        alt.Controls.Add(ok);
+        alt.Controls.Add(ipt);
+        f.Controls.Add(lv);
+        f.Controls.Add(alt);
+        f.AcceptButton = ipt;
+        f.CancelButton = ipt;
+        if (engel > 0)
+        {
+            MessageBox.Show("Bazı dosyalar hedef bölümden büyük - yazma engellendi.\nYanlış dosya/model seçilmiş olabilir.", "Engellendi", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+            return false;
+        }
+        if (f.ShowDialog(this) != DialogResult.OK) return false;
+        if (kritik.Count > 0)
+        {
+            string cevap = InputBox("KRİTİK bölümler yazılacak:\n\n" + string.Join(", ", kritik.ToArray()) + "\n\nOnaylamak için bölüm adını yazın:", "Kritik Bölüm Onayı", "");
+            if (cevap == null) return false;
+            string c = cevap.Trim().ToLowerInvariant();
+            if (!kritik.Any(x => x.ToLowerInvariant() == c)) { OdinLog("Kritik bölüm onayı verilmedi - iptal."); return false; }
+        }
+        string son = InputBox("Son onay: yazmayı başlatmak için YAZ yazın:", "Son Onay", "");
+        return son != null && son.Trim().ToUpperInvariant() == "YAZ";
+    }
+
     // Tek IMG dosyasini secilen bolume yazar. Cok katmanli onay; gelistirici bu akisi test etmez.
     void OdinImgYaz()
     {
@@ -400,6 +490,12 @@ partial class MainForm
             string secilenAd = BolumSecDialog(adlar);
             if (secilenAd == null) return;
             hedef = sonPit.First(x => x.MpartitionName == secilenAd);
+        }
+        long imgBoy = new FileInfo(ofd.FileName).Length;
+        if (hedef.MfileSize > 0 && imgBoy > hedef.MfileSize)
+        {
+            MessageBox.Show("Seçilen dosya hedef bölümden büyük!\n\nDosya: " + imgBoy + " bayt\nBölüm: " + hedef.MfileSize + " bayt\n\nYazma engellendi.", "Boyut hatası", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+            return;
         }
         string onay = InputBox("DİKKAT - GERİ DÖNÜŞÜ YOK:\n\n" + Path.GetFileName(ofd.FileName) + "  ->  " + hedef.MpartitionName + "\n\nYazmayı onaylamak için YAZ yazın:", "Son onay", "");
         if (onay == null || onay.Trim().ToUpperInvariant() != "YAZ") { OdinLog("Yazma iptal edildi."); return; }
@@ -476,6 +572,7 @@ partial class MainForm
                 if (yol.EndsWith(".img", StringComparison.OrdinalIgnoreCase) || yol.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
                 {
                     var ff = new FileFlash { FileName = Path.GetFileName(yol), FilePath = yol, RawSize = new FileInfo(yol).Length, Enable = true };
+                    if (!OdinYazmaOnizle(new List<FileFlash> { ff }, ff.RawSize)) continue;
                     bool b = false;
                     ArkaPlanda(delegate
                     {
@@ -490,6 +587,7 @@ partial class MainForm
                 {
                     var liste = tar.TarInformation(yol).Cast<cListFileData>().ToList();
                     var ffListe = liste.Select(x => new FileFlash { FileName = x.Filename, FilePath = yol, RawSize = x.Filesize, Enable = true }).ToList();
+                    if (!OdinYazmaOnizle(ffListe, ffListe.Sum(x => x.RawSize))) continue;
                     bool b = false;
                     ArkaPlanda(delegate
                     {
