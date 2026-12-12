@@ -25,6 +25,7 @@ partial class MainForm
     bool odinMesgul;
     Timer odinTimer;
     string sonGorulenPort = "";
+    string odinLogDosyasi;
     TextBox[] odinSlot = new TextBox[5];
     string[] odinSlotAd = { "BL", "AP", "CP", "CSC", "USERDATA" };
 
@@ -103,6 +104,8 @@ partial class MainForm
         bTar.Click += delegate { OdinTarIcerik(); };
         var bMd5 = new IkincilButon { Text = "MD5 doğrula", Width = 100, Height = 28 };
         bMd5.Click += delegate { OdinMd5Dogrula(); };
+        var bTarYap = new IkincilButon { Text = "Tar oluştur", Width = 100, Height = 28 };
+        bTarYap.Click += delegate { OdinTarOlustur(); };
         pbOdin = new ProgressBar { Width = 220, Height = 18, Visible = false, Margin = new Padding(10, 6, 0, 0) };
         alt.Controls.Add(bPit);
         alt.Controls.Add(bReboot);
@@ -114,6 +117,7 @@ partial class MainForm
         alt.Controls.Add(bPitDisa);
         alt.Controls.Add(bPitKarsi);
         alt.Controls.Add(bMd5);
+        alt.Controls.Add(bTarYap);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 3);
         OdinTimerBaslat();
@@ -184,6 +188,17 @@ partial class MainForm
         if (txtOdinLog.InvokeRequired) { txtOdinLog.BeginInvoke((MethodInvoker)delegate { OdinLog(s); }); return; }
         txtOdinLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + Environment.NewLine);
         if (txtOdinLog.TextLength > 200000) txtOdinLog.Text = txtOdinLog.Text.Substring(100000);
+        try
+        {
+            if (odinLogDosyasi == null)
+            {
+                string klasor = Path.Combine(KOK, "backup", "odin");
+                Directory.CreateDirectory(klasor);
+                odinLogDosyasi = Path.Combine(klasor, "odin_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
+            }
+            File.AppendAllText(odinLogDosyasi, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false));
+        }
+        catch { }
     }
 
     Odin OdinHazir()
@@ -992,5 +1007,45 @@ partial class MainForm
         f.Controls.Add(alt);
         f.CancelButton = bKapat;
         f.ShowDialog(this);
+    }
+
+    // Secilen IMG/BIN dosyalarindan Odin uyumlu tar veya tar.md5 olustur
+    void OdinTarOlustur()
+    {
+        var ofd = new OpenFileDialog { Filter = "IMG/BIN|*.img;*.bin|Tüm dosyalar|*.*", Multiselect = true, Title = "Tar'a eklenecek dosyalar" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        var sfd = new SaveFileDialog { Filter = "Odin tar.md5|*.tar.md5|Tar|*.tar", FileName = "firmware_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".tar.md5" };
+        if (sfd.ShowDialog(this) != DialogResult.OK) return;
+        string gecici = Path.Combine(Path.GetTempPath(), "gsm_tar_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(gecici);
+        try
+        {
+            foreach (var d in ofd.FileNames) File.Copy(d, Path.Combine(gecici, Path.GetFileName(d)), true);
+            bool md5Ekle = sfd.FileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase);
+            string tar = md5Ekle ? Path.ChangeExtension(sfd.FileName, ".tar") : sfd.FileName;
+            string adlar = string.Join(" ", ofd.FileNames.Select(x => "\"" + Path.GetFileName(x) + "\"").ToArray());
+            string cikti;
+            bool ok = AracCalistir("tar", "-cf \"" + tar + "\" -C \"" + gecici + "\" " + adlar, out cikti);
+            if (!ok) { OdinLog("Tar oluşturulamadı: " + cikti); return; }
+            OdinLog("Tar oluşturuldu: " + tar);
+            if (md5Ekle)
+            {
+                string md5;
+                using (var fs = File.OpenRead(tar))
+                using (var md = System.Security.Cryptography.MD5.Create())
+                    md5 = BitConverter.ToString(md.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                using (var hedef = File.Open(sfd.FileName, FileMode.Create))
+                {
+                    using (var kaynak = File.OpenRead(tar)) kaynak.CopyTo(hedef);
+                    var b = Encoding.ASCII.GetBytes(md5);
+                    hedef.Write(b, 0, b.Length);
+                }
+                File.Delete(tar);
+                OdinLog("md5 eklendi: " + md5);
+            }
+            Toast("Odin paketi hazır: " + Path.GetFileName(sfd.FileName), Tema.Basari);
+        }
+        catch (Exception ex) { OdinLog("Tar hatası: " + ex.Message); }
+        finally { try { Directory.Delete(gecici, true); } catch { } }
     }
 }
