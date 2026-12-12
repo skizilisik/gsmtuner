@@ -1,20 +1,20 @@
-# Üçüncü Taraf Bileşenler
+# Third-Party Components
 
-GSMTuner, aşağıdaki üçüncü taraf açık kaynak araçları içerir veya kullanır.
-Her araç kendi lisansına tabidir; lisans metinleri ilgili projelerin dağıtımlarında/r depolarında yer alır.
+GSMTuner bundles or uses the following third-party open-source tools.
+Each tool is covered by its own license; license texts are included in the respective projects/distributions.
 
-| Bileşen | Konum | Lisans |
+| Component | Location | License |
 |---|---|---|
 | SharpOdinClient (Alephgsm) | `apks\sharpodin\SharpOdinClient.dll` | GPL-3.0 |
 | APKEditor (REAndroid) | `apks\APKEditor.jar` | Apache-2.0 |
 | apktool (iBotPeaches) | `apks\apktool.jar` | Apache-2.0 |
 | uber-apk-signer (patrickfav) | `apks\uber-apk-signer.jar` | Apache-2.0 |
 | scrcpy (Genymobile) | `apks\scrcpy\` | Apache-2.0 |
-| Heimdall (Benjamin-Dobell) | `apks\heimdall\` | Üst projenin lisansı |
-| Zadig (Pete Batard) | `apks\heimdall\Heimdall Suite\Drivers\` | Üst projenin lisansı |
-| Android platform-tools (adb/fastboot) | Ayrı kurulum (PATH) | Apache-2.0 |
-| Java runtime | Ayrı kurulum | Kendi lisansı (JRE) |
+| Heimdall (Benjamin-Dobell) | `apks\heimdall\` | Upstream license |
+| Zadig (Pete Batard) | `apks\heimdall\Heimdall Suite\Drivers\` | Upstream license |
+| Android platform-tools (adb/fastboot) | Separate install (PATH) | Apache-2.0 |
+| Java runtime | Separate install | JRE license |
 
-Notlar:
-- SharpOdinClient GPL-3.0'dır; GSMTuner da GPL-3.0 olarak lisanslanmıştır (bkz. `LICENSE`).
-- Diğer araçlar ayrı programlar olarak çalıştırılır/toplanır; kendi lisans koşulları geçerlidir.
+Notes:
+- SharpOdinClient is GPL-3.0; GSMTuner is licensed GPL-3.0 as well (see `LICENSE`).
+- The other tools run as separate programs/aggregates; their own license terms apply.
