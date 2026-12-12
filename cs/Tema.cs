@@ -59,7 +59,7 @@ static class Tema
         Ayarlar.Clear();
         try
         {
-            string yol = Path.Combine(kok, "gui_ayarlar.txt");
+            string yol = Path.Combine(kok, "gui_settings.txt");
             if (!File.Exists(yol)) return;
             foreach (var satir in File.ReadAllLines(yol, Encoding.UTF8))
             {
@@ -81,7 +81,7 @@ static class Tema
             var sb = new StringBuilder();
             sb.AppendLine("tema=" + (Koyu ? "koyu" : "acik"));
             foreach (var kv in Ayarlar) sb.AppendLine(kv.Key + "=" + kv.Value);
-            File.WriteAllText(Path.Combine(kok, "gui_ayarlar.txt"), sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(kok, "gui_settings.txt"), sb.ToString(), new UTF8Encoding(false));
         }
         catch { }
     }

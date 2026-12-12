@@ -181,7 +181,7 @@ class Program
     static void DbYukle()
     {
         VERITABANI = new Db();
-        string yol = Path.Combine(KOK, "cihaz_veritabani.json");
+        string yol = Path.Combine(KOK, "device_db.json");
         if (!File.Exists(yol)) return;
         try
         {
@@ -380,7 +380,7 @@ class Program
         string sn = Shell("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = SERIAL;
         string devn = Shell("getprop ro.product.device").Trim();
-        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
+        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(dir);
         string ts = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
         string ad = Regex.Replace(etiket, "[^A-Za-z0-9]+", "_");
@@ -422,7 +422,7 @@ class Program
     }
 
     // ---------------- Seçim kaydet/yükle ----------------
-    static string SecimlerDir { get { return Path.Combine(KOK, "secimler"); } }
+    static string SecimlerDir { get { return Path.Combine(KOK, "profiles"); } }
 
     static string SaveSecim(List<Ent> entries, Dictionary<int, bool> targets, string ad)
     {

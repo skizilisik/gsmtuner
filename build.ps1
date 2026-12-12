@@ -2,7 +2,7 @@
 # Kullanım: powershell -ExecutionPolicy Bypass -File .\derle.ps1
 $kok = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$ico = Join-Path $kok 'simge.ico'
+$ico = Join-Path $kok 'icon.ico'
 $out = Join-Path $kok 'GSMTunerGUI.exe'
 $orta = Join-Path $kok 'cs'
 $refs = @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll')

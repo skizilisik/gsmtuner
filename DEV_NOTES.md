@@ -17,13 +17,13 @@ Bu not, projeyi **başka bir PC'de** (OpenCode kurulu) sorunsuz devam ettirebilm
 ```
 surum1-1\
   GSMTunerGUI.exe        <- derlenmiş uygulama
-  derle.ps1              <- taşınabilir derleme betiği (BU dosyayı kullan)
-  simge.ico              <- uygulama ikonu (exe'ye gömülür)
-  cihaz_veritabani.json  <- yerel cihaz kayıtları (model -> kod adı, profiller)
-  DURUM.md               <- kronolojik değişiklik günlüğü
-  GSM_TOOL_PLAN.md       <- eksik özellikler / yol haritası
+  build.ps1              <- taşınabilir derleme betiği (BU dosyayı kullan)
+  icon.ico              <- uygulama ikonu (exe'ye gömülür)
+  device_db.json  <- yerel cihaz kayıtları (model -> kod adı, profiller)
+  CHANGELOG.md               <- kronolojik değişiklik günlüğü
+  ROADMAP.md       <- eksik özellikler / yol haritası
   HEIMDALL_PLAN.md       <- Odin'siz flash sürücü planı
-  DEV_NOTLARI.md         <- bu dosya
+  DEV_NOTES.md         <- bu dosya
   cs\
     GSMTunerGui.cs       <- ÇEKİRDEK: adb, MainForm(partial), AppForm, HesapForm, GuiDb, GuiProgram
     AnaEkran11.cs        <- MainForm(partial): 1.1 arayüzü, ekranlar, tüm yeni modüller
@@ -39,8 +39,8 @@ surum1-1\
   yedek\                 <- (çalışınca oluşur) tüm yedekler
   recovery\              <- (çalışınca oluşur) indirilen recovery görselleri
   cache\                 <- (çalışınca oluşur) supported_devices.csv
-  gui_ayarlar.txt        <- (çalışınca oluşur) tema + pencere konumu
-  gsmtuner_log.txt       <- (çalışınca oluşur) log
+  gui_settings.txt        <- (çalışınca oluşur) tema + pencere konumu
+  gsmtuner.log       <- (çalışınca oluşur) log
 ```
 
 > v1 (1.0) karşılaştırma kopyası: `D:\S8\EclipseROM\surum_1_yedek\` (ana kurulum `D:\S8\EclipseROM\` hâlâ v1'dir).
@@ -57,12 +57,12 @@ surum1-1\
 4. **Java (JRE/JDK 17 önerilir)** - APKEditor, apktool ve uber-apk-signer için:
    - https://adoptium.net (Eclipse Temurin)
    - `java -version` çalışmalı.
-5. **OpenCode** - proje klasörünü aç, `DEV_NOTLARI.md` + `DURUM.md`'yi okut, devam.
+5. **OpenCode** - proje klasörünü aç, `DEV_NOTES.md` + `CHANGELOG.md`'yi okut, devam.
 6. **Proje klasörünü kopyala** - bu `surum1-1` klasörünü olduğu gibi (apks\ dahil) yeni PC'ye taşı.
    - Araçlar yeniden inecekse: APKEditor (github.com/REAndroid/APKEditor), apktool (github.com/iBotPeaches/Apktool), uber-apk-signer (github.com/patrickfav/uber-apk-signer), Heimdall (bitbucket.org/benjamin_dobell/heimdall), Zadig (zadig.akeo.ie).
 7. **Derle:**
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\derle.ps1
+   powershell -ExecutionPolicy Bypass -File .\build.ps1
    ```
    Beklenen çıktı: `DERLEME HATASIZ`
 8. **Çalıştır:**
@@ -73,14 +73,14 @@ surum1-1\
 
 ## 4. Derleme Detayı
 
-`derle.ps1` şu komutu üretir:
+`build.ps1` şu komutu üretir:
 ```
-csc.exe /nologo /target:winexe /codepage:65001 /win32icon:simge.ico /out:GSMTunerGUI.exe
+csc.exe /nologo /target:winexe /codepage:65001 /win32icon:icon.ico /out:GSMTunerGUI.exe
   /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll
   /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll
   cs\GSMTunerGui.cs cs\Catalogs.cs cs\Tema.cs cs\AnaEkran11.cs cs\Etki.cs cs\ApkAnaliz.cs
 ```
-- **Yeni .cs dosyası eklersen `derle.ps1`'e de ekle.**
+- **Yeni .cs dosyası eklersen `build.ps1`'e de ekle.**
 - `GSMTuner.exe`, `GSMTuner_native.exe`, `GSMTuner.bat/ps1` konsol sürümüdür (farklı kök).
 - Derlemeden önce çalışan `GSMTunerGUI.exe` olmalı, yoksa "dosya başka işlem tarafından kullanılıyor" hatası alırsın:
   ```powershell
@@ -93,14 +93,14 @@ csc.exe /nologo /target:winexe /codepage:65001 /win32icon:simge.ico /out:GSMTune
 |---|---|
 | `GSMTunerGui.cs` | `GuiDb` (cihaz DB okuma), `HesapForm`, `AppForm` (uygulamalar ekranı: APK/veri yedekleme, bölümler, detay), `MainForm` (partial - adb, cihaz tarama, paketler, bölüm/recovery/dosya/terminal yardımcıları), `GuiProgram.Main` |
 | `AnaEkran11.cs` | `MainForm` (partial) - 1.1 arayüzü: kenar çubuğu, ekranlar (Paketler, Cihazlar, Araçlar, Ayarlar, Uygulamalar, APK Düzenle, APK Kutusu, Recovery, Bootloader, Bölümler, Terminal, Dosyalar), tema, toast, komut paleti, GitHub/TWRP/recovery/firmware yardımcıları |
-| `Tema.cs` | `Tema` (renkler, ayarlar `gui_ayarlar.txt`), özel kontroller: `KartPanel`, `CihazKartPanel`, `PilKontrol`, `VurguButon`, `IkincilButon`, `MenuButon`, `Cip`, `Rozet`, `IpucuKutusu`, `BosDurum` |
+| `Tema.cs` | `Tema` (renkler, ayarlar `gui_settings.txt`), özel kontroller: `KartPanel`, `CihazKartPanel`, `PilKontrol`, `VurguButon`, `IkincilButon`, `MenuButon`, `Cip`, `Rozet`, `IpucuKutusu`, `BosDurum` |
 | `Etki.cs` | `Etki.Analiz(GuiEnt)` - paket kapatılırsa risk seviyesi, etkilenecek servisler, geri alma komutu |
 | `ApkAnaliz.cs` | `ApkAnaliz.Incele(yol)` - ZIP içeriği, AXML manifest (paket/sürüm/SDK/izin), DEX reklam/izleyici taraması, GitHub depo tespiti |
 | `Catalogs.cs` | `Katalog.Liste()` - 144 paket (etiket, paket adı, açıklama, risk, grup) |
 
 ### Mimari Notlar
 - `MainForm` **iki dosyaya bölünmüş partial class**: eski çekirdek `GSMTunerGui.cs` + yeni arayüz `AnaEkran11.cs`.
-- `KOK` = exe'nin bulunduğu klasör. `cihaz_veritabani.json`, `simge.ico`, `apks\`, `yedek\` oradan okunur.
+- `KOK` = exe'nin bulunduğu klasör. `device_db.json`, `icon.ico`, `apks\`, `yedek\` oradan okunur.
 - `secilen` = aktif `GuiCihaz`; tüm işlemler onun `Serial`'i üzerinden adb ile yapılır.
 - Ekranlar `ekranlar` sözlüğünde; `EkranSec("paketler")` görünürlüğü değiştirir.
 - Yerel DB şeması: `{"cihazlar":[{id, ad, modeller[], cihazlar[], vendorlar[], kodlar[], fiziksel, profiller[], seriler[]}], "baglar":[{anahtar, cihazId}]}`.
@@ -136,7 +136,7 @@ csc.exe /nologo /target:winexe /codepage:65001 /win32icon:simge.ico /out:GSMTune
 
 ```powershell
 # 1) Derleme
-powershell -ExecutionPolicy Bypass -File .\derle.ps1     # -> DERLEME HATASIZ
+powershell -ExecutionPolicy Bypass -File .\build.ps1     # -> DERLEME HATASIZ
 
 # 2) Açılış (9 sn bekle - pencere başlığı gecikebilir)
 $p = Start-Process .\GSMTunerGUI.exe -PassThru; Start-Sleep 9; $p.Refresh()
@@ -161,10 +161,10 @@ Gerçek cihazda: Cihazlar > Yenile, bir uygulama seç, APK yedekle, Recovery Yü
 
 ## 10. Dokümanlar
 
-- `DURUM.md` - yapılanların kronolojik listesi
-- `GSM_TOOL_PLAN.md` - kapsamlı yol haritası + GitHub muadilleri
+- `CHANGELOG.md` - yapılanların kronolojik listesi
+- `ROADMAP.md` - kapsamlı yol haritası + GitHub muadilleri
 - `HEIMDALL_PLAN.md` - Heimdall sürücü planı
-- `ARASTIRMA_1.1.md` (üst klasörde / kopyası) - 1.1 arayüz araştırması
+- `RESEARCH_1.1.md` (üst klasörde / kopyası) - 1.1 arayüz araştırması
 
 ## 11. Git ile Taşıma
 

@@ -1,4 +1,4 @@
-name: Derle
+name: Build
 
 on:
   push:
@@ -10,6 +10,6 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Derle (csc)
+      - name: Build (csc)
         shell: powershell
-        run: ./derle.ps1
+        run: ./build.ps1

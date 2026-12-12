@@ -3,15 +3,15 @@ GSMTunerGUI.exe
 GSMTuner.exe
 GSMTuner_native.exe
 
-# Calisma zamani verileri (otomatik olusur)
-gui_ayarlar.txt
-gsmtuner_log.txt
-hata_log.txt
-yedek/
+# Calisma zamani dataleri (otomatik olusur)
+gui_settings.txt
+gsmtuner.log
+error.log
+backup/
 recovery/
-ekran/
+screenshots/
 cache/
-secimler/
+profiles/
 
 # Gecici / test
 _temp/
@@ -19,8 +19,8 @@ _temp/
 
 # Heimdall kurulum zipi (acilmis suite zaten var)
 apks/heimdall/*.zip
-islem_gecmisi.json
-cihaz_veritabani.json
+operation_history.json
+cihaz_datatabani.json
 apks/scrcpy/*.zip
-OpenCode-Oturum-Ac.cmd
+OpenCode-Session.cmd
 SharpOdinClient.dll

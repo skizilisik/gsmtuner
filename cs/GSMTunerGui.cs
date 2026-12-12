@@ -50,7 +50,7 @@ static class GuiDb
     {
         Cihazlar = new List<Dictionary<string, object>>();
         Baglar = new List<Dictionary<string, object>>();
-        string yol = Path.Combine(kok, "cihaz_veritabani.json");
+        string yol = Path.Combine(kok, "device_db.json");
         if (!File.Exists(yol)) return;
         try
         {
@@ -235,7 +235,7 @@ class HesapForm : Form
         Width = 760; Height = 600;
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9f);
-        try { this.Icon = new System.Drawing.Icon(Path.Combine(KOK, "simge.ico")); } catch { }
+        try { this.Icon = new System.Drawing.Icon(Path.Combine(KOK, "icon.ico")); } catch { }
         ROOT = Adb("-s", SERIAL, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
         Kur();
         Yenile();
@@ -356,7 +356,7 @@ class HesapForm : Form
         string model = Sh("getprop ro.product.model").Trim();
         string sn = Sh("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = SERIAL;
-        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
+        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(dir);
         string dosya = Path.Combine(dir, "hesaplar_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".json");
         var kok = new Dictionary<string, object>();
@@ -378,7 +378,7 @@ class HesapForm : Form
         string model = Sh("getprop ro.product.model").Trim();
         string sn = Sh("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = SERIAL;
-        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), "hesaplar");
+        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), "accounts");
         string hedef = Path.Combine(dir, "root_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
         Directory.CreateDirectory(hedef);
         string[] yollar = { "/data/system_ce/0/accounts_ce.db", "/data/system_de/0/accounts_de.db" };
@@ -439,9 +439,9 @@ class AppForm : Form
 
     void SimgeAta()
     {
-        string ico = Path.Combine(KOK, "simge.ico");
+        string ico = Path.Combine(KOK, "icon.ico");
         if (File.Exists(ico)) { try { this.Icon = new System.Drawing.Icon(ico); return; } catch { } }
-        string jpg = Path.Combine(KOK, "simge.jpg");
+        string jpg = Path.Combine(KOK, "icon.jpg");
         if (File.Exists(jpg))
         {
             try
@@ -645,7 +645,7 @@ class AppForm : Form
         string model = Sh("getprop ro.product.model").Trim();
         string sn = Sh("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = SERIAL;
-        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), "apk");
+        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), "apk");
         Directory.CreateDirectory(dir);
         string surum = "sursuz";
         foreach (var line in Sh("dumpsys package " + p).Split('\n'))
@@ -731,7 +731,7 @@ class AppForm : Form
             catch (Exception ex) { info.AppendLine("Birleştirme hatası: " + ex.Message); }
         }
         // 3) Istenirse uygulama verisi (root): database, ayarlar, dosyalar
-        if (secim.Veri) VeriDosyasiYedekle(p, Path.Combine(hedefKlasor, "veri"), info);
+        if (secim.Veri) VeriDosyasiYedekle(p, Path.Combine(hedefKlasor, "data"), info);
         info.AppendLine();
         info.AppendLine("GERİ YÜKLEME");
         if (yollar.Length == 1)
@@ -818,7 +818,7 @@ class AppForm : Form
         return ikonGeciciDizin;
     }
 
-    string IkonOnbellek(string pkg) { return Path.Combine(KOK, "cache", "ikonlar", pkg + ".png"); }
+    string IkonOnbellek(string pkg) { return Path.Combine(KOK, "cache", "icons", pkg + ".png"); }
 
     Image OnbellektenIkon(string pkg)
     {
@@ -909,7 +909,7 @@ class AppForm : Form
     void YedekKlasoruAc()
     {
         string klasor = sonYedekKlasoru;
-        if (string.IsNullOrEmpty(klasor) || !Directory.Exists(klasor)) klasor = Path.Combine(KOK, "yedek");
+        if (string.IsNullOrEmpty(klasor) || !Directory.Exists(klasor)) klasor = Path.Combine(KOK, "backup");
         try { Directory.CreateDirectory(klasor); Process.Start("explorer.exe", klasor); }
         catch (Exception ex) { Log("Klasör açılamadı: " + ex.Message); }
     }
@@ -1029,7 +1029,7 @@ class AppForm : Form
         string model = Sh("getprop ro.product.model").Trim();
         string sn = Sh("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = SERIAL;
-        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), alt);
+        string dir = Path.Combine(Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_")), alt);
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -1049,7 +1049,7 @@ class AppForm : Form
         if (!ROOT) { Log("Veri yedeği için ROOT gerekir (su erişimi yok)."); return; }
         if (MessageBox.Show(p + " uygulamasının verisi (database, ayarlar, dosyalar) yedeklensin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         var info = new StringBuilder();
-        VeriDosyasiYedekle(p, CihazYedekDir("veri"), info);
+        VeriDosyasiYedekle(p, CihazYedekDir("data"), info);
         Log(info.ToString().Trim());
     }
 
@@ -1203,6 +1203,7 @@ partial class MainForm : Form
     public MainForm(string kok)
     {
         KOK = kok;
+        EskiAdlariTasi();
         Tema.AyarlariYukle(KOK);
         Dil.Yukle();
         Text = "GSMTuner";
@@ -1238,9 +1239,9 @@ partial class MainForm : Form
 
     void SimgeAta()
     {
-        string ico = Path.Combine(KOK, "simge.ico");
+        string ico = Path.Combine(KOK, "icon.ico");
         if (File.Exists(ico)) { try { this.Icon = new System.Drawing.Icon(ico); return; } catch { } }
-        string jpg = Path.Combine(KOK, "simge.jpg");
+        string jpg = Path.Combine(KOK, "icon.jpg");
         if (File.Exists(jpg))
         {
             try
@@ -1248,6 +1249,43 @@ partial class MainForm : Form
                 using (var img = Image.FromFile(jpg))
                 using (var bmp = new Bitmap(img, 32, 32))
                     this.Icon = System.Drawing.Icon.FromHandle(bmp.GetHicon());
+            }
+            catch { }
+        }
+    }
+
+    // Eski Turkce dosya/klasor adlarini yeni Ingilizce adlara tasir (tek seferlik goc)
+    void EskiAdlariTasi()
+    {
+        string[][] klasorler = new string[][]
+        {
+            new string[] { "yedek", "backup" },
+            new string[] { "secimler", "profiles" },
+            new string[] { "ekran", "screenshots" }
+        };
+        foreach (var c in klasorler)
+        {
+            try
+            {
+                string eski = Path.Combine(KOK, c[0]);
+                string yeni = Path.Combine(KOK, c[1]);
+                if (Directory.Exists(eski) && !Directory.Exists(yeni)) Directory.Move(eski, yeni);
+            }
+            catch { }
+        }
+        string[][] dosyalar = new string[][]
+        {
+            new string[] { "cihaz_veritabani.json", "device_db.json" },
+            new string[] { "islem_gecmisi.json", "operation_history.json" },
+            new string[] { "gui_ayarlar.txt", "gui_settings.txt" }
+        };
+        foreach (var c in dosyalar)
+        {
+            try
+            {
+                string eski = Path.Combine(KOK, c[0]);
+                string yeni = Path.Combine(KOK, c[1]);
+                if (File.Exists(eski) && !File.Exists(yeni)) File.Move(eski, yeni);
             }
             catch { }
         }
@@ -1263,7 +1301,7 @@ partial class MainForm : Form
         s = Tema.Baslik(s);
         txtLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + Environment.NewLine);
         durumLabel.Text = s.Length > 80 ? s.Substring(0, 80) : s;
-        try { File.AppendAllText(Path.Combine(KOK, "gsmtuner_log.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false)); } catch { }
+        try { File.AppendAllText(Path.Combine(KOK, "gsmtuner.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false)); } catch { }
     }
 
     // ---------------- adb ----------------
@@ -1476,7 +1514,7 @@ partial class MainForm : Form
         string model = Shell("getprop ro.product.model").Trim();
         string sn = Shell("getprop ro.serialno").Trim();
         if (sn.Length == 0) sn = secilen.Serial;
-        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "yedek"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
+        string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(dir);
         string ts = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
         string dosya = Path.Combine(dir, Regex.Replace(etiket, "[^A-Za-z0-9]+", "_") + "_" + ts + ".txt");
@@ -1550,7 +1588,7 @@ partial class MainForm : Form
         if (isaret.Count == 0) { Log("Kaydedilecek işaret yok."); return; }
         string ad = InputBox("Seçim adı:", "Seçim kaydet", "deneme");
         if (string.IsNullOrEmpty(ad)) return;
-        string dir = Path.Combine(KOK, "secimler");
+        string dir = Path.Combine(KOK, "profiles");
         Directory.CreateDirectory(dir);
         var liste = isaret.Select(e => new Dictionary<string, object> { { "pkg", e.PkgName }, { "hedef", e.Hedef } }).ToList();
         string dosya = Path.Combine(dir, Regex.Replace(ad, "[^\\w\\s-]+", "_").Trim() + ".json");
@@ -1560,7 +1598,7 @@ partial class MainForm : Form
 
     void SecimYukle()
     {
-        string dir = Path.Combine(KOK, "secimler");
+        string dir = Path.Combine(KOK, "profiles");
         if (!Directory.Exists(dir)) { Log("Kayıtlı seçim yok."); return; }
         var dosyalar = Directory.GetFiles(dir, "*.json").OrderBy(x => x).ToList();
         if (dosyalar.Count == 0) { Log("Kayıtlı seçim yok."); return; }
@@ -1965,7 +2003,7 @@ partial class MainForm : Form
         }
         string son = liste.OrderByDescending(x => x).First();
         if (MessageBox.Show("En son TWRP yedeği PC'ye çekilsin mi?\n\n" + son, "TWRP Yedek", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        string hedef = Path.Combine(KOK, "yedek", "twrp_" + Path.GetFileName(son.TrimEnd('/')) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+        string hedef = Path.Combine(KOK, "backup", "twrp_" + Path.GetFileName(son.TrimEnd('/')) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
         Directory.CreateDirectory(hedef);
         Cursor = Cursors.WaitCursor;
         RunAdb("-s", secilen.Serial, "pull", son, hedef);
@@ -2054,12 +2092,12 @@ static class GuiProgram
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e)
         {
-            try { File.AppendAllText(Path.Combine(kok, "hata_log.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " GUI: " + e.Exception + Environment.NewLine); } catch { }
+            try { File.AppendAllText(Path.Combine(kok, "error.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " GUI: " + e.Exception + Environment.NewLine); } catch { }
             MessageBox.Show("Beklenmeyen hata (hata_log.txt'ye yazıldı):\n\n" + e.Exception.Message, "GSMTuner", MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
         {
-            try { File.AppendAllText(Path.Combine(kok, "hata_log.txt"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " APP: " + e.ExceptionObject + Environment.NewLine); } catch { }
+            try { File.AppendAllText(Path.Combine(kok, "error.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " APP: " + e.ExceptionObject + Environment.NewLine); } catch { }
         };
         Application.Run(new MainForm(kok));
     }

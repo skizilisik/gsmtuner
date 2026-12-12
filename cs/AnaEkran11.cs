@@ -1405,10 +1405,10 @@ partial class MainForm
 
         var veri = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         veri.Controls.Add(new Label { Text = "Veri ve yedekler", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
-        veri.Controls.Add(new Label { Text = "Yedekler: " + Path.Combine(KOK, "yedek"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 38), AutoEllipsis = true, Tag = "alt" });
-        veri.Controls.Add(new Label { Text = "Profiller: " + Path.Combine(KOK, "secimler"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
+        veri.Controls.Add(new Label { Text = "Yedekler: " + Path.Combine(KOK, "backup"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 38), AutoEllipsis = true, Tag = "alt" });
+        veri.Controls.Add(new Label { Text = "Profiller: " + Path.Combine(KOK, "profiles"), Font = Tema.FontKucuk, AutoSize = false, Width = 560, Height = 18, Location = new Point(14, 58), AutoEllipsis = true, Tag = "alt" });
         var btnYedek = new IkincilButon { Text = "Yedek klasörünü aç", Width = 150, Height = 28, Location = new Point(14, 80) };
-        btnYedek.Click += delegate { try { Directory.CreateDirectory(Path.Combine(KOK, "yedek")); Process.Start("explorer.exe", Path.Combine(KOK, "yedek")); } catch { } };
+        btnYedek.Click += delegate { try { Directory.CreateDirectory(Path.Combine(KOK, "backup")); Process.Start("explorer.exe", Path.Combine(KOK, "backup")); } catch { } };
         veri.Controls.Add(btnYedek);
         akis.Controls.Add(veri);
     }
@@ -1475,7 +1475,7 @@ partial class MainForm
     {
         if (cbProfil == null) return;
         cbProfil.Items.Clear();
-        string dir = Path.Combine(KOK, "secimler");
+        string dir = Path.Combine(KOK, "profiles");
         if (Directory.Exists(dir))
             foreach (var d in Directory.GetFiles(dir, "*.json").OrderBy(x => x))
                 cbProfil.Items.Add(Path.GetFileNameWithoutExtension(d));
@@ -1488,7 +1488,7 @@ partial class MainForm
         if (isaret.Count == 0) { Toast("Kaydedilecek işaret yok.", Tema.Uyari); return; }
         string ad = InputBox("Profil adı:", "Profil kaydet", "profil");
         if (string.IsNullOrEmpty(ad)) return;
-        string dir = Path.Combine(KOK, "secimler");
+        string dir = Path.Combine(KOK, "profiles");
         Directory.CreateDirectory(dir);
         var liste = isaret.Select(e => new Dictionary<string, object> { { "pkg", e.PkgName }, { "hedef", e.Hedef } }).ToList();
         string dosya = Path.Combine(dir, Regex.Replace(ad, "[^\\w\\s-]+", "_").Trim() + ".json");
@@ -1501,7 +1501,7 @@ partial class MainForm
     {
         string ad = cbProfil == null ? null : cbProfil.SelectedItem as string;
         if (ad == null) { Toast("Kayıtlı profil yok.", Tema.Uyari); return; }
-        string dosya = Path.Combine(KOK, "secimler", ad + ".json");
+        string dosya = Path.Combine(KOK, "profiles", ad + ".json");
         if (!File.Exists(dosya)) { Toast("Profil bulunamadı: " + ad, Tema.Hata); return; }
         var veri = new JavaScriptSerializer().Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(dosya, Encoding.UTF8));
         int adet = 0;
@@ -1521,7 +1521,7 @@ partial class MainForm
         string ad = cbProfil == null ? null : cbProfil.SelectedItem as string;
         if (ad == null) return;
         if (MessageBox.Show("\"" + ad + "\" profili silinsin mi?", "Profil sil", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        try { File.Delete(Path.Combine(KOK, "secimler", ad + ".json")); } catch { }
+        try { File.Delete(Path.Combine(KOK, "profiles", ad + ".json")); } catch { }
         ProfilleriDoldur();
         Toast("Profil silindi: " + ad, Tema.Uyari);
     }
@@ -2280,13 +2280,13 @@ partial class MainForm
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         var girdiler = new List<YedekGirdi>();
-        string kok = Path.Combine(KOK, "yedek");
+        string kok = Path.Combine(KOK, "backup");
         if (Directory.Exists(kok))
         {
             foreach (var apks in Directory.GetFiles(kok, "*.apks", SearchOption.AllDirectories))
             {
                 string klasor = Path.GetDirectoryName(apks);
-                string veri = VeriDosyasiBul(Path.Combine(klasor, "veri"));
+                string veri = VeriDosyasiBul(Path.Combine(klasor, "data"));
                 girdiler.Add(new YedekGirdi { Uygulama = Path.GetFileName(klasor), Apks = apks, Veri = veri, Tarih = File.GetLastWriteTime(apks) });
             }
         }
@@ -2397,7 +2397,7 @@ partial class MainForm
                 string tgz = hazirVeri;
                 if (!otomatik)
                 {
-                    tgz = VeriDosyasiBul(Path.Combine(Path.GetDirectoryName(apksDosya), "veri"));
+                    tgz = VeriDosyasiBul(Path.Combine(Path.GetDirectoryName(apksDosya), "data"));
                     if (tgz != null && MessageBox.Show("Yedekten veriler de yüklensin mi?\n\n" + Path.GetFileName(tgz), "Veri geri yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) tgz = null;
                 }
                 if (tgz != null) VeriYedeginiGeriYukle(pkg, tgz);
@@ -3393,7 +3393,7 @@ partial class MainForm
         l.Add(rec);
         if (Directory.Exists(rec))
             foreach (var d in Directory.GetDirectories(rec)) l.Add(d);
-        l.Add(Path.Combine(KOK, "yedek", "recovery"));
+        l.Add(Path.Combine(KOK, "backup", "recovery"));
         string ust = Path.GetDirectoryName(KOK);
         if (!string.IsNullOrEmpty(ust))
         {
@@ -3462,7 +3462,7 @@ partial class MainForm
                 bool uygun = gecerli && AdEslesti(ad, aramaKodlari);
                 // gecersiz dosyalar her zaman gorunur (silinebilsin), uymayanlar ise secime bagli
                 if (!uygun && gecerli && !(cbTumYerel != null && cbTumYerel.Checked)) continue;
-                bool yedekKlasor = klasor.EndsWith(Path.Combine("yedek", "recovery"), StringComparison.OrdinalIgnoreCase);
+                bool yedekKlasor = klasor.EndsWith(Path.Combine("backup", "recovery"), StringComparison.OrdinalIgnoreCase);
                 recoveryler.Add(new RecoveryGirdi
                 {
                     Dosya = ad,
@@ -3925,7 +3925,7 @@ partial class MainForm
         if (part == null) { Toast("Recovery bölümü okunamadı.", Tema.Hata); return null; }
         if (!RootVar()) { Toast("Root gerekir (su erişimi yok).", Tema.Hata); Log("Recovery yedeği: root yok."); return null; }
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        string yedekKlasor = Path.Combine(KOK, "yedek", "recovery");
+        string yedekKlasor = Path.Combine(KOK, "backup", "recovery");
         Directory.CreateDirectory(yedekKlasor);
         string hedef = Path.Combine(yedekKlasor, ts + "_" + CihazKodAdi() + "_recovery.img");
         RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=" + part + " of=/sdcard/GSMTuner_recovery_yedek.img"));
@@ -4381,7 +4381,7 @@ partial class MainForm
         var bKlasor = new IkincilButon { Text = "Yedek klasörünü aç", Width = 140 };
         bKlasor.Click += delegate
         {
-            try { string k = Path.Combine(KOK, "yedek", "bolum"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { }
+            try { string k = Path.Combine(KOK, "backup", "partitions"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { }
         };
         alt.Controls.Add(bYedek);
         alt.Controls.Add(bGeri);
@@ -4468,7 +4468,7 @@ partial class MainForm
         var liste = SeciliBolumler();
         if (liste.Count == 0) { Toast("Listeden bölüm seçin.", Tema.Uyari); return; }
         if (MessageBox.Show(liste.Count + " bölüm yedeklenecek:\n\n" + string.Join(", ", liste.Take(8).ToArray()) + (liste.Count > 8 ? " ..." : "") + "\n\nDevam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        string klasor = Path.Combine(KOK, "yedek", "bolum", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
+        string klasor = Path.Combine(KOK, "backup", "partitions", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(klasor);
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         Cursor = Cursors.WaitCursor;
@@ -4508,7 +4508,7 @@ partial class MainForm
         var liste = SeciliBolumler();
         if (liste.Count != 1) { Toast("Geri yükleme için TAM OLARAK bir bölüm seçin.", Tema.Uyari); return; }
         string bolum = liste[0];
-        string klasor = Path.Combine(KOK, "yedek", "bolum", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
+        string klasor = Path.Combine(KOK, "backup", "partitions", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
         var ofd = new OpenFileDialog { Filter = "Bölüm yedeği (*.img)|*.img|Tüm dosyalar|*.*", Title = bolum + " için yedek dosya seçin", InitialDirectory = Directory.Exists(klasor) ? klasor : KOK };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         // 1) Dosya boyutu bölüm boyutuyla uyuşmalı (yanlış veri = brick riski)
@@ -4767,7 +4767,7 @@ partial class MainForm
     void EkranGoruntusu()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        string klasor = Path.Combine(KOK, "ekran");
+        string klasor = Path.Combine(KOK, "screenshots");
         Directory.CreateDirectory(klasor);
         string dosya = Path.Combine(klasor, "ekran_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
         try
@@ -5426,7 +5426,7 @@ partial class MainForm
         if (MessageBox.Show("Animasyon ölçeği " + deger + "x yapılsın mı?\n\nMevcut: " + mevcut, "Animasyon", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try
         {
-            string klasor = Path.Combine(KOK, "yedek", "hizlandirma");
+            string klasor = Path.Combine(KOK, "backup", "tweaks");
             Directory.CreateDirectory(klasor);
             string dosya = Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_animasyon.txt");
             File.WriteAllText(dosya,
@@ -5724,7 +5724,7 @@ partial class MainForm
         var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
         bYenile.Click += delegate { YedekleriTara(); };
         var bAc = new IkincilButon { Text = "Klasörü aç", Width = 100, Height = 28 };
-        bAc.Click += delegate { try { string k = Path.Combine(KOK, "yedek"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { } };
+        bAc.Click += delegate { try { string k = Path.Combine(KOK, "backup"); Directory.CreateDirectory(k); Process.Start("explorer.exe", k); } catch { } };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bAc);
         kart.Controls.Add(sag);
@@ -5757,7 +5757,7 @@ partial class MainForm
     void YedekleriTara()
     {
         if (lvYedekler == null) return;
-        string kok = Path.Combine(KOK, "yedek");
+        string kok = Path.Combine(KOK, "backup");
         lvYedekler.BeginUpdate();
         lvYedekler.Items.Clear();
         long toplam = 0;
@@ -5884,7 +5884,7 @@ partial class MainForm
     // =====================================================================
     //  ISLEM GECMISI + HIZLI TEMIZLIK
     // =====================================================================
-    string IslemDosyasi() { return Path.Combine(KOK, "islem_gecmisi.json"); }
+    string IslemDosyasi() { return Path.Combine(KOK, "operation_history.json"); }
 
     List<IslemKaydi> IslemleriOku()
     {
@@ -6005,7 +6005,7 @@ partial class MainForm
         Yedekle("hizli_temizlik");
         try
         {
-            string klasor = Path.Combine(KOK, "yedek", "hizlandirma");
+            string klasor = Path.Combine(KOK, "backup", "tweaks");
             Directory.CreateDirectory(klasor);
             File.WriteAllText(Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_hizli_temizlik.txt"),
                 "window=" + a1 + Environment.NewLine + "transition=" + a2 + Environment.NewLine + "animator=" + a3 + Environment.NewLine +

@@ -1,4 +1,4 @@
-﻿# GSMTuner - Durum Ã–zeti
+# GSMTuner - Durum Ã–zeti
 
 Son gÃ¼ncelleme: 2026-12-06
 
@@ -12,7 +12,7 @@ S8'i (ve baÄŸlÄ± diÄŸer telefonlarÄ±) ADB Ã¼zerinden hÄ±zlandÄ±rma
    Ã‡oklu cihazda `-s <seri>` ile tek cihaza kilitlenir; birden fazlaysa uyarÄ±p Ã§Ä±kar.
 2. `GSMTuner.bat` - **ana araÃ§**: ok tuÅŸlu menÃ¼ (eski adÄ±: S8_Hizlandirma_Menu.bat).
 3. `Dressroom_Ayar.bat` - Dressroom (tema servisi) aÃ§/kapat; cihaz seÃ§imi + onay.
-4. `cihaz_veritabani.json` - modele gÃ¶re profil veritabanÄ± (ekran/dpi/yazÄ±/
+4. `device_db.json` - modele gÃ¶re profil veritabanÄ± (ekran/dpi/yazÄ±/
    AOD/Dressroom). MenÃ¼deki "Cihaz profilleri" satÄ±rÄ±yla yÃ¶netilir.
 
 ## Teknik yapÄ±
@@ -112,7 +112,7 @@ SoundAlive, otomatik Ã§izim, Smart Switch (eski).
   listeye alÄ±nmadÄ±.
 (Not: AOD ve Dressroom ayrÄ± anahtar olarak menÃ¼de; paket grubunun iÃ§inde deÄŸil.)
 
-## Cihaz profilleri (cihaz_veritabani.json)
+## Cihaz profilleri (device_db.json)
 - MenÃ¼ baÅŸlÄ±ÄŸÄ±nda: kimlik (device/model), orjinal (fiziksel) Ã§Ã¶zÃ¼nÃ¼rlÃ¼k + dpi,
   mevcut deÄŸerler (Ã§Ã¶zÃ¼nÃ¼rlÃ¼k, dpi, yazÄ±, AOD, Dressroom) ve eÅŸleÅŸen model.
 - Profil listesinde her profilin deÄŸerleri gÃ¶sterilir; gÃ¼ncel deÄŸerlerle birebir
@@ -134,9 +134,9 @@ SoundAlive, otomatik Ã§izim, Smart Switch (eski).
 - **Uygulamalar (APK) ekranÄ± (GUI):** ayrÄ± pencerede kullanÄ±cÄ± uygulamalarÄ± (`pm list packages -3`) listelenir; seÃ§ili uygulamanÄ±n **ne iÅŸe yaradÄ±ÄŸÄ±** (tanÄ±ma sÃ¶zlÃ¼ÄŸÃ¼ + akÄ±llÄ± tahmin), sÃ¼rÃ¼mÃ¼, yÃ¼kleyeni, kurulum tarihi ve APK parÃ§a sayÄ±sÄ± gÃ¶sterilir. "APK yedekle" split parÃ§alarÄ± `apks\APKEditor.jar` (Java 17) ile **tek evrensel `_evrensel.apk`'ya birleÅŸtirir** - jar yoksa `.apks` yedeÄŸi alÄ±nÄ±r. Tek parÃ§aysa doÄŸrudan `.apk` kopyalanÄ±r. "KaldÄ±r" `pm uninstall --user 0` (onaylÄ±), "APK yÃ¼kle" `.apk` veya `.apks` seÃ§er; APKS `adb install-multiple` ile kurulur. Log + uyarÄ± satÄ±rÄ± vardÄ±r.
 - **APKS sÄ±nÄ±rÄ±:** split seti yalnÄ±zca aynÄ± cihaz/ABI/Android sÃ¼rÃ¼mÃ¼nde gÃ¼venilirdir; cihazlar arasÄ± taÅŸÄ±mada APKEditor birleÅŸtirme (evrensel APK) tercih edilir. Yine de Android sÃ¼rÃ¼mÃ¼/imza uyumsuzluÄŸu olabilir.
 
-- **Simge:** `simge.jpg` (1024x1024) 6 boyutlu `simge.ico`'ya Ã§evrildi; GUI ve
+- **Simge:** `simge.jpg` (1024x1024) 6 boyutlu `icon.ico`'ya Ã§evrildi; GUI ve
   konsol EXE'leri `/win32icon` ile derlenir, pencereler Ã§alÄ±ÅŸma anÄ±nda ikonu
-  `simge.ico`'dan (yoksa JPG'den) yÃ¼kler.
+  `icon.ico`'dan (yoksa JPG'den) yÃ¼kler.
 - EtkileÅŸimsiz test:
   `cmd /c "echo 3| D:\S8\EclipseROM\GSMTuner.bat"`
   ("3" = listedeki S8) â†’ sadece durumlarÄ± gÃ¶sterir, deÄŸiÅŸiklik yapmaz.
@@ -217,7 +217,7 @@ SoundAlive, otomatik Ã§izim, Smart Switch (eski).
 ## 1.1 (surum1-1) - 10.12.2026
 
 - Klasor: `surum1-1\` (v1 yedegi: `surum_1_yedek\`)
-- Yeni modern arayuz: sol kenar cubugu + ekranlar (Cihazlar / Paketler / Araclar / Ayarlar), acik + koyu tema (`gui_ayarlar.txt` ile kalici).
+- Yeni modern arayuz: sol kenar cubugu + ekranlar (Cihazlar / Paketler / Araclar / Ayarlar), acik + koyu tema (`gui_settings.txt` ile kalici).
 - Yeni kontroller: `Tema.cs` (KartPanel, VurguButon, IkincilButon, MenuButon, Cip, Rozet, IpucuKutusu, BosDurum).
 - Paketler ekrani: arama + filtre cipleri + sanal liste (ListView, ikonlu) + sag detay paneli + "Uygula (N)" birincil cubugu.
 - 7 yeni ozellik: APK surukle-birak, Ctrl+K komut paleti, toast bildirimleri, profil sablonlari (secimler\*.json), paket ikonlari, cihaz panosu (model/Android/depolama/batarya), yedek onizleme diyalogu.
@@ -233,7 +233,7 @@ SoundAlive, otomatik Ã§izim, Smart Switch (eski).
 - 10.12.2026: Split APK yedekleme duzeltildi: _temp artik her yedekten once temizleniyor (eski parca karismasi bitti), .apks arsivi her zaman olusturuluyor (bit-birebir), evrensel APK mumkunse uber-apk-signer ile imzalanip dogrulaniyor, eksik parca varsa dosya adi _EKSIK oluyor, bilgi.txt'ye geri yukleme komutlari yaziliyor. Gercek 4 parcali bir uygulamada (contactkeys) pull+birlestirme+imzalama test edildi (v3 imza dogrulandi).
 - 10.12.2026: Play Integrity API Checker (gr.nikolasspyr.integritycheck v2.2) ile test: 4 parca yedeklendi, APKEditor ile birlestirildi, uber-apk-signer ile imzalandi (v1/v2/v3). Orijinal imza CN=Android/O=Google Inc (Play App Signing) SHA256 17:95:..; yedek imzasi CN=Android Debug SHA256 1E:08:.. -> imza DEGISIYOR. adb install -r: INSTALL_FAILED_UPDATE_INCOMPATIBLE (orijinal uygulama bozulmadi). Play Store guncellemesi imza farki nedeniyle yapilamaz; once kaldirip Play Store'dan kurmak gerekir.
 - 10.12.2026: "APKS geri yükle" eklendi (APK Duzenle ekrani): .apks arsivindeki orijinal parcalar install-multiple -r ile geri yuklenir; imza korunur, Play Store guncellemeleri calismaya devam eder.
-- 10.12.2026: Yol haritasi devam: pencere boyut/konum kaliciligi (gui_ayarlar.txt), log dosyasi (gsmtuner_log.txt), APK Kutusu toplu islem ilerleme cubugu, gizli kodlar menusu, ekran goruntusu (PNG), scrcpy entegrasyonu eklendi.
+- 10.12.2026: Yol haritasi devam: pencere boyut/konum kaliciligi (gui_settings.txt), log dosyasi (gsmtuner.log), APK Kutusu toplu islem ilerleme cubugu, gizli kodlar menusu, ekran goruntusu (PNG), scrcpy entegrasyonu eklendi.
 - 10.12.2026: Wi-Fi adb eslestirme dialogu (adb pair + connect), uygulama detay uzmani (dumpsys ozeti + tam cikti, kopyala), bagli cihaz kartinda pil simgesi eklendi.
 - 11.12.2026: "Root Araçları" ekranı eklendi: Magisk, KernelSU, KernelSU Next ve APatch sürümleri GitHub'dan listelenir (son sürüm boot imajıyla uyumsuz olabileceği için eski sürüm seçilebilir), seçilen APK Apk-Ksu-vs klasörüne indirilir. DPI-aware manifest (app.manifest) eklendi.
 - 11.12.2026: "Yedek Yönetimi" ekrani (tum yedek dosyalari, dogrulama/sha256, sil, geri yükle) ve Uygulamalar ekraninda gerçek uygulama ikonlari (unzip -p ile yalniz ikon dosyasi cekilir, ARSC cozumleyici) eklendi.

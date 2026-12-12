@@ -19,6 +19,7 @@ partial class MainForm
     List<TPIT_Entry> sonPit;
     bool odinPortHazir;
     bool odinLokeHazir;
+    string odinCom = "";
 
     // =====================================================================
     //  DOWNLOAD MODU (ODIN) - A asama: cihaz bul, PIT oku, normal moda don
@@ -125,6 +126,7 @@ partial class MainForm
             return;
         }
         odinPortHazir = ayarlandi;
+        odinCom = com;
         OdinLog("Port bulundu: " + com + "   tip: " + port.Type + "   VID:PID " + port.VID + ":" + port.PID + "   bağlantı: " + (ayarlandi ? "HAZIR" : "KURULAMADI"));
         if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz: " + com + "  ·  " + port.Type + (ayarlandi ? "  ·  hazır" : "  ·  bağlantı kurulamadı");
     }
@@ -196,9 +198,12 @@ partial class MainForm
         {
             try
             {
-                string klasor = Path.Combine(KOK, "yedek", "pit");
+                string klasor = Path.Combine(KOK, "backup", "pit");
                 Directory.CreateDirectory(klasor);
-                string dosya = Path.Combine(klasor, "pit_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pit");
+                string etiket = secilen != null
+                    ? System.Text.RegularExpressions.Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_")
+                    : (odinCom.Length > 0 ? odinCom : "cihaz");
+                string dosya = Path.Combine(klasor, "pit_" + etiket + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pit");
                 File.WriteAllBytes(dosya, sonuc.data);
                 OdinLog("PIT kaydedildi: " + dosya);
             }

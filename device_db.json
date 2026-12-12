@@ -1,0 +1,197 @@
+﻿{
+    "cihazlar":  [
+                     {
+                         "id":  "dreamlte",
+                         "ad":  "Galaxy S8/S8+",
+                         "modeller":  [
+                                          "SM-G950F",
+                                          "SM-G955F"
+                                      ],
+                         "cihazlar":  [
+                                          "dreamlte",
+                                          "dream2lte"
+                                      ],
+                         "vendorlar":  [
+                                           "dreamlte",
+                                           "dream2lte"
+                                       ],
+                         "kodlar":  [
+                                        "G950",
+                                        "G955"
+                                    ],
+                         "fiziksel":  "1440x2960",
+                         "profiller":  [
+                                           {
+                                               "ad":  "Fabrika",
+                                               "size":  "1440x2960",
+                                               "dpi":  "560",
+                                               "font":  "1.0",
+                                               "aod":  null,
+                                               "dressroom":  null
+                                           },
+                                           {
+                                               "ad":  "Hizli",
+                                               "size":  "1080x2220",
+                                               "dpi":  "420",
+                                               "font":  "1.3",
+                                               "aod":  null,
+                                               "dressroom":  null
+                                           }
+                                       ],
+                         "seriler":  [
+                                         "ce051715932b673f03"
+                                     ]
+                     },
+                     {
+                         "id":  "beyond1",
+                         "ad":  "Galaxy S10/S10+",
+                         "modeller":  [
+                                          "SM-G973F",
+                                          "SM-G975F"
+                                      ],
+                         "cihazlar":  [
+                                          "beyond1",
+                                          "beyond2"
+                                      ],
+                         "vendorlar":  [
+                                           "beyond1",
+                                           "beyond2"
+                                       ],
+                         "kodlar":  [
+                                        "G973",
+                                        "G975"
+                                    ],
+                         "fiziksel":  "1440x3040",
+                         "profiller":  [
+                                           {
+                                               "ad":  "Fabrika FHD+",
+                                               "size":  "1080x2280",
+                                               "dpi":  "420",
+                                               "font":  "1.0",
+                                               "aod":  null,
+                                               "dressroom":  null
+                                           }
+                                       ],
+                         "seriler":  [
+                                         "R38MA0E7J1R"
+                                     ]
+                     },
+                     {
+                         "id":  "d1",
+                         "ad":  "Galaxy Note 10",
+                         "modeller":  [
+                                          "SM-N970F",
+                                          "SM-N975F"
+                                      ],
+                         "cihazlar":  [
+                                          "d1",
+                                          "d2"
+                                      ],
+                         "vendorlar":  [
+                                           "d1",
+                                           "d2"
+                                       ],
+                         "kodlar":  [
+                                        "N970",
+                                        "N975"
+                                    ],
+                         "fiziksel":  "1080x2280",
+                         "profiller":  [
+
+                                       ],
+                         "seriler":  [
+                                         "R58M86F2K9E"
+                                     ]
+                     },
+                     {
+                         "id":  "tucana-xiaomi",
+                         "ad":  "Xiaomi Mi Note 10",
+                         "modeller":  [
+                                          "Mi Note 10",
+                                          "Mi CC9 Pro"
+                                      ],
+                         "cihazlar":  [
+
+                                      ],
+                         "vendorlar":  [
+                                           "tucana"
+                                       ],
+                         "kodlar":  [
+
+                                    ],
+                         "fiziksel":  "1080x2340",
+                         "profiller":  [
+                                           {
+                                               "ad":  "Yedek 2026-12-06 06-39",
+                                               "size":  "1080x2340",
+                                               "dpi":  "440",
+                                               "font":  "1.0",
+                                               "aod":  true,
+                                               "dressroom":  true
+                                           }
+                                       ],
+                         "seriler":  [
+                                         "1374ce0b"
+                                     ]
+                     },
+                     {
+                         "id":  "garnet",
+                         "ad":  "Redmi Note 13 Pro",
+                         "modeller":  [
+                                          "2312DRA50G"
+                                      ],
+                         "cihazlar":  [
+                                          "garnet"
+                                      ],
+                         "vendorlar":  [
+                                           "garnet"
+                                       ],
+                         "kodlar":  [
+
+                                    ],
+                         "fiziksel":  "1220x2712",
+                         "profiller":  [
+
+                                       ],
+                         "seriler":  [
+                                         "ce366988"
+                                     ]
+                     },
+                     {
+                         "id":  "hwsne",
+                         "ad":  "Huawei Mate 20 lite",
+                         "modeller":  [
+                                          "SNE-LX1"
+                                      ],
+                         "cihazlar":  [
+                                          "HWSNE"
+                                      ],
+                         "vendorlar":  [
+
+                                       ],
+                         "kodlar":  [
+
+                                    ],
+                         "fiziksel":  "1080x2340",
+                         "profiller":  [
+                                           {
+                                               "ad":  "Mevcut",
+                                               "size":  "1080x2340",
+                                               "dpi":  "480",
+                                               "font":  "1.0",
+                                               "aod":  null,
+                                               "dressroom":  null
+                                           }
+                                       ],
+                         "seriler":  [
+                                         "HVY0219301002581"
+                                     ]
+                     }
+                 ],
+    "baglar":  [
+                   {
+                       "anahtar":  "r0s|SM-S901B|1440x3040",
+                       "cihazId":  "beyond1"
+                   }
+               ]
+}

@@ -26,7 +26,7 @@ A modern Android/Samsung device toolkit for Windows (WinForms, C# 5, .NET Framew
 ## Build
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\derle.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 Output: `GSMTunerGUI.exe` (expected: `DERLEME HATASIZ`)
@@ -39,10 +39,10 @@ Start-Process .\GSMTunerGUI.exe
 
 ## Documentation
 
-- [DEV_NOTLARI.md](DEV_NOTLARI.md) - handoff guide for continuing development on another PC
+- [DEV_NOTES.md](DEV_NOTES.md) - handoff guide for continuing development on another PC
 - [AGENTS.md](AGENTS.md) - rules for AI developers
-- [DURUM.md](DURUM.md) - changelog
-- [GSM_TOOL_PLAN.md](GSM_TOOL_PLAN.md) - roadmap
+- [CHANGELOG.md](CHANGELOG.md) - changelog
+- [ROADMAP.md](ROADMAP.md) - roadmap
 - [ODIN_PLAN.md](ODIN_PLAN.md) - Download-mode integration plan
 - [HEIMDALL_PLAN.md](HEIMDALL_PLAN.md) - Heimdall setup plan
 - [README.tr.md](README.tr.md) - Türkçe README

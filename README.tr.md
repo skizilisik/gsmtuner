@@ -21,7 +21,7 @@ Windows için modern Android/Samsung cihaz aracı (WinForms, C# 5, .NET Framewor
 
 ## Derleme
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\derle.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 Çıktı: `GSMTunerGUI.exe` (Beklenen: `DERLEME HATASIZ`)
 
@@ -31,10 +31,10 @@ Start-Process .\GSMTunerGUI.exe
 ```
 
 ## Belgeler
-- [DEV_NOTLARI.md](DEV_NOTLARI.md) - yeni PC'de geliştirmeye devam etme rehberi
+- [DEV_NOTES.md](DEV_NOTES.md) - yeni PC'de geliştirmeye devam etme rehberi
 - [AGENTS.md](AGENTS.md) - AI geliştiriciler için kurallar
-- [DURUM.md](DURUM.md) - değişiklik günlüğü
-- [GSM_TOOL_PLAN.md](GSM_TOOL_PLAN.md) - yol haritası
+- [CHANGELOG.md](CHANGELOG.md) - değişiklik günlüğü
+- [ROADMAP.md](ROADMAP.md) - yol haritası
 - [ODIN_PLAN.md](ODIN_PLAN.md) - Download modu entegrasyon planı
 - [HEIMDALL_PLAN.md](HEIMDALL_PLAN.md) - Heimdall kurulum planı
 

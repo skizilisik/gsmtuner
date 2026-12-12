@@ -121,7 +121,7 @@ Sürüm 1 yedeği: `surum_1_yedek\`
 - **Çerçeve:** Mevcut `csc.exe` (.NET Framework 4.x) ile devam; WinForms 4.8 Windows'ta hazır gelir, taşınabilirlik korunur. (Alternatif: .NET 8 WinForms - modern ama runtime kurulumu gerekir.)
 - **Async adb:** `Task.Run` + `Process.WaitForExit(timeout)`; UI güncellemeleri `Invoke/BeginInvoke`.
 - **Kaynak ayrımı:** MainForm ~700 satır; 1.1'de `MainForm.cs`, `PaketListesi.cs`, `Tema.cs`, `Adb.cs` olarak bölmek bakımı kolaylaştırır.
-- **Geriye uyumluluk:** `cihaz_veritabani.json` ve `Katalog.Liste()` şeması değişmez; tüm işlemler korunur (yedekleme, AOD, Dressroom, mDNS, hesap DB vb.).
+- **Geriye uyumluluk:** `device_db.json` ve `Katalog.Liste()` şeması değişmez; tüm işlemler korunur (yedekleme, AOD, Dressroom, mDNS, hesap DB vb.).
 - **Test stratejisi:** her aşamada `DERLEME HATASIZ` + 5 sn pencere açılış testi + gerçek cihazda duman testi.
 
 ---
@@ -163,7 +163,7 @@ Kullanıcı onayı sonrası **A1 iskeleti** ile başlanır; her aşama derlenir 
 - **Tipografi:** `Segoe UI Variable` (yoksa `Segoe UI`), net hiyerarşi: Başlık 16-18pt yarı kalın, gövde 9-10pt, altyazı 8pt gri.
 - **Izgara:** 8px tabanlı boşluklar, 8-12px köşe yarıçapı (yuvarlatılmış paneller `GraphicsPath` ile), 1px ince kenarlık.
 - **Renkler:** Tek vurgu rengi (ör. mavi `#0A84FF`) + nötr yüzeyler; **açık ve koyu tema** (koyu: `#1E1E1E` zemin, `#2B2B2B` kart).
-- **İkonlar:** Ek bağımlılık yok – Windows'ta hazır gelen **`Segoe MDL2 Assets` / `Segoe Fluent Icons`** glif fontu (cihaz, yenile, uygulama, dişli, terminal, çöp kutusu...). Proje ikonu yine `simge.ico`.
+- **İkonlar:** Ek bağımlılık yok – Windows'ta hazır gelen **`Segoe MDL2 Assets` / `Segoe Fluent Icons`** glif fontu (cihaz, yenile, uygulama, dişli, terminal, çöp kutusu...). Proje ikonu yine `icon.ico`.
 - **Durumlar:** hover/deaktif/hover vurgusu; ağır animasyon yok, yalnız yumuşak geçişler.
 - **Geri bildirim:** İşlem sonrası kısa "toast" şerit (yeşil başarı / kırmızı hata) + log.
 
