@@ -156,6 +156,9 @@ static class Tema
         {
             c.BackColor = Yuzey2; c.ForeColor = Metin;
         }
+        // Ingilizce seciliyse gorunur metinleri sozlukten gecir (veri metinleri sozlukte yoksa degismez)
+        if ((c is Button || c is Label || c is CheckBox || c is RadioButton) && !string.IsNullOrEmpty(c.Text))
+            c.Text = Dil.Cevir(c.Text);
         foreach (Control cocuk in c.Controls) Uygula(cocuk);
         if (c is Form) ((Form)c).Invalidate(true);
     }
