@@ -1330,6 +1330,7 @@ partial class MainForm
         AracKarti(akis, Tema.IkonCihaz, "Cihaz Durumu", "Telefonun normal / recovery / download / fastboot modunu tespit edip log'a yazar.", delegate { CihazDurumu(); });
         AracKarti(akis, Tema.IkonYenile, "Yeniden başlat", "Menü açar: Normal, Recovery, Download, Fastboot ve TWRP eylemleri.", delegate { YenidenBaslatMenu(); });
         AracKarti(akis, Tema.IkonYenile, "Reklam Engelleme (DNS)", "Mevcut özel DNS durumunu gösterir; tıklayınca açar (dns.adguard.com) veya kapatır.", delegate { DnsToggle(); });
+        AracKarti(akis, Tema.IkonDosya, "Sparse imaj dönüştür", "Sparse <-> ham imaj (simg2img / img2simg).", delegate { SparseDonustur(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "TWRP nandroid yedeğini bulup PC'ye çeker (TWRP modu gerekir).", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache içeriğini siler.", delegate { KurtarmaCacheTemizle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG seçer; IMG ise boot/recovery hedefini sorar, /sdcard/Download'a gönderir.", delegate { KurtarmaDosyaYukle(); });
@@ -2007,6 +2008,8 @@ partial class MainForm
         btnImza.Click += delegate { ImzaKarsilastir(); };
         var btnJadx = new IkincilButon { Text = "Dekompile (jadx)", Width = 120, Height = 28 };
         btnJadx.Click += delegate { JadxDekompile(); };
+        var btnKars = new IkincilButon { Text = "APK karşılaştır", Width = 110, Height = 28 };
+        btnKars.Click += delegate { ApkKarsilastir(); };
         alt.Controls.Add(btnKur);
         alt.Controls.Add(btnDuzenle);
         alt.Controls.Add(btnDerle);
@@ -2018,6 +2021,7 @@ partial class MainForm
         alt.Controls.Add(btnKopyala);
         alt.Controls.Add(btnImza);
         alt.Controls.Add(btnJadx);
+        alt.Controls.Add(btnKars);
         yer.Controls.Add(alt, 0, 2);
     }
 
