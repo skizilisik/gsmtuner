@@ -27,6 +27,7 @@ static class Dil
         { "Root Araçları", "Root Tools" },
         { "Yedek Yönetimi", "Backup Manager" },
         { "İşlem Geçmişi", "Operation History" },
+        { "Modüller", "Modules" },
         { "Hesaplar", "Accounts" },
         { "Ayarlar", "Settings" },
 
