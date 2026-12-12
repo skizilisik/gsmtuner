@@ -23,6 +23,8 @@ partial class MainForm
     bool odinLokeHazir;
     string odinCom = "";
     bool odinMesgul;
+    Timer odinTimer;
+    string sonGorulenPort = "";
     TextBox[] odinSlot = new TextBox[5];
     string[] odinSlotAd = { "BL", "AP", "CP", "CSC", "USERDATA" };
 
@@ -114,6 +116,66 @@ partial class MainForm
         alt.Controls.Add(bMd5);
         alt.Controls.Add(pbOdin);
         yer.Controls.Add(alt, 0, 3);
+        OdinTimerBaslat();
+    }
+
+    // Resmi Odin gibi: USB takilinca otomatik algila, cikinca portu temizle
+    void OdinTimerBaslat()
+    {
+        odinTimer = new Timer { Interval = 4000 };
+        odinTimer.Tick += delegate { OdinTimerTick(); };
+        odinTimer.Start();
+        sonGorulenPort = SamsungPortu();
+    }
+
+    // Registry'deki Samsung modem (Download modu) COM portu
+    string SamsungPortu()
+    {
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM"))
+            {
+                if (k == null) return "";
+                foreach (var ad in k.GetValueNames())
+                    if (ad.IndexOf("ssudmdm", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return (k.GetValue(ad) as string) ?? "";
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    void OdinTimerTick()
+    {
+        string port = SamsungPortu();
+        if (port == sonGorulenPort) return;
+        sonGorulenPort = port;
+        if (port.Length == 0)
+        {
+            if (odin != null || odinPortHazir)
+            {
+                OdinLog("USB bağlantısı kesildi - COM portu temizlendi.");
+                try { if (odin != null && !odinMesgul) odin.StopOperations(); } catch { }
+                try { SharpOdinClient.util.utils.Stop = false; } catch { }
+                odin = null;
+                odinPortHazir = false;
+                odinLokeHazir = false;
+                sonPit = null;
+                if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz bağlı değil.";
+            }
+            return;
+        }
+        if (odinMesgul) return;
+        var liste = RunAdbSure(2500, "devices");
+        bool adbCihaz = liste.Any(x => { string t = (x ?? "").Trim(); return t.Length > 0 && !t.StartsWith("List of devices") && !t.StartsWith("adb"); });
+        if (adbCihaz)
+        {
+            OdinLog("COM portu göründü (" + port + ") ama adb cihazı var - otomatik bağlanılmadı.");
+            return;
+        }
+        if (aktifEkran != "odin") return;
+        OdinLog("Download modu algılandı (" + port + ") - otomatik bağlanılıyor...");
+        OdinBul();
     }
 
     void OdinLog(string s)
@@ -148,6 +210,10 @@ partial class MainForm
 
     void OdinBul()
     {
+        if (odinMesgul) { OdinLog("Başka bir Odin işlemi sürüyor, bekleyin."); return; }
+        odinMesgul = true;
+        try
+        {
         // onceki LOKE oturumu takili kalmasin: durdur ve taze nesne olustur
         if (odin != null) { try { odin.StopOperations(); } catch { } }
         try { SharpOdinClient.util.utils.Stop = false; } catch { } // statik bayrak sifirlanmali
@@ -186,6 +252,8 @@ partial class MainForm
         odinCom = com;
         OdinLog("Port bulundu: " + com + "   tip: " + port.Type + "   VID:PID " + port.VID + ":" + port.PID + "   bağlantı: " + (ayarlandi ? "HAZIR" : "KURULAMADI"));
         if (lblOdinDurum != null) lblOdinDurum.Text = "Cihaz: " + com + "  ·  " + port.Type + (ayarlandi ? "  ·  hazır" : "  ·  bağlantı kurulamadı");
+        }
+        finally { odinMesgul = false; }
     }
 
     // Windows'a tanitilmis seri portlar (Samsung modem portu once)
