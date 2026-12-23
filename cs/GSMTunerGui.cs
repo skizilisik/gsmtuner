@@ -1303,6 +1303,8 @@ partial class MainForm : Form
     {
         s = Tema.Baslik(s);
         txtLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + Environment.NewLine);
+        // sinirsiz buyumesin: uzun oturumda UI hantallasmasin
+        if (txtLog.TextLength > 200000) txtLog.Text = txtLog.Text.Substring(100000);
         durumLabel.Text = s.Length > 80 ? s.Substring(0, 80) : s;
         try { File.AppendAllText(Path.Combine(KOK, "gsmtuner.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false)); } catch { }
     }

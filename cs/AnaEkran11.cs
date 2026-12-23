@@ -732,7 +732,11 @@ partial class MainForm
         dolduruyor = true;
         lvPaketler.BeginUpdate();
         lvPaketler.Items.Clear();
-        if (paketIkonlari != null) paketIkonlari.Images.Clear();
+        if (paketIkonlari != null)
+        {
+            foreach (Image img in paketIkonlari.Images) img.Dispose();
+            paketIkonlari.Images.Clear();
+        }
         ikonOnbellek.Clear();
         string metin = txtAra11 == null ? "" : (txtAra11.Text ?? "").Trim();
         var sirali = entries.Where(x => x.Grup == "reklam").Concat(entries.Where(x => x.Grup != "reklam"));
@@ -972,7 +976,7 @@ partial class MainForm
     {
         if (pnlCihazKartlari == null) return;
         pnlCihazKartlari.SuspendLayout();
-        pnlCihazKartlari.Controls.Clear();
+        while (pnlCihazKartlari.Controls.Count > 0) pnlCihazKartlari.Controls[0].Dispose();
         for (int i = 0; i < cihazlar.Count; i++)
         {
             var c = cihazlar[i];
@@ -1848,7 +1852,10 @@ partial class MainForm
         }
         seri = null;
         var yer = GomYer(ekran);
-        if (yer != null) yer.Controls.Clear();
+        if (yer != null)
+        {
+            while (yer.Controls.Count > 0) yer.Controls[0].Dispose();
+        }
     }
 
     Panel GomYer(string ekran)
@@ -5586,6 +5593,7 @@ partial class MainForm
 
     Timer yedekTimer;
     DateTime sonYedekHatirlatma = DateTime.MinValue;
+    DateTime sonYedekTarama = DateTime.MinValue;
 
     // Gunluk yedek hatirlaticisi: son yedek 24 saatten eskiyse 6 saatte bir uyarir
     void YedekTimerBaslat()
@@ -5601,6 +5609,9 @@ partial class MainForm
         string ayar;
         if (!Tema.Ayarlar.TryGetValue("yedekHatirlat", out ayar) || ayar != "1") return;
         if ((DateTime.Now - sonYedekHatirlatma).TotalHours < 6) return;
+        // disk taramasini en fazla saatte bir yap (UI donmasin)
+        if ((DateTime.Now - sonYedekTarama).TotalHours < 1) return;
+        sonYedekTarama = DateTime.Now;
         DateTime son = DateTime.MinValue;
         try
         {
