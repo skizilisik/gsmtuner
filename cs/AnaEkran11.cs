@@ -96,6 +96,7 @@ partial class MainForm
     Rozet rozetCihaz;
     Label lblCihazKartModel, lblCihazKartAlt, lblCihazKartPazar, lblCihazKartRom, lblCihazKartPil;
     PilKontrol pilCihaz;
+    Button btnYansit;
     FlowLayoutPanel pnlCihazKartlari;
     TableLayoutPanel panoTablo;
     Dictionary<string, Label> panoAlanlari = new Dictionary<string, Label>();
@@ -907,11 +908,32 @@ partial class MainForm
     void KurCihazEkrani()
     {
         var p = ekranlar["cihazlar"];
-        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 320));
         yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         p.Controls.Add(yer);
+
+        // Ekran yansitma seridi (en ustte)
+        var yansitKart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey, Cursor = Cursors.Hand };
+        var lYansitIkon = new Label { Text = Tema.IkonUygulama, Font = new Font("Segoe MDL2 Assets", 16f), AutoSize = true, Location = new Point(16, 14), ForeColor = Tema.Vurgu, BackColor = Color.Transparent };
+        var lYansitBas = new Label { Text = "Ekranı Yansıt (scrcpy)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(52, 10), BackColor = Color.Transparent };
+        var lYansitAck = new Label { Text = "Telefon ekranını bilgisayarda göster ve kontrol et.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(52, 33), Tag = "alt", BackColor = Color.Transparent };
+        var yansitSag = new Panel { Dock = DockStyle.Right, Width = 132, Padding = new Padding(0, 12, 16, 8) };
+        btnYansit = new VurguButon { Text = "Başlat", Dock = DockStyle.Fill, Enabled = false };
+        btnYansit.Click += delegate { ScrcpyCalistir(); };
+        yansitSag.Controls.Add(btnYansit);
+        yansitKart.Controls.Add(yansitSag);
+        yansitKart.Controls.Add(lYansitIkon);
+        yansitKart.Controls.Add(lYansitBas);
+        yansitKart.Controls.Add(lYansitAck);
+        Action yansitTikla = delegate { if (btnYansit.Enabled) ScrcpyCalistir(); };
+        yansitKart.Click += delegate { yansitTikla(); };
+        lYansitIkon.Click += delegate { yansitTikla(); };
+        lYansitBas.Click += delegate { yansitTikla(); };
+        lYansitAck.Click += delegate { yansitTikla(); };
+        yer.Controls.Add(yansitKart, 0, 0);
 
         var pano = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         panoTablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12, 36, 12, 8) };
@@ -933,17 +955,17 @@ partial class MainForm
             panoTablo.Controls.Add(l, sutun, satirIdx);
             panoAlanlari[alanlar[i]] = l;
         }
-        yer.Controls.Add(pano, 0, 0);
+        yer.Controls.Add(pano, 0, 1);
 
         var orta = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
         orta.Controls.Add(new Label { Text = "Bağlı cihazlar", Font = Tema.FontAltBaslik, AutoSize = true, Margin = new Padding(0, 8, 16, 0) });
         var btnBagla = new IkincilButon { Text = "Yeni cihaz bağla", Width = 140, Height = 28 };
         btnBagla.Click += delegate { YeniCihazBagla(); };
         orta.Controls.Add(btnBagla);
-        yer.Controls.Add(orta, 0, 1);
+        yer.Controls.Add(orta, 0, 2);
 
         pnlCihazKartlari = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(0, 6, 0, 0) };
-        yer.Controls.Add(pnlCihazKartlari, 0, 2);
+        yer.Controls.Add(pnlCihazKartlari, 0, 3);
     }
 
     void CihazKartlariniDoldur()
@@ -1266,6 +1288,7 @@ partial class MainForm
             if (lblCihazKartRom != null) lblCihazKartRom.Text = "";
             if (lblCihazKartPil != null) lblCihazKartPil.Text = "";
             if (pilCihaz != null) { pilCihaz.Yuzde = -1; pilCihaz.Visible = false; pilCihaz.Invalidate(); }
+            if (btnYansit != null) btnYansit.Enabled = false;
             rozetCihaz.Ayarla("YOK", Tema.AltMetin);
             return;
         }
@@ -1289,6 +1312,7 @@ partial class MainForm
             if (fpKod.Length > 0 && bootKod.Length > 0 && !fpKod.Equals(bootKod, StringComparison.OrdinalIgnoreCase)) romIzi = "ROM yapısı: " + fpKod;
         }
         lblCihazKartRom.Text = romIzi;
+        if (btnYansit != null) btnYansit.Enabled = true;
         if (lblCihazKartPil != null)
         {
             string pil = PilYuzdesi(secilen.Serial);

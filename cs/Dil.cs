@@ -47,6 +47,7 @@ static class Dil
         { "Gizli Kodlar", "Secret Codes" },
         { "Ekran Görüntüsü Al", "Take Screenshot" },
         { "Ekran Yansıt (scrcpy)", "Mirror Screen (scrcpy)" },
+        { "Başlat", "Start" },
         { "Firmware Bilgisi Sorgula", "Query Firmware Info" },
         { "Samfw.com'da Firmware Ara", "Search Firmware on Samfw.com" },
         { "Animasyonları Kapat (0x)", "Disable Animations (0x)" },
