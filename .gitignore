@@ -6,6 +6,7 @@ GSMTuner_native.exe
 # Calisma zamani dataleri (otomatik olusur)
 gui_settings.txt
 gsmtuner.log
+gsmtuner.log.*
 error.log
 backup/
 recovery/

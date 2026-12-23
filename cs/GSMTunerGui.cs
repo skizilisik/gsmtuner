@@ -251,14 +251,18 @@ class HesapForm : Form
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
             psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
-            var tOut = p.StandardOutput.ReadToEndAsync();
-            var tErr = p.StandardError.ReadToEndAsync();
-            try { p.StandardInput.Close(); } catch { }
-            p.WaitForExit();
-            string o = "", e = "";
-            try { o = tOut.Result; } catch { }
-            try { e = tErr.Result; } catch { }
-            return (o + "\n" + e).Replace("\r", "").Split('\n');
+            try
+            {
+                var tOut = p.StandardOutput.ReadToEndAsync();
+                var tErr = p.StandardError.ReadToEndAsync();
+                try { p.StandardInput.Close(); } catch { }
+                p.WaitForExit();
+                string o = "", e = "";
+                try { o = tOut.Result; } catch { }
+                try { e = tErr.Result; } catch { }
+                return (o + "\n" + e).Replace("\r", "").Split('\n');
+            }
+            finally { try { p.Dispose(); } catch { } }
         }
         catch { return new string[] { }; }
     }
@@ -465,14 +469,18 @@ class AppForm : Form
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
             psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
-            var tOut = p.StandardOutput.ReadToEndAsync();
-            var tErr = p.StandardError.ReadToEndAsync();
-            try { p.StandardInput.Close(); } catch { }
-            p.WaitForExit();
-            string o = "", e = "";
-            try { o = tOut.Result; } catch { }
-            try { e = tErr.Result; } catch { }
-            return (o + "\n" + e).Replace("\r", "").Split('\n');
+            try
+            {
+                var tOut = p.StandardOutput.ReadToEndAsync();
+                var tErr = p.StandardError.ReadToEndAsync();
+                try { p.StandardInput.Close(); } catch { }
+                p.WaitForExit();
+                string o = "", e = "";
+                try { o = tOut.Result; } catch { }
+                try { e = tErr.Result; } catch { }
+                return (o + "\n" + e).Replace("\r", "").Split('\n');
+            }
+            finally { try { p.Dispose(); } catch { } }
         }
         catch { return new string[] { }; }
     }
@@ -1299,6 +1307,8 @@ partial class MainForm : Form
         KurArayuz11();
     }
 
+    int logSayac;
+
     void Log(string s)
     {
         s = Tema.Baslik(s);
@@ -1306,7 +1316,18 @@ partial class MainForm : Form
         // sinirsiz buyumesin: uzun oturumda UI hantallasmasin
         if (txtLog.TextLength > 200000) txtLog.Text = txtLog.Text.Substring(100000);
         durumLabel.Text = s.Length > 80 ? s.Substring(0, 80) : s;
-        try { File.AppendAllText(Path.Combine(KOK, "gsmtuner.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false)); } catch { }
+        try
+        {
+            string dosya = Path.Combine(KOK, "gsmtuner.log");
+            // log dosyasi 10 MB'i gecerse dondur (.1)
+            if (++logSayac % 200 == 0 && File.Exists(dosya) && new FileInfo(dosya).Length > 10 * 1024 * 1024)
+            {
+                try { if (File.Exists(dosya + ".1")) File.Delete(dosya + ".1"); } catch { }
+                try { File.Move(dosya, dosya + ".1"); } catch { }
+            }
+            File.AppendAllText(dosya, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + s + Environment.NewLine, new UTF8Encoding(false));
+        }
+        catch { }
     }
 
     // ---------------- adb ----------------
@@ -1326,18 +1347,22 @@ partial class MainForm : Form
             psi.StandardOutputEncoding = Encoding.UTF8;
             psi.StandardErrorEncoding = Encoding.UTF8;
             var p = Process.Start(psi);
-            var tOut = p.StandardOutput.ReadToEndAsync();
-            var tErr = p.StandardError.ReadToEndAsync();
-            try { p.StandardInput.Close(); } catch { }
-            if (!p.WaitForExit(zamanAsimiMs))
+            try
             {
-                try { p.Kill(); } catch { }
-                try { p.WaitForExit(3000); } catch { }
+                var tOut = p.StandardOutput.ReadToEndAsync();
+                var tErr = p.StandardError.ReadToEndAsync();
+                try { p.StandardInput.Close(); } catch { }
+                if (!p.WaitForExit(zamanAsimiMs))
+                {
+                    try { p.Kill(); } catch { }
+                    try { p.WaitForExit(3000); } catch { }
+                }
+                string o = "", e = "";
+                try { o = tOut.Result; } catch { }
+                try { e = tErr.Result; } catch { }
+                return (o + "\n" + e).Replace("\r", "").Split('\n');
             }
-            string o = "", e = "";
-            try { o = tOut.Result; } catch { }
-            try { e = tErr.Result; } catch { }
-            return (o + "\n" + e).Replace("\r", "").Split('\n');
+            finally { try { p.Dispose(); } catch { } }
         }
         catch { return new string[] { }; }
     }
