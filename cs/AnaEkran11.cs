@@ -1198,8 +1198,8 @@ partial class MainForm
     {
         bool hazir;
         if (rootOnbellek.TryGetValue(serial, out hazir)) return hazir;
-        bool root = RunAdb("-s", serial, "shell", "id -u").Any(x => x.Trim() == "0")
-                    || RunAdb("-s", serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
+        bool root = RunAdbSure(4000, "-s", serial, "shell", "id -u").Any(x => x.Trim() == "0")
+                    || RunAdbSure(6000, "-s", serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0");
         rootOnbellek[serial] = root;
         return root;
     }

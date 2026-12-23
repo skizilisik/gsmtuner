@@ -1368,7 +1368,7 @@ partial class MainForm : Form
     }
 
     string Shell(string cmd) { return string.Join("\n", RunAdb("-s", secilen.Serial, "shell", cmd)).Trim(); }
-    bool RootVar() { return RunAdb("-s", secilen.Serial, "shell", "id -u").Any(x => x.Trim() == "0") || RunAdb("-s", secilen.Serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0"); }
+    bool RootVar() { return RunAdbSure(60000, "-s", secilen.Serial, "shell", "id -u").Any(x => x.Trim() == "0") || RunAdbSure(60000, "-s", secilen.Serial, "shell", "su -c 'id -u'").Any(x => x.Trim() == "0"); }
 
     class Sonuc { public bool Ok; public string Text; }
     Sonuc Invoke(string cmd)
@@ -1426,7 +1426,7 @@ partial class MainForm : Form
                 continue;
             }
             // canlilik kontrolu: Wi-Fi kopmus olsa da adb listesinde kalabilir
-            var canliCikti = RunAdbSure(8000, "-s", seri, "get-state");
+            var canliCikti = RunAdbSure(4000, "-s", seri, "get-state");
             string canliDurum = canliCikti.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
             if (canliDurum == "offline" || canliDurum == "unknown" || canliDurum.Length == 0 || canliDurum.StartsWith("error"))
             {
