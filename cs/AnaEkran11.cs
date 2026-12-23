@@ -229,7 +229,7 @@ partial class MainForm
     {
         SuspendLayout();
         Controls.Clear();
-        Text = "GSMTuner 1.1." + YapiNo.Deger;
+        Text = Surum.Etiket;
         Font = Tema.FontGovde;
         BackColor = Tema.Zemin;
         ForeColor = Tema.Metin;
@@ -261,7 +261,7 @@ partial class MainForm
 
         var logo = new Panel { Dock = DockStyle.Fill };
         logo.Controls.Add(new Label { Text = "GSMTuner", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Location = new Point(4, 6) });
-        logo.Controls.Add(new Label { Text = "1.1." + YapiNo.Deger, Font = Tema.FontKucuk, AutoSize = true, Location = new Point(112, 19), ForeColor = Tema.Vurgu });
+        logo.Controls.Add(new Label { Text = Surum.Tam, Font = Tema.FontKucuk, AutoSize = true, Location = new Point(112, 19), ForeColor = Tema.Vurgu });
         solY.Controls.Add(logo, 0, 0);
 
         var kart = new CihazKartPanel { Dock = DockStyle.Fill, Margin = new Padding(2, 4, 2, 8), BackColor = Tema.Yuzey };
@@ -1467,7 +1467,7 @@ partial class MainForm
         akis.Controls.Add(dilKart);
 
         var hakkinda = new KartPanel { Width = 620, Height = 168, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
-        hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1." + YapiNo.Deger, Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        hakkinda.Controls.Add(new Label { Text = Surum.Etiket, Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         hakkinda.Controls.Add(new Label { Text = "C# WinForms · .NET Framework 4.x · adb tabanlı", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38), Tag = "alt" });
         hakkinda.Controls.Add(new Label { Text = "Geliştirici: skizilisik   ·   Lisans: GPL-3.0", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 58), Tag = "alt" });
         hakkinda.Controls.Add(new Label { Text = "Geliştirme aşamasında - deneysel özellikler var; işlem öncesi yedek alın.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 78), Tag = "risk", ForeColor = Tema.Uyari });

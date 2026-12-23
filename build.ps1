@@ -32,6 +32,7 @@ $argList += (Join-Path $orta 'ApkAnaliz.cs')
 $argList += (Join-Path $orta 'SurumBilgisi.cs')
 $argList += (Join-Path $orta 'Dil.cs')
 $argList += $yapiKaynak
+$argList += (Join-Path $orta 'Surum.cs')
 $argList += (Join-Path $orta 'OdinEkrani.cs')
 $argList += (Join-Path $orta 'ModulEkrani.cs')
 $argList += (Join-Path $orta 'PerformansEkrani.cs')
