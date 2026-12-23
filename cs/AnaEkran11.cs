@@ -229,7 +229,7 @@ partial class MainForm
     {
         SuspendLayout();
         Controls.Clear();
-        Text = "GSMTuner 1.1";
+        Text = "GSMTuner 1.1." + YapiNo.Deger;
         Font = Tema.FontGovde;
         BackColor = Tema.Zemin;
         ForeColor = Tema.Metin;
@@ -261,7 +261,7 @@ partial class MainForm
 
         var logo = new Panel { Dock = DockStyle.Fill };
         logo.Controls.Add(new Label { Text = "GSMTuner", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Location = new Point(4, 6) });
-        logo.Controls.Add(new Label { Text = "1.1", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(112, 19), ForeColor = Tema.Vurgu });
+        logo.Controls.Add(new Label { Text = "1.1." + YapiNo.Deger, Font = Tema.FontKucuk, AutoSize = true, Location = new Point(112, 19), ForeColor = Tema.Vurgu });
         solY.Controls.Add(logo, 0, 0);
 
         var kart = new CihazKartPanel { Dock = DockStyle.Fill, Margin = new Padding(2, 4, 2, 8), BackColor = Tema.Yuzey };
