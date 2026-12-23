@@ -1281,6 +1281,14 @@ partial class MainForm
         return d;
     }
 
+    void YansitDurum(bool aktif)
+    {
+        if (btnYansit == null) return;
+        btnYansit.Enabled = aktif;
+        btnYansit.BackColor = aktif ? Tema.Vurgu : Tema.Yuzey2;
+        btnYansit.ForeColor = aktif ? Color.White : Tema.AltMetin;
+    }
+
     void CihazKartiGuncelle()
     {
         if (lblCihazKartModel == null) return;
@@ -1292,7 +1300,7 @@ partial class MainForm
             if (lblCihazKartRom != null) lblCihazKartRom.Text = "";
             if (lblCihazKartPil != null) lblCihazKartPil.Text = "";
             if (pilCihaz != null) { pilCihaz.Yuzde = -1; pilCihaz.Visible = false; pilCihaz.Invalidate(); }
-            if (btnYansit != null) btnYansit.Enabled = false;
+            YansitDurum(false);
             rozetCihaz.Ayarla("YOK", Tema.AltMetin);
             return;
         }
@@ -1316,7 +1324,7 @@ partial class MainForm
             if (fpKod.Length > 0 && bootKod.Length > 0 && !fpKod.Equals(bootKod, StringComparison.OrdinalIgnoreCase)) romIzi = "ROM yapısı: " + fpKod;
         }
         lblCihazKartRom.Text = romIzi;
-        if (btnYansit != null) btnYansit.Enabled = true;
+        YansitDurum(true);
         if (lblCihazKartPil != null)
         {
             string pil = PilYuzdesi(secilen.Serial);
@@ -1459,7 +1467,7 @@ partial class MainForm
         akis.Controls.Add(dilKart);
 
         var hakkinda = new KartPanel { Width = 620, Height = 168, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
-        hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
+        hakkinda.Controls.Add(new Label { Text = "GSMTuner 1.1." + YapiNo.Deger, Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
         hakkinda.Controls.Add(new Label { Text = "C# WinForms · .NET Framework 4.x · adb tabanlı", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 38), Tag = "alt" });
         hakkinda.Controls.Add(new Label { Text = "Geliştirici: skizilisik   ·   Lisans: GPL-3.0", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 58), Tag = "alt" });
         hakkinda.Controls.Add(new Label { Text = "Geliştirme aşamasında - deneysel özellikler var; işlem öncesi yedek alın.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 78), Tag = "risk", ForeColor = Tema.Uyari });

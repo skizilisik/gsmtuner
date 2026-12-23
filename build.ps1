@@ -1,6 +1,17 @@
 # GSMTuner GUI derleme betigi (taşınabilir - her PC'de çalışır)
 # Kullanım: powershell -ExecutionPolicy Bypass -File .\derle.ps1
 $kok = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Yapi numarasi: her derlemede artar (build.number dosyasinda tutulur)
+$noDosya = Join-Path $kok 'build.number'
+$yapiNo = 0
+if (Test-Path $noDosya) { [void][int]::TryParse((Get-Content $noDosya -Raw).Trim(), [ref]$yapiNo) }
+$yapiNo++
+[IO.File]::WriteAllText($noDosya, $yapiNo.ToString(), (New-Object Text.UTF8Encoding($false)))
+$yapiKaynak = Join-Path $kok 'cs\YapiNo.cs'
+[IO.File]::WriteAllText($yapiKaynak, "// build.ps1 tarafindan otomatik olusturulur`r`nstatic class YapiNo { public const string Deger = `"$yapiNo`"; }`r`n", (New-Object Text.UTF8Encoding($false)))
+'Yapi no: ' + $yapiNo
+
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $ico = Join-Path $kok 'icon.ico'
 $out = Join-Path $kok 'GSMTunerGUI.exe'
@@ -20,6 +31,7 @@ $argList += (Join-Path $orta 'Etki.cs')
 $argList += (Join-Path $orta 'ApkAnaliz.cs')
 $argList += (Join-Path $orta 'SurumBilgisi.cs')
 $argList += (Join-Path $orta 'Dil.cs')
+$argList += $yapiKaynak
 $argList += (Join-Path $orta 'OdinEkrani.cs')
 $argList += (Join-Path $orta 'ModulEkrani.cs')
 $argList += (Join-Path $orta 'PerformansEkrani.cs')
