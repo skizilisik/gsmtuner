@@ -3642,6 +3642,7 @@ partial class MainForm
         }, true);
         aButon(a2, "adb_keys İzin/SELinux Düzelt", delegate { bool ok = TwrpAdbAnahtarIzinleri(); Toast(ok ? "adb_keys izinleri düzeltildi." : "İzinler kontrol edilemedi - LOG'a bakın.", ok ? Tema.Basari : Tema.Uyari); }, false);
         aButon(a2, "build.prop Yedeğini Geri Yükle", delegate { TwrpAdbBuildPropGeriYukle(); }, false);
+        aButon(a2, "Yetkisiz Cihaz Tanılama", delegate { TwrpYetkisizTani(); }, false);
         adbKart.Controls.Add(a1);
         adbKart.Controls.Add(a2);
         akis.Controls.Add(adbKart);
@@ -4096,6 +4097,31 @@ partial class MainForm
         finally { Cursor = Cursors.Default; }
     }
 
+    void TwrpYetkisizTani()
+    {
+        Log("=== YETKİSİZ CİHAZ TANILAMA ===");
+        var cihaz = RunAdbSure(8000, "devices", "-l");
+        foreach (var s in cihaz) if (!string.IsNullOrWhiteSpace(s)) Log("adb: " + s.Trim());
+        if (secilen == null) { Log("Seçili cihaz yok."); return; }
+        string pcKey = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".android", "adbkey.pub");
+        string pc = File.Exists(pcKey) ? File.ReadAllText(pcKey).Trim() : "";
+        string tel = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        Log("PC anahtarı: " + pc.Length + " bayt · cihazdaki ilk anahtar: " + tel.Length + " bayt · BİREBİR AYNI: " + (pc.Length > 0 && pc == tel.Trim() ? "EVET" : "HAYIR"));
+        Log("Yetki dosyası: " + TwrpAdbShell("ls -lZ /data/misc/adb/adb_keys 2>/dev/null; getenforce 2>/dev/null", 6000).Replace("\n", " | "));
+        string prop = TwrpBuildPropYolu();
+        if (prop != null)
+        {
+            string ic = TwrpAdbShell("cat " + prop + " 2>/dev/null", 8000);
+            Log("build.prop (" + prop + "): ro.adb.secure=0=" + (Regex.IsMatch(ic, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$") ? "VAR" : "YOK")
+                + " · persist.service.adb.enable=1=" + (Regex.IsMatch(ic, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$") ? "VAR" : "YOK"));
+        }
+        Log("Yorum: Anahtar birebir aynı, izinler shell:shell 0644 ve SELinux adb_keys_file ise TWRP bu PC'yi tanır.");
+        Log("Sistem açılınca yine 'unauthorized' oluyorsa: telefonun sistem açılışında /data FBE kilitli olabilir.");
+        Log("Çözüm adımı: TWRP > 'Veriyi şifre aç' (ekran parolasıyla) → 'TEK TIK: ADB Yetkisini Tamir Et' → Restart > Sistem.");
+        Log("=== TANILAMA BİTTİ ===");
+        Toast("Yetkisiz cihaz tanılama LOG'da.", Tema.Vurgu);
+    }
+
     // ---------- ADB YETKISI (DOKUNMATIKSIZ) ----------
     string TwrpAdbShell(string komut, int zamanAsimiMs)
     {
@@ -4284,8 +4310,10 @@ partial class MainForm
         string db = TwrpSettingsDbYolu();
         string sqlVar = TwrpAdbShell("which sqlite3 || ls -l /sbin/sqlite3 /system_root/system/bin/sqlite3 /system/bin/sqlite3 2>/dev/null", 6000);
         bool sqlite = sqlVar.IndexOf("sqlite3", StringComparison.OrdinalIgnoreCase) >= 0;
-        string setBin = TwrpAdbShell("which settings || ls -l /system_root/system/bin/settings /system/bin/settings 2>/dev/null", 6000);
-        bool settingsVar = setBin.IndexOf("settings", StringComparison.OrdinalIgnoreCase) >= 0;
+        // 'which settings' gercek bir PATH binary'si varsa dogrudur;
+        // /system_root/system/bin/settings dosyasi TWRP'de 'cmd' kutuphaneleri olmadigi icin calismaz
+        string setBin = TwrpAdbShell("which settings 2>/dev/null", 5000);
+        bool settingsVar = setBin.IndexOf("/settings", StringComparison.OrdinalIgnoreCase) >= 0;
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string yedek = "/sdcard/GSMTuner/settings_db_" + ts + ".bak";
         if (db != null)
@@ -4305,14 +4333,14 @@ partial class MainForm
         else
         {
             cikti = "";
-            Log("[UYARI] TWRP'de settings.db /data FBE şifresi nedeniyle görünmüyor ve 'settings' aracı yok.");
-            Log("[BİLGİ] Bu adım atlanabilir: PC anahtarı + ro.adb.secure=0 zaten otomatik yetki sağlar.");
+            Log("[BİLGİ] TWRP'de settings.db görünmüyor (/data FBE şifreli) ve çalışan 'settings' aracı yok.");
+            Log("[BİLGİ] Bu adım atlanabilir: cihaz 'unauthorized' görüyorsa adbd zaten çalışıyor, yani adb_enabled=1.");
             Log("[BİLGİ] settings.db'yi değiştirmek için önce 'Veriyi şifre aç' (TWRP decrypt) çalıştırın.");
         }
         string sonuc = (db != null && sqlite) ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
         bool ok = sonuc == "1" || (db == null && !settingsVar);
         if (db == null && !settingsVar) Toast("settings.db FBE kilitli - anahtar + build.prop yöntemi yeterli.", Tema.Uyari);
-        Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (sqlite ? "sqlite3" : "settings") + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
+        Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (db != null && sqlite ? "sqlite3" : (settingsVar ? "settings" : "atlandı")) + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
         Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
     }
 
