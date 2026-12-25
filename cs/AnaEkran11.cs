@@ -1216,7 +1216,7 @@ partial class MainForm
         string hazir;
         if (fabrikaModelOnbellek.TryGetValue(serial, out hazir)) return hazir;
         string sonuc = "";
-        foreach (var s in RunAdb("-s", serial, "shell", "getprop ro.boot.em.model; getprop ro.product.vendor.model; getprop ro.product.model"))
+        foreach (var s in RunAdbSure(5000, "-s", serial, "shell", "getprop ro.boot.em.model; getprop ro.product.vendor.model; getprop ro.product.model"))
         {
             string v = (s ?? "").Trim();
             if (v.Length > 0) { sonuc = v; break; }

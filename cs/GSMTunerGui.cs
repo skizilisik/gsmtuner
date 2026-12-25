@@ -1408,7 +1408,16 @@ partial class MainForm : Form
         Application.DoEvents();
         rootOnbellek.Clear(); // root izni sonradan verilmis olabilir - yeniden sorgula
         cihazlar = new List<GuiCihaz>();
-        foreach (var ln in RunAdb("devices", "-l"))
+        // adb sunucusu restart sonrasi takilabilir: kisa zaman asimi + bir kez sunucu yenileme
+        var cihazSatirlari = RunAdbSure(8000, "devices", "-l");
+        if (cihazSatirlari.Length == 0 || !cihazSatirlari.Any(x => (x ?? "").StartsWith("List of devices")))
+        {
+            Log("adb sunucusu yanıt vermedi - adb sunucusu yeniden başlatılıyor...");
+            RunAdbSure(5000, "kill-server");
+            RunAdbSure(5000, "start-server");
+            cihazSatirlari = RunAdbSure(8000, "devices", "-l");
+        }
+        foreach (var ln in cihazSatirlari)
         {
             if (ln == null) continue;
             string t = ln.Trim();
@@ -1422,35 +1431,51 @@ partial class MainForm : Form
             // olu / cevrimdisi cihazlari listeye alma
             if (durumAdb.Equals("offline", StringComparison.OrdinalIgnoreCase) || durumAdb.Equals("host", StringComparison.OrdinalIgnoreCase))
             {
-                Log("Çevrimdışı cihaz atlandı: " + seri);
+                Log("Çevrimdışı cihaz atlandı: " + seri + "  (cihaz yeniden başlıyor olabilir)");
                 continue;
             }
-            // canlilik kontrolu: Wi-Fi kopmus olsa da adb listesinde kalabilir
-            var canliCikti = RunAdbSure(4000, "-s", seri, "get-state");
-            string canliDurum = canliCikti.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
-            if (canliDurum == "offline" || canliDurum == "unknown" || canliDurum.Length == 0 || canliDurum.StartsWith("error"))
+            // yetkisiz cihazi listeye al (YETKISIZ rozeti gosterilir), ama shell komutu gonderme
+            bool yetkisiz = durumAdb.Equals("unauthorized", StringComparison.OrdinalIgnoreCase);
+            if (!yetkisiz)
             {
-                Log("Erişilemeyen cihaz atlandı (bu tarama): " + seri);
-                continue;
+                // canlilik kontrolu: restart sonrasi adb birkaç saniye "unknown" dönebilir -> bir kez tekrar dene
+                string canliDurum = "";
+                for (int deneme = 0; deneme < 2; deneme++)
+                {
+                    var canliCikti = RunAdbSure(4000, "-s", seri, "get-state");
+                    canliDurum = canliCikti.Select(x => (x ?? "").Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
+                    if (canliDurum != "offline" && canliDurum != "unknown" && canliDurum.Length > 0 && !canliDurum.StartsWith("error")) break;
+                    if (deneme == 0) System.Threading.Thread.Sleep(1200);
+                }
+                if (canliDurum == "offline" || canliDurum == "unknown" || canliDurum.Length == 0 || canliDurum.StartsWith("error"))
+                {
+                    Log("Erişilemeyen cihaz atlandı (bu tarama): " + seri + "  [get-state=" + canliDurum + "]");
+                    continue;
+                }
+                if (canliDurum.Equals("unauthorized", StringComparison.OrdinalIgnoreCase)) yetkisiz = true;
             }
+            if (yetkisiz) Log("YETKİSİZ cihaz: " + seri + "  -> telefonda 'USB hata ayıklamaya izin ver' penceresini onaylayın.");
             var c = new GuiCihaz();
             c.Serial = seri;
-            c.AdbDurum = durumAdb;
+            c.AdbDurum = yetkisiz ? "unauthorized" : durumAdb;
             var m = Regex.Match(seri, "^(\\d{1,3}(?:\\.\\d{1,3}){3}):(\\d+)$");
             if (m.Success) { c.Tur = "Wi-Fi"; c.Ip = m.Groups[1].Value; c.Port = int.Parse(m.Groups[2].Value); }
             var modelM = Regex.Match(ln, "model:(\\S+)");
             if (modelM.Success) c.Model = modelM.Groups[1].Value;
             var devM = Regex.Match(ln, "device:(\\S+)");
             if (devM.Success) c.Device = devM.Groups[1].Value;
-            foreach (var x in RunAdb("-s", seri, "shell", "wm size"))
+            if (!yetkisiz)
             {
-                var mm = Regex.Match(x ?? "", "Physical size: (\\d+x\\d+)");
-                if (mm.Success) c.Phys = mm.Groups[1].Value;
+                foreach (var x in RunAdbSure(5000, "-s", seri, "shell", "wm size"))
+                {
+                    var mm = Regex.Match(x ?? "", "Physical size: (\\d+x\\d+)");
+                    if (mm.Success) c.Phys = mm.Groups[1].Value;
+                }
+                foreach (var x in RunAdbSure(5000, "-s", seri, "shell", "getprop ro.vendor.build.fingerprint")) c.Vendor = (x ?? "").Trim();
+                foreach (var x in RunAdbSure(5000, "-s", seri, "shell", "getprop ro.serialno")) c.Sn = (x ?? "").Trim();
+                var e = GuiDb.Bul(c);
+                if (e != null) c.Orijinal = GuiDb.Str(e, "ad");
             }
-            foreach (var x in RunAdb("-s", seri, "shell", "getprop ro.vendor.build.fingerprint")) c.Vendor = (x ?? "").Trim();
-            foreach (var x in RunAdb("-s", seri, "shell", "getprop ro.serialno")) c.Sn = (x ?? "").Trim();
-            var e = GuiDb.Bul(c);
-            if (e != null) c.Orijinal = GuiDb.Str(e, "ad");
             cihazlar.Add(c);
         }
         cihazlar = cihazlar.OrderBy(x => x.Tur == "Wi-Fi" ? 0 : 1)
@@ -1459,9 +1484,9 @@ partial class MainForm : Form
         cbCihaz.Items.Clear();
         foreach (var c in cihazlar)
         {
-            bool root = RootDurumu(c.Serial);
-            c.Orijinal = FabrikaModel(c.Serial);
-            cbCihaz.Items.Add(c.ToString() + "   ROOT: " + (root ? "VAR" : "YOK"));
+            bool root = c.AdbDurum == "unauthorized" ? false : RootDurumu(c.Serial);
+            c.Orijinal = c.AdbDurum == "unauthorized" ? c.Model : FabrikaModel(c.Serial);
+            cbCihaz.Items.Add(c.ToString() + (c.AdbDurum == "unauthorized" ? "   YETKİSİZ" : "   ROOT: " + (root ? "VAR" : "YOK")));
         }
         CihazSeciminiAyarla();
         if (cbCihaz.Items.Count == 0) { durumLabel.Text = "Bağlı cihaz yok"; secilen = null; entries.Clear(); if (lvPaketler != null) lvPaketler.Items.Clear(); }
