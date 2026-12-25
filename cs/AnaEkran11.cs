@@ -3515,13 +3515,13 @@ partial class MainForm
         wipeKart.Controls.Add(new Label { Text = "Temizleme / Format", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
         var wipeAlt = new FlowLayoutPanel { Left = 12, Top = 38, Width = 890, Height = 36, WrapContents = false };
         var bWCache = new IkincilButon { Text = "Cache temizle", Width = 120, Height = 28 };
-        bWCache.Click += delegate { TwrpKomut("twrp wipe cache"); };
+        bWCache.Click += delegate { TwrpOnayliKomut("TWRP cache temizlenecek. Devam edilsin mi?", "twrp wipe cache", "Cache temizleme"); };
         var bWDalvik = new IkincilButon { Text = "Dalvik / ART", Width = 120, Height = 28 };
-        bWDalvik.Click += delegate { TwrpKomut("twrp wipe dalvik"); };
+        bWDalvik.Click += delegate { TwrpOnayliKomut("Dalvik / ART önbelleği temizlenecek. Devam edilsin mi?", "twrp wipe dalvik", "Dalvik temizleme"); };
         var bWData = new IkincilButon { Text = "Data formatla", Width = 120, Height = 28 };
-        bWData.Click += delegate { TwrpKomut("twrp format data"); };
+        bWData.Click += delegate { TwrpOnayliKomut("DİKKAT: /data formatlanacak, TÜM VERİLER SİLİNECEK!\n\nDevam edilsin mi?", "twrp format data", "Data formatlama"); };
         var bWFactory = new IkincilButon { Text = "Fabrika sıfırla", Width = 130, Height = 28 };
-        bWFactory.Click += delegate { TwrpKomut("twrp factory_reset"); };
+        bWFactory.Click += delegate { TwrpOnayliKomut("DİKKAT: Data + Cache + Dalvik silinecek (fabrika sıfırlama).\n\nDevam edilsin mi?", "twrp wipe data; twrp wipe cache; twrp wipe dalvik", "Fabrika sıfırlama"); };
         wipeAlt.Controls.Add(bWCache);
         wipeAlt.Controls.Add(bWDalvik);
         wipeAlt.Controls.Add(bWData);
@@ -3600,7 +3600,9 @@ partial class MainForm
             if (hataSatiri) hata = true;
             Log((hataSatiri ? "[HATA] " : "") + etiket + ": " + sat);
         }
-        if (!hata) Log("[TAMAM] " + etiket + " -> " + komut);
+        // TWRP ekranindaki islem mesajlari recovery.log'da tutulur
+        TwrpRecoveryLogOku(35);
+        Log((hata ? "[HATA] " : "[TAMAM] ") + etiket + " -> " + komut);
         return !hata;
     }
 
@@ -3608,7 +3610,15 @@ partial class MainForm
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         bool ok = TwrpCalistir("TWRP", komut);
-        Toast(ok ? "Komut tamam (detay LOG'da)." : "Komut hata verdi - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+        Toast(ok ? komut + " tamam (çıktı LOG'da)." : komut + " hata verdi - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+    }
+
+    void TwrpOnayliKomut(string soru, string komut, string etiket)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show(soru, etiket, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        bool ok = TwrpCalistir(etiket, komut);
+        Toast(ok ? etiket + " tamam (çıktı LOG'da)." : etiket + " hata verdi - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
     }
 
     void TwrpDurumGuncelle()
@@ -3622,24 +3632,76 @@ partial class MainForm
         Log("TWRP durumu: " + lblTwrpDurum.Text);
     }
 
+    // TWRP / Samsung / AOSP farkli bolum yollarini deneyip gercek bolum adlarini listeler
     void TwrpBolumListele()
     {
         if (clbTwrpBolumler == null) return;
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        var byName = RunAdb("-s", secilen.Serial, "shell", "ls -l /dev/block/by-name");
-        var adlar = new List<string>();
-        foreach (var s in byName)
+        var dizinler = new List<string> { "/dev/block/by-name", "/dev/block/bootdevice/by-name", "/dev/block/mapper" };
+        var aday = RunAdbSure(8000, "-s", secilen.Serial, "shell", "ls -d /dev/block/platform/*/by-name /dev/block/*/by-name 2>/dev/null");
+        foreach (var s in aday)
         {
-            var m = Regex.Match(s ?? "", "(\\S+)\\s+->\\s+(\\S+)");
-            if (!m.Success) continue;
-            string ad = Path.GetFileName(m.Groups[1].Value.Trim());
-            if (ad.Length > 0 && !adlar.Contains(ad)) adlar.Add(ad);
+            string t = (s ?? "").Trim();
+            if (t.StartsWith("/dev/block/") && !dizinler.Contains(t)) dizinler.Add(t);
+        }
+        var adlar = new List<string>();
+        string kaynak = "";
+        foreach (var dir in dizinler)
+        {
+            var cikti = RunAdbSure(8000, "-s", secilen.Serial, "shell", "ls -1 " + dir + " 2>/dev/null");
+            var yerel = new List<string>();
+            foreach (var s in cikti)
+            {
+                string t = (s ?? "").Trim();
+                if (t.Length == 0 || t.StartsWith("/") || t.StartsWith("total ") || t.Contains(":") || t.StartsWith("ls:")) continue;
+                if (!Regex.IsMatch(t, "^[A-Za-z0-9._-]+$")) continue;
+                if (t == "by-name" || t == "mapper" || t == "block") continue;
+                if (!yerel.Contains(t, StringComparer.OrdinalIgnoreCase)) yerel.Add(t);
+            }
+            if (yerel.Count > adlar.Count) { adlar = yerel; kaynak = dir; }
+        }
+        // son care: /proc/partitions
+        if (adlar.Count == 0)
+        {
+            var parc = RunAdbSure(8000, "-s", secilen.Serial, "shell", "cat /proc/partitions");
+            foreach (var s in parc)
+            {
+                var m = Regex.Match((s ?? "").Trim(), "^\\d+\\s+\\d+\\s+(\\d+)\\s+(\\S+)$");
+                if (m.Success && !adlar.Contains(m.Groups[2].Value)) adlar.Add(m.Groups[2].Value);
+            }
+            kaynak = "/proc/partitions";
         }
         clbTwrpBolumler.Items.Clear();
         foreach (var ad in adlar.OrderBy(x => x)) clbTwrpBolumler.Items.Add(ad, false);
-        if (lblTwrpBolumBilgi != null) lblTwrpBolumBilgi.Text = adlar.Count + " bölüm bulundu · yedeklemek için işaretleyin";
-        Log("TWRP bölüm listesi: " + adlar.Count + " bölüm.");
-        if (adlar.Count == 0) Toast("Bölüm listesi okunamadı (TWRP/root gerekir).", Tema.Uyari);
+        if (lblTwrpBolumBilgi != null)
+            lblTwrpBolumBilgi.Text = adlar.Count > 0 ? adlar.Count + " bölüm · " + kaynak : "Bölüm bulunamadı (TWRP/root gerekir)";
+        Log("TWRP bölüm listesi (" + kaynak + "): " + adlar.Count + " bölüm" + (adlar.Count > 0 ? " -> " + string.Join(", ", adlar.Take(12).ToArray()) : ""));
+        if (adlar.Count == 0) Toast("Bölüm listesi okunamadı - LOG'a bakın.", Tema.Uyari);
+    }
+
+    // TWRP'nin kendi ekranina yazdigi install/wipe mesajlarini recovery.log'dan alip LOG'a yazar
+    void TwrpRecoveryLogOku(int satir)
+    {
+        if (secilen == null) return;
+        var kaynaklar = new[] { "/tmp/recovery.log", "/cache/recovery/log", "/sdcard/TWRP/recovery.log" };
+        foreach (var dosya in kaynaklar)
+        {
+            var c = RunAdbSure(8000, "-s", secilen.Serial, "shell", "tail -n " + satir + " " + dosya + " 2>/dev/null");
+            var satirlar = c.Where(x => !string.IsNullOrWhiteSpace(x) && !x.StartsWith("tail:") && !x.Contains("No such file")).ToList();
+            if (satirlar.Count == 0) continue;
+            int n = 0;
+            foreach (var s in satirlar)
+            {
+                string t = s.Trim();
+                if (t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                    || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0)
+                    Log("[TWRP HATA] " + t);
+                else
+                    Log("[TWRP] " + t);
+                if (++n >= 50) break;
+            }
+            return;
+        }
     }
 
     // TWRP'de ROM ZIP kurulumu; hata varsa tamamı alttaki LOG'da gorunur
@@ -3667,6 +3729,7 @@ partial class MainForm
             }
             if (pushHata) { Toast("ROM push hatası - LOG'a bakın.", Tema.Hata); return; }
             bool ok = TwrpCalistir("ROM install", "twrp install " + uzak);
+            TwrpRecoveryLogOku(80);
             RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
             if (!ok) { Toast("ROM yükleme hatası - LOG'da ayrıntı var.", Tema.Hata); return; }
             Log("ROM yükleme tamam: " + ad);
