@@ -3614,6 +3614,28 @@ partial class MainForm
         komutKart.Controls.Add(k1);
         komutKart.Controls.Add(k2);
         akis.Controls.Add(komutKart);
+
+        // 8) ADB yetkisi / dokunmatiksiz otomatik yetkilendirme
+        var adbKart = new KartPanel { Width = 920, Height = 116, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        adbKart.Controls.Add(new Label { Text = "ADB Yetkisi (Dokunmatiksiz Açılış)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        adbKart.Controls.Add(new Label { Text = "ROM sıfırladığında USB hata ayıklama kaybolmasın: PC anahtarı güvenilir listeye eklenir, adb_enabled=1 yazılır.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 30), Tag = "alt" });
+        var a1 = new FlowLayoutPanel { Left = 12, Top = 54, Width = 890, Height = 30, WrapContents = false };
+        var a2 = new FlowLayoutPanel { Left = 12, Top = 82, Width = 890, Height = 30, WrapContents = false };
+        Action<FlowLayoutPanel, string, Action, bool> aButon = delegate(FlowLayoutPanel pnl, string metin, Action islem, bool vurgu)
+        {
+            var b = vurgu ? (Button)new VurguButon { Width = 190, Height = 26 } : new IkincilButon { Width = 160, Height = 26 };
+            b.Text = metin;
+            b.Click += delegate { try { islem(); } catch (Exception ex) { Log("[HATA] ADB yetkisi: " + ex.Message); Toast("Hata: " + ex.Message, Tema.Hata); } };
+            pnl.Controls.Add(b);
+        };
+        aButon(a1, "ADB Durumunu Kontrol Et", delegate { TwrpAdbDurum(); }, false);
+        aButon(a1, "PC Anahtarını Ekle (Önerilen)", delegate { TwrpAdbAnahtarEkle(); }, true);
+        aButon(a1, "ADB Aç (settings.db)", delegate { TwrpAdbSettingsAc(); }, false);
+        aButon(a2, "build.prop ile Kalıcı Aç", delegate { TwrpAdbBuildProp(); }, false);
+        aButon(a2, "build.prop Yedeğini Geri Yükle", delegate { TwrpAdbBuildPropGeriYukle(); }, false);
+        adbKart.Controls.Add(a1);
+        adbKart.Controls.Add(a2);
+        akis.Controls.Add(adbKart);
     }
 
     // adb shell komutunu calistirir; her satiri LOG'a, hata satirlarini [HATA] ile yazar
@@ -4061,6 +4083,200 @@ partial class MainForm
             }
             Log(ok ? "[TAMAM] ADB sideload bitti." : "[HATA] ADB sideload hata verdi.");
             Toast(ok ? "Sideload tamam." : "Sideload hatası - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    // ---------- ADB YETKISI (DOKUNMATIKSIZ) ----------
+    string TwrpAdbShell(string komut, int zamanAsimiMs)
+    {
+        return string.Join("\n", RunAdbSure(zamanAsimiMs, "-s", secilen.Serial, "shell", komut)).Trim();
+    }
+
+    void TwrpAdbDurum()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        Log("=== ADB YETKİ DURUMU ===");
+        string secure = TwrpAdbShell("getprop ro.adb.secure", 6000);
+        string enable = TwrpAdbShell("getprop persist.service.adb.enable", 6000);
+        string notify = TwrpAdbShell("getprop persist.adb.notify", 6000);
+        string keys = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
+        Log("ro.adb.secure=" + (secure.Length > 0 ? secure : "(yok)")
+            + "   ·   persist.service.adb.enable=" + (enable.Length > 0 ? enable : "(yok)")
+            + "   ·   persist.adb.notify=" + (notify.Length > 0 ? notify : "(yok)"));
+        int anahtar = keys.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+        Log("Güvenilen PC anahtarı (/data/misc/adb/adb_keys): " + anahtar + " adet");
+        string pcKey = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        pcKey = Path.Combine(pcKey, ".android", "adbkey.pub");
+        Log("Bu PC'nin anahtarı: " + (File.Exists(pcKey) ? "hazır (" + pcKey + ")" : "BULUNAMADI (" + pcKey + ")"));
+        string db = "/data/data/com.android.providers.settings/databases/settings.db";
+        string adbEnabled = TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
+        if (adbEnabled.Length == 0)
+        {
+            string db2 = "/data/user_de/0/com.android.providers.settings/databases/settings.db";
+            adbEnabled = TwrpAdbShell("sqlite3 " + db2 + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
+            if (adbEnabled.Length > 0) db = db2;
+        }
+        Log("settings.db adb_enabled: " + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı (sqlite3 yok veya db kapalı)"));
+        Log("Öneri: 'PC Anahtarını Ekle' + 'ADB Aç (settings.db)' = dokunmatik gerekmeden otomatik yetki.");
+        Log("=== ADB DURUMU BİTTİ ===");
+        Toast("ADB yetki durumu LOG'da.", Tema.Vurgu);
+    }
+
+    // PC'nin adbkey.pub anahtarini TWRP'den /data/misc/adb/adb_keys'e ekler
+    // Boylece sistem açildiginda telefonda 'Izin ver' penceresi cikmadan bu PC baglanir
+    void TwrpAdbAnahtarEkle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string pcKey = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".android", "adbkey.pub");
+        if (!File.Exists(pcKey))
+        {
+            string envKey = Environment.GetEnvironmentVariable("ADB_VENDOR_KEYS");
+            if (!string.IsNullOrEmpty(envKey))
+                foreach (var k in envKey.Split(';', ','))
+                    if (File.Exists(k.Trim())) { pcKey = k.Trim(); break; }
+        }
+        if (!File.Exists(pcKey))
+        {
+            Toast("PC adb anahtarı bulunamadı: " + pcKey, Tema.Hata);
+            Log("[HATA] adbkey.pub yok: " + pcKey + "  (adb start-server ile oluşturulabilir)");
+            return;
+        }
+        string anahtar = File.ReadAllText(pcKey).Trim().Replace("\r", "").Replace("\n", "");
+        if (anahtar.Length == 0 || anahtar.Contains("'") || anahtar.Contains("\""))
+        { Toast("Anahtar içeriği geçersiz.", Tema.Hata); return; }
+        string mevcut = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
+        if (mevcut.IndexOf(anahtar, StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            Log("[TAMAM] Bu PC'nin adb anahtarı zaten güvenilen listede.");
+            Toast("PC anahtarı zaten ekli.", Tema.Basari);
+            TwrpAdbSettingsAc();
+            return;
+        }
+        string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        string yedek = "/sdcard/GSMTuner/adb_keys_" + ts + ".bak";
+        TwrpAdbShell("mkdir -p /sdcard/GSMTuner", 6000);
+        if (mevcut.Length > 0)
+        {
+            TwrpAdbShell("cp /data/misc/adb/adb_keys " + yedek, 8000);
+            Log("Mevcut adb_keys yedeklendi: " + yedek);
+        }
+        string komut = "mkdir -p /data/misc/adb && chmod 700 /data/misc/adb && echo '" + anahtar + "' >> /data/misc/adb/adb_keys && chmod 600 /data/misc/adb/adb_keys && chown root:root /data/misc/adb/adb_keys && sync";
+        string cikti = TwrpAdbShell(komut, 10000);
+        bool hata = cikti.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                 || cikti.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0
+                 || cikti.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
+        Log((hata ? "[HATA] " : "[TAMAM] ") + "adb_keys güncellendi: " + (cikti.Length > 0 ? cikti : "tamam"));
+        string dogr = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
+        bool ekli = dogr.IndexOf(anahtar, StringComparison.OrdinalIgnoreCase) >= 0;
+        Log(ekli ? "[TAMAM] Doğrulandı: PC anahtarı /data/misc/adb/adb_keys içinde." : "[HATA] Anahtar yazılamadı - TWRP/root gerekir.");
+        Toast(ekli ? "PC anahtarı eklendi · şimdi adb_enabled açılıyor." : "Anahtar eklenemedi - LOG'a bakın.", ekli ? Tema.Basari : Tema.Hata);
+        if (ekli) TwrpAdbSettingsAc();
+    }
+
+    // settings.db icinde adb_enabled=1 yapar (ROM developer options sifirlasa da acik kalir)
+    void TwrpAdbSettingsAc()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string[] dblar = {
+            "/data/data/com.android.providers.settings/databases/settings.db",
+            "/data/user_de/0/com.android.providers.settings/databases/settings.db"
+        };
+        string db = null;
+        foreach (var d in dblar)
+        {
+            string t = TwrpAdbShell("ls -l " + d + " 2>/dev/null", 6000);
+            if (t.Contains(d) && !t.StartsWith("ls:")) { db = d; break; }
+        }
+        if (db == null) { Toast("settings.db bulunamadı.", Tema.Uyari); Log("[HATA] settings.db bulunamadı."); return; }
+        string sqlVar = TwrpAdbShell("which sqlite3 || ls -l /sbin/sqlite3 2>/dev/null", 6000);
+        bool sqlite = sqlVar.IndexOf("sqlite3", StringComparison.OrdinalIgnoreCase) >= 0;
+        string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        string yedek = "/sdcard/GSMTuner/settings_db_" + ts + ".bak";
+        TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + db + " " + yedek, 8000);
+        Log("settings.db yedeklendi: " + yedek);
+        string cikti;
+        if (sqlite)
+        {
+            cikti = TwrpAdbShell("sqlite3 " + db + " \"INSERT OR REPLACE INTO global (name,value) VALUES ('adb_enabled','1'); INSERT OR REPLACE INTO secure (name,value) VALUES ('adb_install_need_confirm','0');\"", 10000);
+        }
+        else
+        {
+            cikti = TwrpAdbShell("settings put global adb_enabled 1; settings put secure adb_install_need_confirm 0", 10000);
+        }
+        string sonuc = sqlite ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
+        bool ok = sonuc == "1" || (cikti.Length == 0 && !sqlite);
+        Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (sqlite ? "sqlite3" : "settings") + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
+        Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+    }
+
+    // /system/build.prop'a ro.adb.secure=0 ekler: RSA onay penceresi cikmadan adb yetkili olur
+    void TwrpAdbBuildProp()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("DİKKAT: /system/build.prop değiştirilecek.\n\n" +
+                            "ro.adb.secure=0 eklendiğinde telefon açıldığında 'USB hata ayıklamaya izin ver' penceresi çıkmadan ADB otomatik yetkili olur (dokunmatik arızalı cihaz için).\n\n" +
+                            "Not: System bölümü değiştiği için dm-verity / bazı OTA güncellemeleri etkilenebilir. Önce yedek alınır.\n\nDevam edilsin mi?",
+                            "ADB kalıcı yetki", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            // system'i yazilabilir bagla
+            string mount = TwrpAdbShell("twrp mount system; mount -o remount,rw /system 2>/dev/null; mount | grep ' /system '", 10000);
+            Log("System mount: " + mount.Replace("\n", " | "));
+            string prop = "/system/build.prop";
+            string icerik = TwrpAdbShell("cat " + prop + " 2>/dev/null", 10000);
+            if (icerik.Length == 0 || icerik.StartsWith("cat:"))
+            {
+                Log("[HATA] build.prop okunamadı.");
+                Toast("build.prop okunamadı - TWRP gerekir.", Tema.Hata);
+                return;
+            }
+            string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string yedek = "/sdcard/GSMTuner/build.prop_" + ts + ".bak";
+            TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + prop + " " + yedek, 10000);
+            // PC'ye de yedek al
+            string pcYedekKlasor = Path.Combine(KOK, "backup", "twrp_buildprop");
+            Directory.CreateDirectory(pcYedekKlasor);
+            string pcYedek = Path.Combine(pcYedekKlasor, "build.prop_" + Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + ts + ".bak");
+            var pull = RunAdbSure(15000, "-s", secilen.Serial, "pull", yedek, pcYedek);
+            Log("build.prop yedekleri: " + yedek + (File.Exists(pcYedek) ? " + " + pcYedek : ""));
+
+            if (icerik.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Log("[TAMAM] ro.adb.secure=0 zaten mevcut.");
+                Toast("Kalıcı ADB ayarı zaten var.", Tema.Basari);
+                return;
+            }
+            string ek = "\\n# GSMTuner: dokunmatiksiz ADB yetkisi\\npersist.service.adb.enable=1\\nro.adb.secure=0\\npersist.adb.notify=0\\n";
+            string cikti = TwrpAdbShell("printf '" + ek + "' >> " + prop + " && sync", 10000);
+            string dogr = TwrpAdbShell("tail -n 6 " + prop, 6000);
+            bool ok = dogr.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) >= 0;
+            Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop güncellendi: " + (cikti.Length > 0 ? cikti : "ok") + "\n" + dogr);
+            TwrpAdbShell("mount -o remount,ro /system 2>/dev/null; twrp unmount system 2>/dev/null", 8000);
+            Toast(ok ? "Kalıcı ADB yetkisi yazıldı · sistem açılınca otomatik yetkili." : "Yazılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+            if (ok) TwrpAdbSettingsAc();
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    void TwrpAdbBuildPropGeriYukle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var ofd = new OpenFileDialog { Filter = "build.prop yedeği|*.bak|Tüm dosyalar|*.*", Title = "Geri yüklenecek build.prop yedeğini seçin", InitialDirectory = Path.Combine(KOK, "backup", "twrp_buildprop") };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        if (MessageBox.Show("Seçilen yedek /system/build.prop üzerine yazılacak.\n\n" + Path.GetFileName(ofd.FileName) + "\n\nDevam edilsin mi?", "Geri Yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            TwrpAdbShell("twrp mount system; mount -o remount,rw /system 2>/dev/null", 10000);
+            string uzak = "/sdcard/GSMTuner/build.prop_restore";
+            var p1 = RunAdbSure(20000, "-s", secilen.Serial, "push", ofd.FileName, uzak);
+            string c = TwrpAdbShell("cp " + uzak + " /system/build.prop && chmod 0644 /system/build.prop && rm -f " + uzak + " && sync && mount -o remount,ro /system 2>/dev/null", 15000);
+            string son = TwrpAdbShell("tail -n 4 /system/build.prop", 6000);
+            bool ok = son.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) < 0;
+            Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop geri yüklendi: " + (c.Length > 0 ? c : "ok"));
+            Toast(ok ? "build.prop yedeği geri yüklendi." : "Geri yükleme doğrulanamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
         }
         finally { Cursor = Cursors.Default; }
     }
