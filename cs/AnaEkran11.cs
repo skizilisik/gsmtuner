@@ -3405,6 +3405,18 @@ partial class MainForm
     Label lblTwrpBolumBilgi;
     CheckBox cbTwrpRomReboot;
     ComboBox cbTwrpRomMod;
+    Label lblTwrpIslem;
+    ProgressBar prgTwrp;
+    Button btnTwrpTusGonder;
+    ComboBox cbTwrpTus;
+    CheckBox cbTwrpOtoTus;
+    Timer twrpIslemTimer;
+    volatile bool twrpIslemAktif;
+    volatile string twrpAsama = "";
+    volatile int twrpYuzde = -1;
+    volatile string twrpTuşNotu = "";
+    volatile bool twrpSonBasarili = true;
+    volatile string twrpSonMesaj = "";
 
     // TWRP: ekran/dokunmatik kullanmadan adb + twrp/root komutlariyla cihaz yonetimi
     void KurTwrpEkrani()
@@ -3420,6 +3432,27 @@ partial class MainForm
         durum.Controls.Add(lblTwrpDurum);
         durum.Controls.Add(new Label { Text = "Tüm komut çıktıları ve hatalar alttaki LOG paneline yazılır. Yazma/wipe işlemleri onay ister.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 56), Tag = "alt" });
         akis.Controls.Add(durum);
+
+        // 1b) Islem durumu seridi (aktarim %, flash asamasi, tus bekleme)
+        var islemKart = new KartPanel { Width = 920, Height = 82, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        lblTwrpIslem = new Label { Text = "İşlem yok · hazır", Font = Tema.FontGovde, AutoSize = false, Width = 890, Height = 20, Location = new Point(12, 8) };
+        islemKart.Controls.Add(lblTwrpIslem);
+        prgTwrp = new ProgressBar { Left = 12, Top = 34, Width = 500, Height = 16, Minimum = 0, Maximum = 100, Value = 0 };
+        islemKart.Controls.Add(prgTwrp);
+        cbTwrpOtoTus = new CheckBox { Text = "Tuş istenirse otomatik bas", AutoSize = true, Location = new Point(530, 32), Checked = true };
+        islemKart.Controls.Add(cbTwrpOtoTus);
+        cbTwrpTus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Location = new Point(700, 30) };
+        cbTwrpTus.Items.AddRange(new object[] { "Ses Açma", "Ses Kısma", "Enter", "Power", "Geri" });
+        cbTwrpTus.SelectedIndex = 0;
+        islemKart.Controls.Add(cbTwrpTus);
+        btnTwrpTusGonder = new IkincilButon { Text = "Tuş gönder", Width = 100, Height = 26, Location = new Point(816, 28), Enabled = false };
+        btnTwrpTusGonder.Click += delegate { TwrpTusGonder(); };
+        islemKart.Controls.Add(btnTwrpTusGonder);
+        akis.Controls.Add(islemKart);
+
+        twrpIslemTimer = new Timer { Interval = 150 };
+        twrpIslemTimer.Tick += delegate { TwrpIslemDurumGuncelle(); };
+        twrpIslemTimer.Start();
 
         // 2) ROM yukleme karti
         string romYol = null;
@@ -3704,46 +3737,256 @@ partial class MainForm
         }
     }
 
-    // TWRP'de ROM ZIP kurulumu; hata varsa tamamı alttaki LOG'da gorunur
+    // Arka planda adb calistirir, her satiri LOG'a yazar, yuzdeyi yakalar
+    // satirHata varsa o satir hata olarak isaretlenir; donus: hata var mi
+    bool TwrpAkisliCalistir(string etiket, string[] argumanlar, bool yuzdeTakip)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("adb");
+            foreach (var a in argumanlar) psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+            using (var p = Process.Start(psi))
+            {
+                var tErr = p.StandardError.ReadToEndAsync();
+                string sat;
+                bool hata = false;
+                int sonYuzde = -1;
+                while ((sat = p.StandardOutput.ReadLine()) != null)
+                {
+                    string t = sat.Trim();
+                    if (t.Length == 0) continue;
+                    if (yuzdeTakip)
+                    {
+                        var m = Regex.Match(t, "\\[\\s*(\\d{1,3})%\\]");
+                        if (m.Success)
+                        {
+                            int y = Math.Min(100, int.Parse(m.Groups[1].Value));
+                            if (y != sonYuzde)
+                            {
+                                sonYuzde = y;
+                                twrpYuzde = y;
+                                if (y % 10 == 0 || y == 100) Log("[" + etiket + "] %" + y);
+                            }
+                            continue;
+                        }
+                    }
+                    bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (h) hata = true;
+                    Log((h ? "[HATA] " : "") + "[" + etiket + "] " + t);
+                    // TWRP ekraninda tus onayi isteyen mesajlar
+                    if (t.IndexOf("press ", StringComparison.OrdinalIgnoreCase) >= 0
+                        || t.IndexOf("volume", StringComparison.OrdinalIgnoreCase) >= 0
+                        || t.IndexOf("swipe", StringComparison.OrdinalIgnoreCase) >= 0
+                        || t.IndexOf("confirm", StringComparison.OrdinalIgnoreCase) >= 0)
+                        twrpTuşNotu = t;
+                }
+                p.WaitForExit(300000);
+                string err = "";
+                try { err = tErr.Result ?? ""; } catch { }
+                foreach (var s in err.Replace("\r", "").Split('\n'))
+                {
+                    string t = s.Trim();
+                    if (t.Length == 0) continue;
+                    hata = true;
+                    Log("[HATA] [" + etiket + "] " + t);
+                }
+                return !hata;
+            }
+        }
+        catch (Exception ex) { Log("[HATA] [" + etiket + "] " + ex.Message); return false; }
+    }
+
+    // ROM kurulumundan ONCE cihaz durumunu ayrintili raporla
+    void TwrpOnKontrol(string yol, long zipBoy)
+    {
+        Log("=== ROM ÖN KONTROL ===");
+        string twrp = Shell("getprop ro.twrp.version").Trim();
+        string uid = Shell("id -u").Trim();
+        Log("Cihaz: " + secilen.Serial + "   ·   Mod: " + (twrp.Length > 0 ? "TWRP " + twrp : "TWRP tespit edilemedi") + "   ·   root uid=" + (uid.Length > 0 ? uid : "?"));
+        if (twrp.Length == 0 && uid != "0")
+            Log("[UYARI] TWRP/root görünmüyor; kurulum komutu çalışmayabilir.");
+
+        string crypto = Shell("getprop ro.crypto.state").Trim();
+        string cryptoType = Shell("getprop ro.crypto.type").Trim();
+        bool sifreli = crypto.Equals("encrypted", StringComparison.OrdinalIgnoreCase);
+        Log("Data şifreleme: " + (sifreli ? "ŞİFRELİ" : (crypto.Length > 0 ? "ŞİFRESİZ (" + crypto + ")" : "bilinmiyor")) + (cryptoType.Length > 0 ? " · tip=" + cryptoType : ""));
+        var mount = RunAdb("-s", secilen.Serial, "shell", "mount");
+        bool dataBagli = mount.Any(x => Regex.IsMatch(x ?? "", "\\son\\s+/data\\s"));
+        Log("Data bölümü: " + (dataBagli ? "bağlı (mounted)" : "bağlı DEĞİL / wipe veya şifreli olabilir"));
+        var dataIcerik = RunAdb("-s", secilen.Serial, "shell", "ls -A /data 2>/dev/null");
+        int dosyaSay = dataIcerik.Count(x => !string.IsNullOrWhiteSpace(x));
+        Log("Data içeriği: " + (dosyaSay == 0 ? "BOŞ (wipe/format yapılmış)" : dosyaSay + " kayıt (veriler mevcut, wipe yapılmadı)"));
+        if (sifreli && !dataBagli)
+            Log("[UYARI] /data şifreli ve açılmamış → 'Veriyi şifre aç' veya 'Data formatla' gerekir.");
+
+        var df = RunAdb("-s", secilen.Serial, "shell", "df -m /sdcard 2>/dev/null");
+        string dfSat = df.FirstOrDefault(x => (x ?? "").Trim().StartsWith("/dev/")) ?? "";
+        var m = Regex.Match(dfSat, "\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+\\d+%");
+        if (m.Success)
+        {
+            long bosMB = long.Parse(m.Groups[3].Value);
+            long gerekliMB = zipBoy / 1024 / 1024;
+            Log("Depolama: /sdcard boş " + bosMB + " MB · ROM " + gerekliMB + " MB" + (bosMB < gerekliMB + 100 ? "  [UYARI: yetersiz alan!]" : "  [yeterli]"));
+        }
+        Log("=== ÖN KONTROL BİTTİ ===");
+    }
+
+    void TwrpIslemDurumGuncelle()
+    {
+        if (lblTwrpIslem == null) return;
+        string metin = twrpAsama;
+        if (twrpYuzde >= 0) metin += "   ·   %" + twrpYuzde;
+        if (twrpTuşNotu.Length > 0) metin += "   ·   TUŞ: " + twrpTuşNotu;
+        lblTwrpIslem.Text = metin.Length > 0 ? metin : "İşlem yok · hazır";
+        lblTwrpIslem.ForeColor = twrpTuşNotu.Length > 0 ? Tema.Uyari : (twrpIslemAktif ? Tema.Vurgu : Tema.Metin);
+        prgTwrp.Value = twrpYuzde >= 0 ? Math.Min(100, Math.Max(0, twrpYuzde)) : 0;
+        if (btnTwrpTusGonder != null) btnTwrpTusGonder.Enabled = twrpIslemAktif;
+        if (!twrpIslemAktif && twrpSonMesaj.Length > 0)
+        {
+            string msg = twrpSonMesaj;
+            bool ok = twrpSonBasarili;
+            twrpSonMesaj = "";
+            Toast(msg, ok ? Tema.Basari : Tema.Hata);
+        }
+    }
+
+    void TwrpTusGonder()
+    {
+        if (secilen == null) return;
+        string[] kod = { "24", "25", "66", "26", "4" }; // VOL_UP, VOL_DOWN, ENTER, POWER, BACK
+        int idx = cbTwrpTus != null ? cbTwrpTus.SelectedIndex : 0;
+        if (idx < 0 || idx >= kod.Length) idx = 0;
+        var r = RunAdbSure(8000, "-s", secilen.Serial, "shell", "input keyevent " + kod[idx]);
+        Log("[TUŞ] " + (cbTwrpTus != null ? cbTwrpTus.Text : "") + " gönderildi (keyevent " + kod[idx] + "): " + string.Join(" ", r.Where(x => !string.IsNullOrWhiteSpace(x))));
+        twrpTuşNotu = "";
+    }
+
+    // TWRP'de ROM ZIP kurulumu: on kontrol -> aktarim (%) -> flash -> tus/success/hata
     void TwrpRomYukle(string yol)
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (twrpIslemAktif) { Toast("Başka bir TWRP işlemi sürüyor.", Tema.Uyari); return; }
         if (string.IsNullOrEmpty(yol) || !File.Exists(yol)) { Toast("Önce ROM ZIP seçin.", Tema.Uyari); return; }
         if (!yol.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             Toast("Uyarı: TWRP install genelde .zip bekler; seçilen dosya " + Path.GetExtension(yol), Tema.Uyari);
-        Cursor = Cursors.WaitCursor;
-        try
+        string ad = Path.GetFileName(yol).Replace(" ", "_");
+        string uzak = "/sdcard/" + ad;
+        long boy = new FileInfo(yol).Length;
+        bool otoTus = cbTwrpOtoTus != null && cbTwrpOtoTus.Checked;
+        string seri = secilen.Serial;
+        TwrpOnKontrol(yol, boy);
+        if (MessageBox.Show("ROM kurulumu başlatılsın mı?\n\nDosya: " + ad + " (" + (boy / 1024 / 1024) + " MB)\nHedef: /sdcard → TWRP install\n\nÖn kontrol LOG'da görüntülendi.", "ROM Yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+        twrpIslemAktif = true;
+        twrpAsama = "Telefona aktarılıyor: " + ad;
+        twrpYuzde = 0;
+        twrpTuşNotu = "";
+        twrpSonMesaj = "";
+        Log("ROM aktarımı başladı: " + ad + " (" + (boy / 1024 / 1024) + " MB) -> " + uzak);
+
+        var islemIs = new System.Threading.Thread(delegate()
         {
-            string ad = Path.GetFileName(yol).Replace(" ", "_");
-            string uzak = "/sdcard/" + ad;
-            Log("ROM yükleme başlıyor: " + ad + " (" + (new FileInfo(yol).Length / 1024 / 1024) + " MB)");
-            var push = RunAdb("-s", secilen.Serial, "push", yol, uzak);
-            bool pushHata = false;
-            foreach (var s in push)
+            string neden = "";
+            bool basarili = false;
+            try
             {
-                string t = (s ?? "").Trim();
-                if (t.Length == 0) continue;
-                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (h) pushHata = true;
-                Log((h ? "[HATA] " : "") + "ROM push: " + t);
+                // 1) AKTARIM
+                bool pushOk = TwrpAkisliCalistir("Aktarım", new[] { "-s", seri, "push", yol, uzak }, true);
+                if (!pushOk) neden = "Telefona aktarma (adb push) başarısız oldu - LOG'a bakın.";
+                else
+                {
+                    twrpAsama = "Telefona aktarıldı %100 · TWRP flash işlemi başladı";
+                    twrpYuzde = 100;
+                    Log("[TAMAM] Telefona aktarım bitti. TWRP flash işlemi başlıyor: " + uzak);
+
+                    // 2) FLASH
+                    bool tusBeklendi = false;
+                    var psi = new ProcessStartInfo("adb");
+                    foreach (var a in new[] { "-s", seri, "shell", "twrp install " + uzak })
+                        psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    psi.RedirectStandardOutput = true;
+                    psi.RedirectStandardError = true;
+                    psi.StandardOutputEncoding = Encoding.UTF8;
+                    psi.StandardErrorEncoding = Encoding.UTF8;
+                    using (var p = Process.Start(psi))
+                    {
+                        var tErr = p.StandardError.ReadToEndAsync();
+                        string sat;
+                        bool flashHata = false;
+                        while ((sat = p.StandardOutput.ReadLine()) != null)
+                        {
+                            string t = sat.Trim();
+                            if (t.Length == 0) continue;
+                            bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                                  || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                                  || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (h) flashHata = true;
+                            Log((h ? "[HATA] " : "[TWRP FLASH] ") + t);
+                            if (t.IndexOf("press ", StringComparison.OrdinalIgnoreCase) >= 0
+                                || t.IndexOf("volume", StringComparison.OrdinalIgnoreCase) >= 0
+                                || t.IndexOf("swipe", StringComparison.OrdinalIgnoreCase) >= 0
+                                || t.IndexOf("confirm", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                twrpTuşNotu = t;
+                                tusBeklendi = true;
+                                Log("[TUŞ BEKLENİYOR] " + t);
+                                if (otoTus)
+                                {
+                                    RunAdbSure(8000, "-s", seri, "shell", "input keyevent 24");
+                                    Log("[TUŞ] Otomatik 'Ses Açma' (keyevent 24) gönderildi.");
+                                    twrpTuşNotu = "";
+                                }
+                            }
+                        }
+                        p.WaitForExit(300000);
+                        string err = "";
+                        try { err = tErr.Result ?? ""; } catch { }
+                        foreach (var s in err.Replace("\r", "").Split('\n'))
+                            if (s.Trim().Length > 0) { flashHata = true; Log("[HATA] [TWRP FLASH] " + s.Trim()); }
+                        if (flashHata) neden = "TWRP flash komutu hata döndürdü - ayrıntı LOG'da.";
+                    }
+                    TwrpRecoveryLogOku(80);
+                    RunAdbSure(8000, "-s", seri, "shell", "rm -f " + uzak);
+                    if (neden.Length == 0)
+                    {
+                        basarili = true;
+                        Log("[BAŞARILI] ROM kurulumu tamamlandı: " + ad + (tusBeklendi ? " (tuş onayı geçildi)" : ""));
+                    }
+                    else Log("[BAŞARISIZ] " + neden);
+                }
             }
-            if (pushHata) { Toast("ROM push hatası - LOG'a bakın.", Tema.Hata); return; }
-            bool ok = TwrpCalistir("ROM install", "twrp install " + uzak);
-            TwrpRecoveryLogOku(80);
-            RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
-            if (!ok) { Toast("ROM yükleme hatası - LOG'da ayrıntı var.", Tema.Hata); return; }
-            Log("ROM yükleme tamam: " + ad);
-            Toast("ROM yüklendi.", Tema.Basari);
-            if (cbTwrpRomReboot != null && cbTwrpRomReboot.Checked && cbTwrpRomMod != null)
+            catch (Exception ex) { neden = "Beklenmeyen hata: " + ex.Message; Log("[HATA] ROM yükleme: " + ex.Message); }
+            finally
+            {
+                twrpTuşNotu = "";
+                twrpAsama = basarili ? "ROM kurulumu tamamlandı" : "ROM kurulumu başarısız";
+                twrpSonBasarili = basarili;
+                twrpSonMesaj = basarili ? "ROM başarıyla kuruldu." : (neden.Length > 0 ? neden : "ROM kurulumu başarısız - LOG'a bakın.");
+                twrpIslemAktif = false;
+            }
+            if (basarili && cbTwrpRomReboot != null && cbTwrpRomReboot.Checked && cbTwrpRomMod != null)
             {
                 string[] modlar = { "reboot", "recovery", "download", "fastboot" };
                 int idx = cbTwrpRomMod.SelectedIndex;
                 string mod = idx >= 0 && idx < modlar.Length ? modlar[idx] : "reboot";
                 Log("ROM sonrası otomatik restart: " + mod);
-                YenidenBaslat(mod);
+                BeginInvoke((Action)delegate { YenidenBaslat(mod); });
             }
-        }
-        finally { Cursor = Cursors.Default; }
+        });
+        islemIs.IsBackground = true;
+        islemIs.Start();
     }
 
     // Secili bolumleri adb exec-out cat ile PC'ye yedekler (TWRP/root)
