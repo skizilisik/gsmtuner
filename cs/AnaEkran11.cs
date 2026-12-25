@@ -4093,6 +4093,65 @@ partial class MainForm
         return string.Join("\n", RunAdbSure(zamanAsimiMs, "-s", secilen.Serial, "shell", komut)).Trim();
     }
 
+    // Samsung system-as-root (/system_root) ve klasik /system yollarini otomatik bul
+    string TwrpBuildPropYolu()
+    {
+        var aday = new List<string> {
+            "/system/build.prop",
+            "/system/system/build.prop",
+            "/system_root/system/build.prop",
+            "/system_root/build.prop"
+        };
+        var bul = RunAdbSure(8000, "-s", secilen.Serial, "shell", "find /system /system_root -maxdepth 4 -name build.prop 2>/dev/null");
+        foreach (var s in bul)
+        {
+            string t = (s ?? "").Trim();
+            if (t.StartsWith("/") && t.EndsWith("/build.prop") && !aday.Contains(t)) aday.Add(t);
+        }
+        foreach (var p in aday)
+        {
+            string t = TwrpAdbShell("ls -l " + p + " 2>/dev/null", 6000);
+            if (t.Contains("build.prop") && !t.StartsWith("ls:")) return p;
+        }
+        return null;
+    }
+
+    string TwrpSettingsDbYolu()
+    {
+        var aday = new List<string> {
+            "/data/data/com.android.providers.settings/databases/settings.db",
+            "/data/user_de/0/com.android.providers.settings/databases/settings.db",
+            "/data/user/0/com.android.providers.settings/databases/settings.db"
+        };
+        foreach (var p in aday)
+        {
+            string t = TwrpAdbShell("ls -l " + p + " 2>/dev/null", 6000);
+            if (t.Contains("settings.db") && !t.StartsWith("ls:")) return p;
+        }
+        var bul = RunAdbSure(9000, "-s", secilen.Serial, "shell", "find /data/data /data/user_de /data/user -maxdepth 6 -name settings.db 2>/dev/null");
+        foreach (var s in bul)
+        {
+            string t = (s ?? "").Trim();
+            if (t.StartsWith("/") && t.EndsWith("settings.db")) return t;
+        }
+        return null;
+    }
+
+    // system-as-root cihazlarda /system_root ve /system'i yazilabilir hale getir
+    bool TwrpSystemRw()
+    {
+        string c = TwrpAdbShell("twrp mount system 2>/dev/null; mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system 2>/dev/null; mount | grep -E ' /system| /system_root'", 12000);
+        Log("System mount: " + c.Replace("\n", " | "));
+        string yol = TwrpBuildPropYolu();
+        if (yol == null) return false;
+        string dir = yol.Substring(0, yol.LastIndexOf('/'));
+        string test = dir + "/.gsmtuner_rw";
+        string t = TwrpAdbShell("touch " + test + " 2>/dev/null && rm -f " + test + " && echo YAZILABILIR", 6000);
+        bool rw = t.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
+        Log("System yazılabilirlik (" + dir + "): " + (rw ? "EVET" : "HAYIR"));
+        return rw;
+    }
+
     void TwrpAdbDurum()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
@@ -4109,16 +4168,18 @@ partial class MainForm
         string pcKey = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         pcKey = Path.Combine(pcKey, ".android", "adbkey.pub");
         Log("Bu PC'nin anahtarı: " + (File.Exists(pcKey) ? "hazır (" + pcKey + ")" : "BULUNAMADI (" + pcKey + ")"));
-        string db = "/data/data/com.android.providers.settings/databases/settings.db";
-        string adbEnabled = TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
-        if (adbEnabled.Length == 0)
+        string db = TwrpSettingsDbYolu();
+        string adbEnabled = "";
+        if (db != null) adbEnabled = TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
+        Log("settings.db: " + (db ?? "bulunamadı") + "   ·   adb_enabled=" + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı (sqlite3 yok veya db kapalı)"));
+        string propYolu = TwrpBuildPropYolu();
+        Log("build.prop: " + (propYolu ?? "bulunamadı (system mount edilmemiş)"));
+        if (propYolu != null)
         {
-            string db2 = "/data/user_de/0/com.android.providers.settings/databases/settings.db";
-            adbEnabled = TwrpAdbShell("sqlite3 " + db2 + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
-            if (adbEnabled.Length > 0) db = db2;
+            string sat = TwrpAdbShell("grep -E 'ro.adb.secure|persist.service.adb.enable' " + propYolu + " 2>/dev/null", 6000);
+            Log("build.prop ADB satırları: " + (sat.Length > 0 ? sat.Replace("\n", " | ") : "(yok)"));
         }
-        Log("settings.db adb_enabled: " + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı (sqlite3 yok veya db kapalı)"));
-        Log("Öneri: 'PC Anahtarını Ekle' + 'ADB Aç (settings.db)' = dokunmatik gerekmeden otomatik yetki.");
+        Log("Öneri: 'PC Anahtarını Ekle' (yeterli olur) + gerekirse 'build.prop ile Kalıcı Aç'.");
         Log("=== ADB DURUMU BİTTİ ===");
         Toast("ADB yetki durumu LOG'da.", Tema.Vurgu);
     }
@@ -4178,25 +4239,18 @@ partial class MainForm
     void TwrpAdbSettingsAc()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        string[] dblar = {
-            "/data/data/com.android.providers.settings/databases/settings.db",
-            "/data/user_de/0/com.android.providers.settings/databases/settings.db"
-        };
-        string db = null;
-        foreach (var d in dblar)
-        {
-            string t = TwrpAdbShell("ls -l " + d + " 2>/dev/null", 6000);
-            if (t.Contains(d) && !t.StartsWith("ls:")) { db = d; break; }
-        }
-        if (db == null) { Toast("settings.db bulunamadı.", Tema.Uyari); Log("[HATA] settings.db bulunamadı."); return; }
+        string db = TwrpSettingsDbYolu();
         string sqlVar = TwrpAdbShell("which sqlite3 || ls -l /sbin/sqlite3 2>/dev/null", 6000);
         bool sqlite = sqlVar.IndexOf("sqlite3", StringComparison.OrdinalIgnoreCase) >= 0;
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string yedek = "/sdcard/GSMTuner/settings_db_" + ts + ".bak";
-        TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + db + " " + yedek, 8000);
-        Log("settings.db yedeklendi: " + yedek);
+        if (db != null)
+        {
+            TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + db + " " + yedek, 8000);
+            Log("settings.db yedeklendi: " + yedek + "  (" + db + ")");
+        }
         string cikti;
-        if (sqlite)
+        if (db != null && sqlite)
         {
             cikti = TwrpAdbShell("sqlite3 " + db + " \"INSERT OR REPLACE INTO global (name,value) VALUES ('adb_enabled','1'); INSERT OR REPLACE INTO secure (name,value) VALUES ('adb_install_need_confirm','0');\"", 10000);
         }
@@ -4204,8 +4258,9 @@ partial class MainForm
         {
             cikti = TwrpAdbShell("settings put global adb_enabled 1; settings put secure adb_install_need_confirm 0", 10000);
         }
-        string sonuc = sqlite ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
-        bool ok = sonuc == "1" || (cikti.Length == 0 && !sqlite);
+        string sonuc = (db != null && sqlite) ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
+        bool ok = sonuc == "1" || (db == null && cikti.Length == 0);
+        if (db == null && !ok) Log("[UYARI] settings.db bulunamadı ve settings komutu hata verdi.");
         Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (sqlite ? "sqlite3" : "settings") + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
         Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
     }
@@ -4221,15 +4276,19 @@ partial class MainForm
         Cursor = Cursors.WaitCursor;
         try
         {
-            // system'i yazilabilir bagla
-            string mount = TwrpAdbShell("twrp mount system; mount -o remount,rw /system 2>/dev/null; mount | grep ' /system '", 10000);
-            Log("System mount: " + mount.Replace("\n", " | "));
-            string prop = "/system/build.prop";
+            // system'i yazilabilir bagla (/system_root dahil)
+            if (!TwrpSystemRw())
+            {
+                Log("[HATA] /system yazılabilir değil veya build.prop bulunamadı.");
+                Toast("System yazılabilir değil - TWRP'de 'Mount system' gerekir.", Tema.Hata);
+                return;
+            }
+            string prop = TwrpBuildPropYolu();
             string icerik = TwrpAdbShell("cat " + prop + " 2>/dev/null", 10000);
             if (icerik.Length == 0 || icerik.StartsWith("cat:"))
             {
-                Log("[HATA] build.prop okunamadı.");
-                Toast("build.prop okunamadı - TWRP gerekir.", Tema.Hata);
+                Log("[HATA] build.prop okunamadı: " + prop);
+                Toast("build.prop okunamadı - LOG'a bakın.", Tema.Hata);
                 return;
             }
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -4253,7 +4312,7 @@ partial class MainForm
             string dogr = TwrpAdbShell("tail -n 6 " + prop, 6000);
             bool ok = dogr.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) >= 0;
             Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop güncellendi: " + (cikti.Length > 0 ? cikti : "ok") + "\n" + dogr);
-            TwrpAdbShell("mount -o remount,ro /system 2>/dev/null; twrp unmount system 2>/dev/null", 8000);
+            TwrpAdbShell("mount -o remount,ro /system_root 2>/dev/null; mount -o remount,ro /system 2>/dev/null; twrp unmount system 2>/dev/null", 8000);
             Toast(ok ? "Kalıcı ADB yetkisi yazıldı · sistem açılınca otomatik yetkili." : "Yazılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
             if (ok) TwrpAdbSettingsAc();
         }
@@ -4269,11 +4328,12 @@ partial class MainForm
         Cursor = Cursors.WaitCursor;
         try
         {
-            TwrpAdbShell("twrp mount system; mount -o remount,rw /system 2>/dev/null", 10000);
+            if (!TwrpSystemRw()) { Toast("System yazılabilir değil.", Tema.Hata); return; }
+            string prop = TwrpBuildPropYolu();
             string uzak = "/sdcard/GSMTuner/build.prop_restore";
             var p1 = RunAdbSure(20000, "-s", secilen.Serial, "push", ofd.FileName, uzak);
-            string c = TwrpAdbShell("cp " + uzak + " /system/build.prop && chmod 0644 /system/build.prop && rm -f " + uzak + " && sync && mount -o remount,ro /system 2>/dev/null", 15000);
-            string son = TwrpAdbShell("tail -n 4 /system/build.prop", 6000);
+            string c = TwrpAdbShell("cp " + uzak + " " + prop + " && chmod 0644 " + prop + " && rm -f " + uzak + " && sync && mount -o remount,ro /system_root 2>/dev/null; mount -o remount,ro /system 2>/dev/null", 15000);
+            string son = TwrpAdbShell("tail -n 4 " + prop, 6000);
             bool ok = son.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) < 0;
             Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop geri yüklendi: " + (c.Length > 0 ? c : "ok"));
             Toast(ok ? "build.prop yedeği geri yüklendi." : "Geri yükleme doğrulanamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
