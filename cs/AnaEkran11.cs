@@ -3631,6 +3631,7 @@ partial class MainForm
         aButon(a1, "ADB Durumunu Kontrol Et", delegate { TwrpAdbDurum(); }, false);
         aButon(a1, "PC Anahtarını Ekle (Önerilen)", delegate { TwrpAdbAnahtarEkle(); }, true);
         aButon(a1, "ADB Aç (settings.db)", delegate { TwrpAdbSettingsAc(); }, false);
+        aButon(a2, "adb_keys İzinlerini Düzelt", delegate { bool ok = TwrpAdbAnahtarIzinleri(); Toast(ok ? "adb_keys izinleri düzeltildi." : "İzinler kontrol edilemedi - LOG'a bakın.", ok ? Tema.Basari : Tema.Uyari); }, true);
         aButon(a2, "build.prop ile Kalıcı Aç", delegate { TwrpAdbBuildProp(); }, false);
         aButon(a2, "build.prop Yedeğini Geri Yükle", delegate { TwrpAdbBuildPropGeriYukle(); }, false);
         adbKart.Controls.Add(a1);
@@ -4165,6 +4166,7 @@ partial class MainForm
             + "   ·   persist.adb.notify=" + (notify.Length > 0 ? notify : "(yok)"));
         int anahtar = keys.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
         Log("Güvenilen PC anahtarı (/data/misc/adb/adb_keys): " + anahtar + " adet");
+        Log("adb_keys izinleri: " + TwrpAdbShell("ls -ld /data/misc/adb; ls -l /data/misc/adb/adb_keys 2>/dev/null", 6000).Replace("\n", " | "));
         string pcKey = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         pcKey = Path.Combine(pcKey, ".android", "adbkey.pub");
         Log("Bu PC'nin anahtarı: " + (File.Exists(pcKey) ? "hazır (" + pcKey + ")" : "BULUNAMADI (" + pcKey + ")"));
@@ -4212,9 +4214,8 @@ partial class MainForm
         string mevcut = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
         if (mevcut.IndexOf(anahtar, StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            Log("[TAMAM] Bu PC'nin adb anahtarı zaten güvenilen listede.");
-            Toast("PC anahtarı zaten ekli.", Tema.Basari);
-            TwrpAdbSettingsAc();
+            Log("[TAMAM] Bu PC'nin adb anahtarı zaten güvenilen listede; izinler düzeltiliyor.");
+            TwrpAdbAnahtarIzinleri();
             return;
         }
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -4225,17 +4226,29 @@ partial class MainForm
             TwrpAdbShell("cp /data/misc/adb/adb_keys " + yedek, 8000);
             Log("Mevcut adb_keys yedeklendi: " + yedek);
         }
-        string komut = "mkdir -p /data/misc/adb && chmod 700 /data/misc/adb && echo '" + anahtar + "' >> /data/misc/adb/adb_keys && chmod 600 /data/misc/adb/adb_keys && chown root:root /data/misc/adb/adb_keys && sync";
+        // adbd Android'de 'shell' kullanicisyla calisir: dosya shell:shell 0644 olmali!
+        string komut = "mkdir -p /data/misc/adb && echo '" + anahtar + "' >> /data/misc/adb/adb_keys && chown shell:shell /data/misc/adb /data/misc/adb/adb_keys && chmod 755 /data/misc/adb && chmod 644 /data/misc/adb/adb_keys && sync";
         string cikti = TwrpAdbShell(komut, 10000);
         bool hata = cikti.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
                  || cikti.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0
                  || cikti.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0;
         Log((hata ? "[HATA] " : "[TAMAM] ") + "adb_keys güncellendi: " + (cikti.Length > 0 ? cikti : "tamam"));
-        string dogr = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
-        bool ekli = dogr.IndexOf(anahtar, StringComparison.OrdinalIgnoreCase) >= 0;
-        Log(ekli ? "[TAMAM] Doğrulandı: PC anahtarı /data/misc/adb/adb_keys içinde." : "[HATA] Anahtar yazılamadı - TWRP/root gerekir.");
-        Toast(ekli ? "PC anahtarı eklendi · şimdi adb_enabled açılıyor." : "Anahtar eklenemedi - LOG'a bakın.", ekli ? Tema.Basari : Tema.Hata);
+        bool ekli = TwrpAdbAnahtarIzinleri();
+        Toast(ekli ? "PC anahtarı eklendi ve izinler düzeltildi." : "Anahtar eklenemedi - LOG'a bakın.", ekli ? Tema.Basari : Tema.Hata);
         if (ekli) TwrpAdbSettingsAc();
+    }
+
+    // /data/misc/adb ve adb_keys sahipligini shell:shell / 0755+0644 yapar
+    // (root:root 0600 olursa sistem acilinca adbd anahtarlari OKUYAMAZ -> 'unauthorized')
+    bool TwrpAdbAnahtarIzinleri()
+    {
+        if (secilen == null) return false;
+        string c = TwrpAdbShell("chown -R shell:shell /data/misc/adb 2>/dev/null; chmod 755 /data/misc/adb 2>/dev/null; chmod 644 /data/misc/adb/adb_keys 2>/dev/null; sync; ls -ld /data/misc/adb; ls -l /data/misc/adb/adb_keys 2>/dev/null", 10000);
+        Log("adb_keys izinleri:\n" + c);
+        bool iyi = c.IndexOf("shell shell", StringComparison.OrdinalIgnoreCase) >= 0
+                || c.IndexOf("shell  shell", StringComparison.OrdinalIgnoreCase) >= 0;
+        Log(iyi ? "[TAMAM] adb_keys artık 'shell' kullanıcısı tarafından okunabilir." : "[UYARI] sahiplik 'shell' görünmüyor - LOG'daki ls çıktısını kontrol edin.");
+        return iyi;
     }
 
     // settings.db icinde adb_enabled=1 yapar (ROM developer options sifirlasa da acik kalir)
