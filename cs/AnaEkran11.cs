@@ -3631,8 +3631,16 @@ partial class MainForm
         aButon(a1, "ADB Durumunu Kontrol Et", delegate { TwrpAdbDurum(); }, false);
         aButon(a1, "PC Anahtarını Ekle (Önerilen)", delegate { TwrpAdbAnahtarEkle(); }, true);
         aButon(a1, "ADB Aç (settings.db)", delegate { TwrpAdbSettingsAc(); }, false);
-        aButon(a2, "adb_keys İzinlerini Düzelt", delegate { bool ok = TwrpAdbAnahtarIzinleri(); Toast(ok ? "adb_keys izinleri düzeltildi." : "İzinler kontrol edilemedi - LOG'a bakın.", ok ? Tema.Basari : Tema.Uyari); }, true);
-        aButon(a2, "build.prop ile Kalıcı Aç", delegate { TwrpAdbBuildProp(); }, false);
+        aButon(a2, "TEK TIK: ADB Yetkisini Tamir Et", delegate
+        {
+            Log("=== TEK TIK ADB YETKİ TAMİRİ ===");
+            TwrpAdbAnahtarEkle();
+            TwrpAdbBuildProp();
+            TwrpAdbSettingsAc();
+            Log("=== TAMİR BİTTİ · şimdi Restart > Sistem ===");
+            Toast("ADB yetkisi tamir edildi · şimdi Sistem'e restart edin.", Tema.Basari);
+        }, true);
+        aButon(a2, "adb_keys İzin/SELinux Düzelt", delegate { bool ok = TwrpAdbAnahtarIzinleri(); Toast(ok ? "adb_keys izinleri düzeltildi." : "İzinler kontrol edilemedi - LOG'a bakın.", ok ? Tema.Basari : Tema.Uyari); }, false);
         aButon(a2, "build.prop Yedeğini Geri Yükle", delegate { TwrpAdbBuildPropGeriYukle(); }, false);
         adbKart.Controls.Add(a1);
         adbKart.Controls.Add(a2);
@@ -4141,14 +4149,26 @@ partial class MainForm
     // system-as-root cihazlarda /system_root ve /system'i yazilabilir hale getir
     bool TwrpSystemRw()
     {
-        string c = TwrpAdbShell("twrp mount system 2>/dev/null; mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system 2>/dev/null; mount | grep -E ' /system| /system_root'", 12000);
-        Log("System mount: " + c.Replace("\n", " | "));
+        Log("System mount ediliyor...");
+        string m1 = TwrpAdbShell("twrp mount system 2>/dev/null", 12000);
+        string m2 = TwrpAdbShell("mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system 2>/dev/null", 12000);
+        string c = TwrpAdbShell("mount | grep -E ' /system| /system_root'", 8000);
+        Log("System mount: " + (m1 + " " + m2 + " " + c).Replace("\n", " | ").Trim());
         string yol = TwrpBuildPropYolu();
-        if (yol == null) return false;
+        if (yol == null)
+        {
+            // son care: dogrudan bilinen yollar
+            foreach (var p in new[] { "/system_root/system/build.prop", "/system/system/build.prop", "/system/build.prop" })
+            {
+                string t = TwrpAdbShell("ls -l " + p + " 2>/dev/null", 6000);
+                if (t.Contains("build.prop") && !t.StartsWith("ls:")) { yol = p; break; }
+            }
+        }
+        if (yol == null) { Log("[HATA] build.prop bulunamadı."); return false; }
         string dir = yol.Substring(0, yol.LastIndexOf('/'));
         string test = dir + "/.gsmtuner_rw";
-        string t = TwrpAdbShell("touch " + test + " 2>/dev/null && rm -f " + test + " && echo YAZILABILIR", 6000);
-        bool rw = t.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
+        string rwCikti = TwrpAdbShell("touch " + test + " 2>/dev/null && rm -f " + test + " && echo YAZILABILIR", 6000);
+        bool rw = rwCikti.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
         Log("System yazılabilirlik (" + dir + "): " + (rw ? "EVET" : "HAYIR"));
         return rw;
     }
@@ -4166,7 +4186,7 @@ partial class MainForm
             + "   ·   persist.adb.notify=" + (notify.Length > 0 ? notify : "(yok)"));
         int anahtar = keys.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
         Log("Güvenilen PC anahtarı (/data/misc/adb/adb_keys): " + anahtar + " adet");
-        Log("adb_keys izinleri: " + TwrpAdbShell("ls -ld /data/misc/adb; ls -l /data/misc/adb/adb_keys 2>/dev/null", 6000).Replace("\n", " | "));
+        Log("adb_keys izinleri: " + TwrpAdbShell("ls -ldZ /data/misc/adb; ls -lZ /data/misc/adb/adb_keys 2>/dev/null; getenforce 2>/dev/null", 6000).Replace("\n", " | "));
         string pcKey = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         pcKey = Path.Combine(pcKey, ".android", "adbkey.pub");
         Log("Bu PC'nin anahtarı: " + (File.Exists(pcKey) ? "hazır (" + pcKey + ")" : "BULUNAMADI (" + pcKey + ")"));
@@ -4238,16 +4258,20 @@ partial class MainForm
         if (ekli) TwrpAdbSettingsAc();
     }
 
-    // /data/misc/adb ve adb_keys sahipligini shell:shell / 0755+0644 yapar
-    // (root:root 0600 olursa sistem acilinca adbd anahtarlari OKUYAMAZ -> 'unauthorized')
+    // /data/misc/adb ve adb_keys sahipligini shell:shell / 0755+0644 + SELinux adb_keys_file yapar
+    // (root:root 0600 veya yanlis SELinux baglami olursa adbd anahtarlari OKUYAMAZ -> 'unauthorized')
     bool TwrpAdbAnahtarIzinleri()
     {
         if (secilen == null) return false;
-        string c = TwrpAdbShell("chown -R shell:shell /data/misc/adb 2>/dev/null; chmod 755 /data/misc/adb 2>/dev/null; chmod 644 /data/misc/adb/adb_keys 2>/dev/null; sync; ls -ld /data/misc/adb; ls -l /data/misc/adb/adb_keys 2>/dev/null", 10000);
+        string sepol = TwrpAdbShell("getenforce 2>/dev/null", 5000);
+        string c = TwrpAdbShell("chown -R shell:shell /data/misc/adb 2>/dev/null; chmod 755 /data/misc/adb 2>/dev/null; chmod 644 /data/misc/adb/adb_keys 2>/dev/null; "
+                              + "restorecon -R /data/misc/adb 2>/dev/null; chcon u:object_r:adb_keys_file:s0 /data/misc/adb/adb_keys 2>/dev/null; sync; "
+                              + "ls -ldZ /data/misc/adb; ls -lZ /data/misc/adb/adb_keys 2>/dev/null", 12000);
+        Log("SELinux: " + (sepol.Length > 0 ? sepol : "bilinmiyor"));
         Log("adb_keys izinleri:\n" + c);
         bool iyi = c.IndexOf("shell shell", StringComparison.OrdinalIgnoreCase) >= 0
                 || c.IndexOf("shell  shell", StringComparison.OrdinalIgnoreCase) >= 0;
-        Log(iyi ? "[TAMAM] adb_keys artık 'shell' kullanıcısı tarafından okunabilir." : "[UYARI] sahiplik 'shell' görünmüyor - LOG'daki ls çıktısını kontrol edin.");
+        Log(iyi ? "[TAMAM] adb_keys izinleri düzeltildi (shell:shell 0644 + SELinux)." : "[UYARI] sahiplik 'shell' görünmüyor - LOG'daki ls çıktısını kontrol edin.");
         return iyi;
     }
 
