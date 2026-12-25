@@ -4131,9 +4131,22 @@ partial class MainForm
         Cursor = Cursors.WaitCursor;
         try
         {
-            TwrpAdbShell("twrp mount system 2>/dev/null; twrp mount vendor 2>/dev/null; "
-                       + "mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system_root/vendor 2>/dev/null; "
-                       + "mount -o remount,rw /vendor 2>/dev/null", 12000);
+            // sistem ve vendor'u yazilabilir bagla
+            TwrpAdbShell("twrp mount system 2>/dev/null; twrp mount vendor 2>/dev/null; twrp mount data 2>/dev/null", 15000);
+            TwrpAdbShell("mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system_root/vendor 2>/dev/null; mount -o remount,rw /vendor 2>/dev/null", 12000);
+            // yazilabilirlik testi: gecici dosya acabiliyor muyuz?
+            string vYaz = TwrpAdbShell("touch /vendor/.gsmtuner_rw 2>/dev/null && rm -f /vendor/.gsmtuner_rw && echo YAZILABILIR", 6000);
+            bool vRw = vYaz.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
+            Log("Yazılabilirlik: /vendor=" + (vRw ? "EVET" : "HAYIR (read-only)"));
+            if (!vRw)
+            {
+                // son care: twrp mount vendor + remount rw (vendor montajli degilse olmaz)
+                TwrpAdbShell("twrp unmount vendor 2>/dev/null; twrp mount vendor 2>/dev/null; mount -o rw,remount /vendor 2>/dev/null", 15000);
+                vYaz = TwrpAdbShell("touch /vendor/.gsmtuner_rw 2>/dev/null && rm -f /vendor/.gsmtuner_rw && echo YAZILABILIR", 6000);
+                vRw = vYaz.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
+                Log("Vendor tekrar denendi: " + (vRw ? "yazılabilir" : "hâlâ read-only"));
+            }
+            if (!vRw) Log("[UYARI] /vendor yazılamıyor - 'Mount > Vendor' TWRP'de açık olmalı; vendor'a yazılamazsa ro.adb.secure=1 kalır ve ADB yetkisi istemeye devam eder.");
             string[] aday = {
                 "/vendor/default.prop", "/vendor/build.prop",
                 "/system_root/vendor/default.prop", "/system_root/vendor/build.prop",
@@ -4440,7 +4453,7 @@ partial class MainForm
         else if (settingsVar) ok = !(cikti.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0);
         else ok = true; // atlandi / atlanabilir
         if (db == null && !settingsVar) Toast("settings.db FBE kilitli - anahtar + build.prop yöntemi yeterli.", Tema.Uyari);
-        Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (db != null && sqlite ? "sqlite3" : (settingsVar ? "settings" : "atlandı")) + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
+        Log(((ok || db == null && !settingsVar) ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (db != null && sqlite ? "sqlite3" : (settingsVar ? "settings" : "atlandı")) + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
         Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
     }
 
@@ -4522,7 +4535,7 @@ partial class MainForm
             string c = TwrpAdbShell("cp " + uzak + " " + prop + " && chmod 0644 " + prop + " && rm -f " + uzak + " && sync && mount -o remount,ro /system_root 2>/dev/null; mount -o remount,ro /system 2>/dev/null", 15000);
             string son = TwrpAdbShell("cat " + prop + " 2>/dev/null", 8000);
             bool ok = !Regex.IsMatch(son, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
-            Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop geri yüklendi: " + (c.Length > 0 ? c : "ok"));
+            Log((ok ? "[HATA] " : "[TAMAM] ") + "build.prop geri yüklendi: " + (c.Length > 0 ? c : "ok"));
             Toast(ok ? "build.prop yedeği geri yüklendi." : "Geri yükleme doğrulanamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
         }
         finally { Cursor = Cursors.Default; }
@@ -6118,6 +6131,13 @@ partial class MainForm
             var p = Process.Start(psi);
             using (var fs = File.Create(dosya)) p.StandardOutput.BaseStream.CopyTo(fs);
             p.WaitForExit();
+            int exitCode = p.ExitCode;
+            if (exitCode != 0){
+                Log("[HATA] Ekran gördüğü dosya oluşturulamadı: adb process exited with code " + exitCode);
+            }
+            else{
+                Log("[TAMAM] Ekran görüntüsü başarıyla alınan.");
+            }
             if (File.Exists(dosya) && new FileInfo(dosya).Length > 1000)
             {
                 Log("Ekran görüntüsü: " + dosya);

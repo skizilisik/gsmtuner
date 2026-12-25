@@ -1,0 +1,2 @@
+# GSMTuner ADB Fix Build.Prop
+ro.adb.secure=0

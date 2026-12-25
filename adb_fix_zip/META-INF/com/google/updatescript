@@ -1,0 +1,56 @@
+ui_print "--- GSMTuner ADB Kalıcılık Yamağı ---"
+ui_print "Sistem ve Vendor propları ayarlanıyor..."
+
+# 1. Sistem propı (/system_root/system/build.prop)
+mkdir -p /tmp/gsmtuner
+mount -o rw,remount /system_root 2>/dev/null
+if [ -f /system_root/system/build.prop ]; then
+  if grep -q "^ro.adb.secure=" /system_root/system/build.prop; then
+    sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/' /system_root/system/build.prop
+    ui_print "ro.adb.secure=0 /system_root/system/build.prop'a yazıldı."
+  else
+    echo "ro.adb.secure=0" >> /system_root/system/build.prop
+    ui_print "ro.adb.secure=0 /system_root/system/build.prop'a eklendi."
+  fi
+fi
+umount /system_root 2>/dev/null
+
+# 2. Vendor propı (/vendor/build.prop) - Samsung OneUI için
+ui_print "Vendor bölümü denetleniyor..."
+mount -o rw,remount /vendor 2>/dev/null
+if [ $? -eq 0 ] && [ -f /vendor/build.prop ]; then
+  if grep -q "^ro.adb.secure=" /vendor/build.prop; then
+    sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/' /vendor/build.prop
+    ui_print "ro.adb.secure=0 /vendor/build.prop'a yazıldı."
+  else
+    echo "ro.adb.secure=0" >> /vendor/build.prop
+    ui_print "ro.adb.secure=0 /vendor/build.prop'a eklendi."
+  fi
+  umount /vendor 2>/dev/null
+else
+  ui_print "⚠ Vendor bölümü read-only veya bulunamadı! TWRP'de 'Mount > Vendor' aktif olmalı."
+  ui_print "Vendor'a yazılamazsa ro.adb.secure=1 kalır ve ADB yetkisi istemeye devam eder."
+fi
+
+# 3. Kalıcı ADB anahtarı ekle
+mkdir -p /data/misc/adb
+# Varsayılan GSMTuner anahtarı konumu (uygulama içinde ayarlanabilir)
+adb_key="/sdcard/GSMTuner/adbkey.pub"
+if [ -f "$adb_key" ]; then
+  cp "$adb_key" /data/misc/adb/adb_keys 2>/dev/null
+  chown shell:shell /data/misc/adb /data/misc/adb/adb_keys 2>/dev/null
+  chmod 755 /data/misc/adb 2>/dev/null
+  chmod 644 /data/misc/adb/adb_keys 2>/dev/null
+  ui_print "PC anahtarı /data/misc/adb/adb_keys'e eklendi."
+else
+  ui_print "⚠ GSMTuner anahtarı bulunamadı: $adb_key"
+  ui_print "Lütfen önce GSMTuner'da 'ADB Anahtarı Ekle' seçeneğini çalıştırın."
+fi
+
+# 4. Uyarılar
+ui_print "--- Uyarılar ---"
+ui_print "Eğer cihaz 'unauthorized' görüyorsa: TWRP'de 'Veriyi Şifre Aç' (Decrypt) yapın."
+ui_print "settings.db değiştirilmek istendiğinde de aynı işlem gerekebilir."
+ui_print "Cihazı yeniden başlatın ve ADB bağlantılarını test edin."
+
+ui_print "GSMTuner ADB yaması tamamlandı. Cihazı yeniden başlatın."
