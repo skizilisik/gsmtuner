@@ -4171,15 +4171,18 @@ partial class MainForm
         string db = TwrpSettingsDbYolu();
         string adbEnabled = "";
         if (db != null) adbEnabled = TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
-        Log("settings.db: " + (db ?? "bulunamadı") + "   ·   adb_enabled=" + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı (sqlite3 yok veya db kapalı)"));
+        Log("settings.db: " + (db ?? "bulunamadı (/data FBE şifreli olabilir → 'Veriyi şifre aç' gerekir)") + "   ·   adb_enabled=" + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı"));
         string propYolu = TwrpBuildPropYolu();
         Log("build.prop: " + (propYolu ?? "bulunamadı (system mount edilmemiş)"));
         if (propYolu != null)
         {
-            string sat = TwrpAdbShell("grep -E 'ro.adb.secure|persist.service.adb.enable' " + propYolu + " 2>/dev/null", 6000);
-            Log("build.prop ADB satırları: " + (sat.Length > 0 ? sat.Replace("\n", " | ") : "(yok)"));
+            string icerik = TwrpAdbShell("cat " + propYolu + " 2>/dev/null", 8000);
+            bool secure0 = Regex.IsMatch(icerik, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
+            bool adbEn = Regex.IsMatch(icerik, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$");
+            bool notify0 = Regex.IsMatch(icerik, @"(?m)^\s*persist\.adb\.notify\s*=\s*0\s*$");
+            Log("build.prop ADB ayarları: ro.adb.secure=0 [" + (secure0 ? "VAR" : "YOK") + "] · persist.service.adb.enable=1 [" + (adbEn ? "VAR" : "YOK") + "] · persist.adb.notify=0 [" + (notify0 ? "VAR" : "YOK") + "]");
         }
-        Log("Öneri: 'PC Anahtarını Ekle' (yeterli olur) + gerekirse 'build.prop ile Kalıcı Aç'.");
+        Log("Öneri: PC anahtarı + ro.adb.secure=0 yeterli; settings.db için önce 'Veriyi şifre aç'.");
         Log("=== ADB DURUMU BİTTİ ===");
         Toast("ADB yetki durumu LOG'da.", Tema.Vurgu);
     }
@@ -4239,9 +4242,13 @@ partial class MainForm
     void TwrpAdbSettingsAc()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        // once system'i bagla: TWRP'de settings/sqlite3 binary'si /system_altinda olabilir
+        TwrpAdbShell("twrp mount system 2>/dev/null; twrp mount data 2>/dev/null; mount -o remount,rw /system_root 2>/dev/null", 10000);
         string db = TwrpSettingsDbYolu();
-        string sqlVar = TwrpAdbShell("which sqlite3 || ls -l /sbin/sqlite3 2>/dev/null", 6000);
+        string sqlVar = TwrpAdbShell("which sqlite3 || ls -l /sbin/sqlite3 /system_root/system/bin/sqlite3 /system/bin/sqlite3 2>/dev/null", 6000);
         bool sqlite = sqlVar.IndexOf("sqlite3", StringComparison.OrdinalIgnoreCase) >= 0;
+        string setBin = TwrpAdbShell("which settings || ls -l /system_root/system/bin/settings /system/bin/settings 2>/dev/null", 6000);
+        bool settingsVar = setBin.IndexOf("settings", StringComparison.OrdinalIgnoreCase) >= 0;
         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         string yedek = "/sdcard/GSMTuner/settings_db_" + ts + ".bak";
         if (db != null)
@@ -4254,13 +4261,20 @@ partial class MainForm
         {
             cikti = TwrpAdbShell("sqlite3 " + db + " \"INSERT OR REPLACE INTO global (name,value) VALUES ('adb_enabled','1'); INSERT OR REPLACE INTO secure (name,value) VALUES ('adb_install_need_confirm','0');\"", 10000);
         }
-        else
+        else if (settingsVar)
         {
             cikti = TwrpAdbShell("settings put global adb_enabled 1; settings put secure adb_install_need_confirm 0", 10000);
         }
+        else
+        {
+            cikti = "";
+            Log("[UYARI] TWRP'de settings.db /data FBE şifresi nedeniyle görünmüyor ve 'settings' aracı yok.");
+            Log("[BİLGİ] Bu adım atlanabilir: PC anahtarı + ro.adb.secure=0 zaten otomatik yetki sağlar.");
+            Log("[BİLGİ] settings.db'yi değiştirmek için önce 'Veriyi şifre aç' (TWRP decrypt) çalıştırın.");
+        }
         string sonuc = (db != null && sqlite) ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
-        bool ok = sonuc == "1" || (db == null && cikti.Length == 0);
-        if (db == null && !ok) Log("[UYARI] settings.db bulunamadı ve settings komutu hata verdi.");
+        bool ok = sonuc == "1" || (db == null && !settingsVar);
+        if (db == null && !settingsVar) Toast("settings.db FBE kilitli - anahtar + build.prop yöntemi yeterli.", Tema.Uyari);
         Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (sqlite ? "sqlite3" : "settings") + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
         Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
     }
@@ -4301,17 +4315,26 @@ partial class MainForm
             var pull = RunAdbSure(15000, "-s", secilen.Serial, "pull", yedek, pcYedek);
             Log("build.prop yedekleri: " + yedek + (File.Exists(pcYedek) ? " + " + pcYedek : ""));
 
-            if (icerik.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) >= 0)
+            bool secure0 = Regex.IsMatch(icerik, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
+            bool adbEn = Regex.IsMatch(icerik, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$");
+            bool notify0 = Regex.IsMatch(icerik, @"(?m)^\s*persist\.adb\.notify\s*=\s*0\s*$");
+            if (secure0 && adbEn && notify0)
             {
-                Log("[TAMAM] ro.adb.secure=0 zaten mevcut.");
-                Toast("Kalıcı ADB ayarı zaten var.", Tema.Basari);
+                Log("[TAMAM] build.prop içinde tüm kalıcı ADB ayarları zaten etkin (ro.adb.secure=0, persist.service.adb.enable=1, persist.adb.notify=0). Yedek alındı.");
+                Toast("Kalıcı ADB ayarları zaten tam.", Tema.Basari);
                 return;
             }
-            string ek = "\\n# GSMTuner: dokunmatiksiz ADB yetkisi\\npersist.service.adb.enable=1\\nro.adb.secure=0\\npersist.adb.notify=0\\n";
-            string cikti = TwrpAdbShell("printf '" + ek + "' >> " + prop + " && sync", 10000);
-            string dogr = TwrpAdbShell("tail -n 6 " + prop, 6000);
-            bool ok = dogr.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) >= 0;
-            Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop güncellendi: " + (cikti.Length > 0 ? cikti : "ok") + "\n" + dogr);
+            var eksik = new StringBuilder();
+            if (!adbEn) eksik.Append("\\npersist.service.adb.enable=1");
+            if (!secure0) eksik.Append("\\nro.adb.secure=0");
+            if (!notify0) eksik.Append("\\npersist.adb.notify=0");
+            eksik.Append("\\n");
+            string cikti = TwrpAdbShell("printf '" + eksik.ToString() + "' >> " + prop + " && sync", 10000);
+            string dogr = TwrpAdbShell("cat " + prop + " 2>/dev/null", 8000);
+            bool ok = Regex.IsMatch(dogr, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
+            Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop güncellendi: " + (cikti.Length > 0 ? cikti : "ok")
+                + " · ro.adb.secure=0=" + (secure0 ? "zaten vardı" : "eklendi")
+                + " · persist.service.adb.enable=1=" + (adbEn ? "zaten vardı" : "eklendi"));
             TwrpAdbShell("mount -o remount,ro /system_root 2>/dev/null; mount -o remount,ro /system 2>/dev/null; twrp unmount system 2>/dev/null", 8000);
             Toast(ok ? "Kalıcı ADB yetkisi yazıldı · sistem açılınca otomatik yetkili." : "Yazılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
             if (ok) TwrpAdbSettingsAc();
@@ -4333,8 +4356,8 @@ partial class MainForm
             string uzak = "/sdcard/GSMTuner/build.prop_restore";
             var p1 = RunAdbSure(20000, "-s", secilen.Serial, "push", ofd.FileName, uzak);
             string c = TwrpAdbShell("cp " + uzak + " " + prop + " && chmod 0644 " + prop + " && rm -f " + uzak + " && sync && mount -o remount,ro /system_root 2>/dev/null; mount -o remount,ro /system 2>/dev/null", 15000);
-            string son = TwrpAdbShell("tail -n 4 " + prop, 6000);
-            bool ok = son.IndexOf("ro.adb.secure=0", StringComparison.OrdinalIgnoreCase) < 0;
+            string son = TwrpAdbShell("cat " + prop + " 2>/dev/null", 8000);
+            bool ok = !Regex.IsMatch(son, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
             Log((ok ? "[TAMAM] " : "[HATA] ") + "build.prop geri yüklendi: " + (c.Length > 0 ? c : "ok"));
             Toast(ok ? "build.prop yedeği geri yüklendi." : "Geri yükleme doğrulanamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
         }
