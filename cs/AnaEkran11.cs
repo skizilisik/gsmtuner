@@ -4142,11 +4142,14 @@ partial class MainForm
             {
                 // son care: twrp mount vendor + remount rw (vendor montajli degilse olmaz)
                 TwrpAdbShell("twrp unmount vendor 2>/dev/null; twrp mount vendor 2>/dev/null; mount -o rw,remount /vendor 2>/dev/null", 15000);
+                // blok cihazi uzerinden dogrudan rw remount (ext4 ise; erofs ise yazilamaz)
+                TwrpAdbShell("B=$(readlink -f /dev/block/by-name/vendor 2>/dev/null); [ -n \"$B\" ] && mount -o rw,remount -t ext4 $B /vendor 2>/dev/null", 12000);
                 vYaz = TwrpAdbShell("touch /vendor/.gsmtuner_rw 2>/dev/null && rm -f /vendor/.gsmtuner_rw && echo YAZILABILIR", 6000);
                 vRw = vYaz.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
                 Log("Vendor tekrar denendi: " + (vRw ? "yazılabilir" : "hâlâ read-only"));
             }
-            if (!vRw) Log("[UYARI] /vendor yazılamıyor - 'Mount > Vendor' TWRP'de açık olmalı; vendor'a yazılamazsa ro.adb.secure=1 kalır ve ADB yetkisi istemeye devam eder.");
+            if (!vRw) Log("[UYARI] /vendor yazılamıyor (EROFS/read-only) - vendor'a yazılamaz; ancak system/build.prop'taki ro.adb.secure=0 açılışta vendor değerini ezer, bu yüzden sorun değil.");
+            Log("Bağlama: " + TwrpAdbShell("mount | grep -E ' /vendor | /system_root ' | head -n 4", 6000).Replace("\n", " | "));
             string[] aday = {
                 "/vendor/default.prop", "/vendor/build.prop",
                 "/system_root/vendor/default.prop", "/system_root/vendor/build.prop",
@@ -4164,33 +4167,46 @@ partial class MainForm
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             string pcKlasor = Path.Combine(KOK, "backup", "twrp_buildprop");
             Directory.CreateDirectory(pcKlasor);
-            int degistirilen = 0, eklenen = 0;
+            int degistirilen = 0, eklenen = 0, basarisiz = 0;
             foreach (var p in bulunan)
             {
                 string ic = TwrpAdbShell("cat " + p + " 2>/dev/null", 8000);
                 var satirlar = ic.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Where(x => Regex.IsMatch(x.Trim(), @"^\s*ro\.adb\.secure\s*=")).ToList();
                 if (satirlar.Count == 0 && !p.EndsWith("build.prop")) continue;
-                if (satirlar.Count > 0 && satirlar.All(x => Regex.IsMatch(x, @"^\s*ro\.adb\.secure\s*=\s*0\s*$"))) continue;
+                bool zaten0 = satirlar.Count > 0 && satirlar.All(x => Regex.IsMatch(x, @"^\s*ro\.adb\.secure\s*=\s*0\s*$"));
+                bool persistYok = !Regex.IsMatch(ic, @"(?m)^\s*persist\.service\.adb\.enable\s*=") || !Regex.IsMatch(ic, @"(?m)^\s*persist\.adb\.notify\s*=");
+                if (zaten0 && !persistYok) continue;
                 // yedek (cihaz + PC)
                 string yedek = "/sdcard/GSMTuner/" + p.Replace('/', '_').TrimStart('_') + "_" + ts + ".bak";
                 TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + p + " " + yedek, 8000);
                 RunAdbSure(12000, "-s", secilen.Serial, "pull", yedek, Path.Combine(pcKlasor, Path.GetFileName(yedek)));
                 Log("Yedek: " + yedek);
                 string c;
-                if (satirlar.Count > 0)
+                bool duzeltme = satirlar.Count > 0 && !zaten0;
+                if (duzeltme)
                 {
                     // mevcut ro.adb.secure=1 satirini 0 yap
                     c = TwrpAdbShell("sed -i 's/^\\s*ro\\.adb\\.secure\\s*=.*/ro.adb.secure=0/' " + p + " && sync", 10000);
-                    degistirilen++;
                 }
                 else
                 {
                     c = TwrpAdbShell("printf '\\nro.adb.secure=0\\npersist.service.adb.enable=1\\npersist.adb.notify=0\\n' >> " + p + " && sync", 10000);
-                    eklenen++;
                 }
-                bool cHata = c.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
-                Log((cHata ? "[HATA] " : "[TAMAM] ") + p + " -> ro.adb.secure=0");
+                // gercek sonuc: dosyayi tekrar oku (read-only ise sed/printf hata verir ama cikti bos olabilir)
+                string son = TwrpAdbShell("cat " + p + " 2>/dev/null", 8000);
+                bool yazildi = Regex.IsMatch(son, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
+                bool cHata = c.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("can't", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (yazildi)
+                {
+                    if (duzeltme) degistirilen++; else eklenen++;
+                    Log("[TAMAM] " + p + " -> ro.adb.secure=0");
+                }
+                else
+                {
+                    basarisiz++;
+                    Log("[HATA] " + p + " -> ro.adb.secure=0 YAZILAMADI" + (cHata && c.Length > 0 ? " (" + c.Replace("\n", " | ") + ")" : " (dosya read-only)"));
+                }
             }
             // dogrulama
             foreach (var p in bulunan)
@@ -4198,11 +4214,12 @@ partial class MainForm
                 string ic = TwrpAdbShell("cat " + p + " 2>/dev/null", 8000);
                 string deger = Regex.Match(ic, @"(?m)^\s*ro\.adb\.secure\s*=\s*(\S+)").Groups[1].Value;
                 if (deger.Length > 0) Log("[DOĞRULAMA] " + p + " : ro.adb.secure=" + deger);
+                else Log("[DOĞRULAMA] " + p + " : ro.adb.secure YOK (yazılamadı / read-only)");
             }
             TwrpAdbShell("mount -o remount,ro /vendor 2>/dev/null; mount -o remount,ro /system_root/vendor 2>/dev/null; mount -o remount,ro /system_root 2>/dev/null", 8000);
-            Log("Prop tamiri: " + degistirilen + " dosyada düzeltildi, " + eklenen + " dosyaya eklendi.");
+            Log("Prop tamiri: " + degistirilen + " dosyada düzeltildi, " + eklenen + " dosyaya eklendi" + (basarisiz > 0 ? ", " + basarisiz + " dosyaya YAZILAMADI (read-only)" : "") + ".");
             Log("[NOT] Bu TWRP 'No Crypto Support' verdiği için /data/misc/adb/adb_keys yazımı FBE'de sistem açılışında geçerli olmayabilir; asıl çözüm ro.adb.secure=0 prop ayarıdır.");
-            Toast(degistirilen + eklenen > 0 ? "Prop ayarları yazıldı · Restart > Sistem." : "Tüm prop dosyalarında zaten ro.adb.secure=0.", Tema.Basari);
+            Toast(basarisiz > 0 ? "Bazı prop dosyaları read-only - LOG'a bakın." : (degistirilen + eklenen > 0 ? "Prop ayarları yazıldı · Restart > Sistem." : "Tüm prop dosyalarında zaten ro.adb.secure=0."), basarisiz > 0 ? Tema.Uyari : Tema.Basari);
         }
         finally { Cursor = Cursors.Default; }
     }
@@ -4278,7 +4295,8 @@ partial class MainForm
         foreach (var s in bul)
         {
             string t = (s ?? "").Trim();
-            if (t.StartsWith("/") && t.EndsWith("settings.db")) return t;
+            // sadece sistem ayar veritabani; baska uygulamalarin settings.db'si (orn. com.sec.android.sdhms) kullanilmaz
+            if (t.StartsWith("/") && t.EndsWith("settings.db") && t.IndexOf("com.android.providers.settings", StringComparison.OrdinalIgnoreCase) >= 0) return t;
         }
         return null;
     }
@@ -4314,11 +4332,13 @@ partial class MainForm
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         Log("=== ADB YETKİ DURUMU ===");
-        string secure = TwrpAdbShell("getprop ro.adb.secure", 6000);
-        string enable = TwrpAdbShell("getprop persist.service.adb.enable", 6000);
-        string notify = TwrpAdbShell("getprop persist.adb.notify", 6000);
+        string propYolu = TwrpBuildPropYolu();
+        string propIcerik = propYolu != null ? TwrpAdbShell("cat " + propYolu + " 2>/dev/null", 8000) : "";
+        string secure = Regex.Match(propIcerik, @"(?m)^\s*ro\.adb\.secure\s*=\s*(\S+)").Groups[1].Value;
+        string enable = Regex.Match(propIcerik, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*(\S+)").Groups[1].Value;
+        string notify = Regex.Match(propIcerik, @"(?m)^\s*persist\.adb\.notify\s*=\s*(\S+)").Groups[1].Value;
         string keys = TwrpAdbShell("cat /data/misc/adb/adb_keys 2>/dev/null", 6000);
-        Log("ro.adb.secure=" + (secure.Length > 0 ? secure : "(yok)")
+        Log("build.prop ADB: ro.adb.secure=" + (secure.Length > 0 ? secure : "(yok)")
             + "   ·   persist.service.adb.enable=" + (enable.Length > 0 ? enable : "(yok)")
             + "   ·   persist.adb.notify=" + (notify.Length > 0 ? notify : "(yok)"));
         int anahtar = keys.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -4331,17 +4351,15 @@ partial class MainForm
         string adbEnabled = "";
         if (db != null) adbEnabled = TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\" 2>/dev/null", 8000);
         Log("settings.db: " + (db ?? "bulunamadı (/data FBE şifreli olabilir → 'Veriyi şifre aç' gerekir)") + "   ·   adb_enabled=" + (adbEnabled.Length > 0 ? adbEnabled : "okunamadı"));
-        string propYolu = TwrpBuildPropYolu();
         Log("build.prop: " + (propYolu ?? "bulunamadı (system mount edilmemiş)"));
         if (propYolu != null)
         {
-            string icerik = TwrpAdbShell("cat " + propYolu + " 2>/dev/null", 8000);
-            bool secure0 = Regex.IsMatch(icerik, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
-            bool adbEn = Regex.IsMatch(icerik, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$");
-            bool notify0 = Regex.IsMatch(icerik, @"(?m)^\s*persist\.adb\.notify\s*=\s*0\s*$");
+            bool secure0 = Regex.IsMatch(propIcerik, @"(?m)^\s*ro\.adb\.secure\s*=\s*0\s*$");
+            bool adbEn = Regex.IsMatch(propIcerik, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$");
+            bool notify0 = Regex.IsMatch(propIcerik, @"(?m)^\s*persist\.adb\.notify\s*=\s*0\s*$");
             Log("build.prop ADB ayarları: ro.adb.secure=0 [" + (secure0 ? "VAR" : "YOK") + "] · persist.service.adb.enable=1 [" + (adbEn ? "VAR" : "YOK") + "] · persist.adb.notify=0 [" + (notify0 ? "VAR" : "YOK") + "]");
         }
-        Log("Öneri: PC anahtarı + ro.adb.secure=0 yeterli; settings.db için önce 'Veriyi şifre aç'.");
+        Log("Öneri: PC anahtarı + system build.prop'ta ro.adb.secure=0 yeterli (vendor EROFS olsa bile system prop'u vendor'u ezer); settings.db için önce 'Veriyi şifre aç'.");
         Log("=== ADB DURUMU BİTTİ ===");
         Toast("ADB yetki durumu LOG'da.", Tema.Vurgu);
     }
@@ -4443,9 +4461,17 @@ partial class MainForm
         else
         {
             cikti = "";
-            Log("[BİLGİ] TWRP'de settings.db görünmüyor (/data FBE şifreli) ve çalışan 'settings' aracı yok.");
-            Log("[BİLGİ] Bu adım atlanabilir: cihaz 'unauthorized' görüyorsa adbd zaten çalışıyor, yani adb_enabled=1.");
-            Log("[BİLGİ] settings.db'yi değiştirmek için önce 'Veriyi şifre aç' (TWRP decrypt) çalıştırın.");
+            if (db != null)
+            {
+                Log("[BİLGİ] settings.db bulundu (" + db + ") ve yedeklendi; ancak TWRP'de sqlite3/settings aracı yok, adb_enabled değiştirilemedi.");
+                Log("[BİLGİ] Bu adım atlanabilir: cihaz 'unauthorized' görüyorsa adbd zaten çalışıyor, yani adb_enabled=1.");
+            }
+            else
+            {
+                Log("[BİLGİ] TWRP'de settings.db görünmüyor (/data FBE şifreli) ve çalışan 'settings' aracı yok.");
+                Log("[BİLGİ] Bu adım atlanabilir: cihaz 'unauthorized' görüyorsa adbd zaten çalışıyor, yani adb_enabled=1.");
+                Log("[BİLGİ] settings.db'yi değiştirmek için önce 'Veriyi şifre aç' (TWRP decrypt) çalıştırın.");
+            }
         }
         string sonuc = (db != null && sqlite) ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
         bool ok;

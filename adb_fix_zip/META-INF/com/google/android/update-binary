@@ -1,0 +1,67 @@
+#!/sbin/sh
+OUTFD=$2
+ZIP=$3
+
+ui_print() {
+  echo "ui_print $1" >&$OUTFD
+  echo "ui_print" >&$OUTFD
+}
+
+ui_print "--- GSMTuner ADB Fix ---"
+
+# Bolumleri bagla
+mount /system_root 2>/dev/null
+mount /vendor 2>/dev/null
+mount /data 2>/dev/null
+
+# 1) system build.prop
+BP=/system_root/system/build.prop
+if [ -f "$BP" ]; then
+  mount -o rw,remount /system_root 2>/dev/null
+  if grep -q "^ro.adb.secure=" "$BP"; then
+    sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/' "$BP"
+  else
+    echo "ro.adb.secure=0" >> "$BP"
+  fi
+  if ! grep -q "^persist.service.adb.enable=" "$BP"; then
+    echo "persist.service.adb.enable=1" >> "$BP"
+  fi
+  if ! grep -q "^persist.adb.notify=" "$BP"; then
+    echo "persist.adb.notify=0" >> "$BP"
+  fi
+  ui_print "system/build.prop: ro.adb.secure=0 yazildi"
+else
+  ui_print "UYARI: /system_root/system/build.prop bulunamadi"
+fi
+
+# 2) vendor build.prop
+VP=/vendor/build.prop
+if [ -f "$VP" ]; then
+  mount -o rw,remount /vendor 2>/dev/null
+  if touch /vendor/.gsmtuner_rw 2>/dev/null; then
+    rm -f /vendor/.gsmtuner_rw
+    if grep -q "^ro.adb.secure=" "$VP"; then
+      sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/' "$VP"
+    else
+      echo "ro.adb.secure=0" >> "$VP"
+    fi
+    ui_print "vendor/build.prop: ro.adb.secure=0 yazildi"
+  else
+    ui_print "UYARI: vendor read-only! TWRP'de Mount > Vendor acin"
+  fi
+fi
+
+# 3) PC adb anahtari
+mkdir -p /data/misc/adb 2>/dev/null
+if unzip -p "$ZIP" adbkey.pub > /data/misc/adb/adb_keys 2>/dev/null && [ -s /data/misc/adb/adb_keys ]; then
+  chown 2000:2000 /data/misc/adb /data/misc/adb/adb_keys 2>/dev/null
+  chmod 755 /data/misc/adb 2>/dev/null
+  chmod 644 /data/misc/adb/adb_keys 2>/dev/null
+  chcon u:object_r:adb_keys_file:s0 /data/misc/adb /data/misc/adb/adb_keys 2>/dev/null
+  ui_print "PC anahtari /data/misc/adb/adb_keys'e eklendi"
+else
+  ui_print "UYARI: adbkey.pub zip icinden cikarilamadi"
+fi
+
+sync
+ui_print "--- Tamamlandi. Cihazi yeniden baslatin. ---"
