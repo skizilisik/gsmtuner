@@ -3629,13 +3629,13 @@ partial class MainForm
             pnl.Controls.Add(b);
         };
         aButon(a1, "ADB Durumunu Kontrol Et", delegate { TwrpAdbDurum(); }, false);
-        aButon(a1, "PC Anahtarını Ekle (Önerilen)", delegate { TwrpAdbAnahtarEkle(); }, true);
-        aButon(a1, "ADB Aç (settings.db)", delegate { TwrpAdbSettingsAc(); }, false);
+        aButon(a1, "Vendor + System Prop Aç (Samsung)", delegate { TwrpAdbSecureProp(); }, true);
+        aButon(a1, "PC Anahtarını Ekle", delegate { TwrpAdbAnahtarEkle(); }, false);
         aButon(a2, "TEK TIK: ADB Yetkisini Tamir Et", delegate
         {
             Log("=== TEK TIK ADB YETKİ TAMİRİ ===");
+            TwrpAdbSecureProp();
             TwrpAdbAnahtarEkle();
-            TwrpAdbBuildProp();
             TwrpAdbSettingsAc();
             Log("=== TAMİR BİTTİ · şimdi Restart > Sistem ===");
             Toast("ADB yetkisi tamir edildi · şimdi Sistem'e restart edin.", Tema.Basari);
@@ -4097,6 +4097,80 @@ partial class MainForm
         finally { Cursor = Cursors.Default; }
     }
 
+    // Samsung OneUI'da ro.adb.secure=1 genelde /vendor/build.prop veya /vendor/default.prop'da
+    // tanimlidir ve /system/build.prop'u ezer. Tum prop dosyalarindaki degeri 0 yapariz.
+    void TwrpAdbSecureProp()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show("Sistem ve vendor prop dosyalarında ro.adb.secure=0 ayarlanacak.\n\n" +
+                            "Bu, dokunmatik kullanmadan sistem açılışında ADB yetkisini zorlar (RSA onayı kapanır).\n" +
+                            "Her dosya değiştirilmeden önce /sdcard/GSMTuner ve PC'ye yedeklenir.\n\nDevam edilsin mi?",
+                            "Kalıcı ADB Yetkisi", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            TwrpAdbShell("twrp mount system 2>/dev/null; twrp mount vendor 2>/dev/null; "
+                       + "mount -o remount,rw /system_root 2>/dev/null; mount -o remount,rw /system_root/vendor 2>/dev/null; "
+                       + "mount -o remount,rw /vendor 2>/dev/null", 12000);
+            string[] aday = {
+                "/vendor/default.prop", "/vendor/build.prop",
+                "/system_root/vendor/default.prop", "/system_root/vendor/build.prop",
+                "/system_root/system/build.prop", "/system/build.prop",
+                "/system_root/product/build.prop", "/system_root/system/product/build.prop",
+                "/system_root/odm/build.prop"
+            };
+            var bulunan = new List<string>();
+            foreach (var p in aday)
+            {
+                string l = TwrpAdbShell("ls -l " + p + " 2>/dev/null", 5000);
+                if (!bulunan.Contains(p) && l.Contains("prop") && !l.StartsWith("ls:")) bulunan.Add(p);
+            }
+            Log("Prop dosyaları: " + (bulunan.Count > 0 ? string.Join(", ", bulunan.ToArray()) : "(yok)"));
+            string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string pcKlasor = Path.Combine(KOK, "backup", "twrp_buildprop");
+            Directory.CreateDirectory(pcKlasor);
+            int degistirilen = 0, eklenen = 0;
+            foreach (var p in bulunan)
+            {
+                string ic = TwrpAdbShell("cat " + p + " 2>/dev/null", 8000);
+                var satirlar = ic.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                                 .Where(x => Regex.IsMatch(x.Trim(), @"^\s*ro\.adb\.secure\s*=")).ToList();
+                if (satirlar.Count == 0 && !p.EndsWith("build.prop")) continue;
+                if (satirlar.Count > 0 && satirlar.All(x => Regex.IsMatch(x, @"^\s*ro\.adb\.secure\s*=\s*0\s*$"))) continue;
+                // yedek (cihaz + PC)
+                string yedek = "/sdcard/GSMTuner/" + p.Replace('/', '_').TrimStart('_') + "_" + ts + ".bak";
+                TwrpAdbShell("mkdir -p /sdcard/GSMTuner && cp " + p + " " + yedek, 8000);
+                RunAdbSure(12000, "-s", secilen.Serial, "pull", yedek, Path.Combine(pcKlasor, Path.GetFileName(yedek)));
+                Log("Yedek: " + yedek);
+                string c;
+                if (satirlar.Count > 0)
+                {
+                    // mevcut ro.adb.secure=1 satirini 0 yap
+                    c = TwrpAdbShell("sed -i 's/^\\s*ro\\.adb\\.secure\\s*=.*/ro.adb.secure=0/' " + p + " && sync", 10000);
+                    degistirilen++;
+                }
+                else
+                {
+                    c = TwrpAdbShell("printf '\\nro.adb.secure=0\\npersist.service.adb.enable=1\\npersist.adb.notify=0\\n' >> " + p + " && sync", 10000);
+                    eklenen++;
+                }
+                Log((c.Length > 0 ? "[HATA] " : "[TAMAM] ") + p + " -> ro.adb.secure=0");
+            }
+            // dogrulama
+            foreach (var p in bulunan)
+            {
+                string ic = TwrpAdbShell("cat " + p + " 2>/dev/null", 8000);
+                string deger = Regex.Match(ic, @"(?m)^\s*ro\.adb\.secure\s*=\s*(\S+)").Groups[1].Value;
+                if (deger.Length > 0) Log("[DOĞRULAMA] " + p + " : ro.adb.secure=" + deger);
+            }
+            TwrpAdbShell("mount -o remount,ro /vendor 2>/dev/null; mount -o remount,ro /system_root/vendor 2>/dev/null; mount -o remount,ro /system_root 2>/dev/null", 8000);
+            Log("Prop tamiri: " + degistirilen + " dosyada düzeltildi, " + eklenen + " dosyaya eklendi.");
+            Log("[NOT] Bu TWRP 'No Crypto Support' verdiği için /data/misc/adb/adb_keys yazımı FBE'de sistem açılışında geçerli olmayabilir; asıl çözüm ro.adb.secure=0 prop ayarıdır.");
+            Toast(degistirilen + eklenen > 0 ? "Prop ayarları yazıldı · Restart > Sistem." : "Tüm prop dosyalarında zaten ro.adb.secure=0.", Tema.Basari);
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
     void TwrpYetkisizTani()
     {
         Log("=== YETKİSİZ CİHAZ TANILAMA ===");
@@ -4116,8 +4190,9 @@ partial class MainForm
                 + " · persist.service.adb.enable=1=" + (Regex.IsMatch(ic, @"(?m)^\s*persist\.service\.adb\.enable\s*=\s*1\s*$") ? "VAR" : "YOK"));
         }
         Log("Yorum: Anahtar birebir aynı, izinler shell:shell 0644 ve SELinux adb_keys_file ise TWRP bu PC'yi tanır.");
-        Log("Sistem açılınca yine 'unauthorized' oluyorsa: telefonun sistem açılışında /data FBE kilitli olabilir.");
-        Log("Çözüm adımı: TWRP > 'Veriyi şifre aç' (ekran parolasıyla) → 'TEK TIK: ADB Yetkisini Tamir Et' → Restart > Sistem.");
+        Log("TWRP kripto desteği: " + TwrpAdbShell("twrp decrypt 2>&1 | head -n 2", 6000).Replace("\n", " | "));
+        Log("Sistem açılınca yine 'unauthorized' oluyorsa: bu TWRP FBE/şifre çözme desteklemediği için /data/misc/adb/adb_keys sistem açılışında okunmayabilir.");
+        Log("Çözüm: 'Vendor + System Prop Aç (Samsung)' ile /vendor/build.prop içinde ro.adb.secure=0 zorla → Restart > Sistem.");
         Log("=== TANILAMA BİTTİ ===");
         Toast("Yetkisiz cihaz tanılama LOG'da.", Tema.Vurgu);
     }
