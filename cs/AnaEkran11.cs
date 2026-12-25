@@ -80,69 +80,6 @@ class RecoveryGirdi
     public string Kod;
 }
 
-// scrcpy telefon secim penceresi: ok tuslari ile gezin, tek tikla sec, Enter ile baslatma
-class ScrcpyTelefonSecimForm : Form
-{
-    List<GuiCihaz> cihazlar;
-    ListBox lst;
-    public event Action<GuiCihaz> SecildI;
-
-    public ScrcpyTelefonSecimForm(List<GuiCihaz> cihazlar)
-    {
-        this.cihazlar = cihazlar;
-        Text = "Telefon Secimi - scrcpy";
-        Width = 640;
-        Height = 420;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        KeyPreview = true;
-        Kur();
-    }
-
-    void Kur()
-    {
-        var ustPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(8) };
-        var lbAcik = new Label { Text = "Ok tuslari ile gezin - secilmis telefona yansitilir. (Tek tikla da secim yapar, Enter ile baslatir.)", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(8, 6) };
-        ustPanel.Controls.Add(lbAcik);
-
-        lst = new ListBox { Dock = DockStyle.Fill, SelectionMode = SelectionMode.One, IntegralHeight = false, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
-        lst.KeyDown += delegate(object s, KeyEventArgs e)
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            int idx = lst.SelectedIndex;
-            if (idx < 0 && lst.Items.Count > 0) idx = 0;
-            if (idx >= 0 && idx < lst.Items.Count)
-            {
-                if (SecildI != null) SecildI(cihazlar[idx]);
-            }
-            Close();
-        };
-        foreach (var c in cihazlar) lst.Items.Add(Metin(c));
-        if (lst.Items.Count > 0) lst.SelectedIndex = 0;
-        Controls.Add(lst);
-        Controls.Add(ustPanel);
-        this.Cursor = System.Windows.Input.Cursors.None;
-        lst.Cursor = System.Windows.Input.Cursors.None;
-        ActiveControl = lst;
-    }
-
-    string Metin(GuiCihaz c)
-    {
-        var par = new List<string>();
-        par.Add("[" + (c.Tur ?? "USB") + "]");
-        par.Add(c.Serial ?? "-");
-        if (!string.IsNullOrEmpty(c.Model)) par.Add("Model: " + c.Model);
-        if (!string.IsNullOrEmpty(c.Device)) par.Add("Device: " + c.Device);
-        if (!string.IsNullOrEmpty(c.Sn)) par.Add("Sn: " + c.Sn);
-        par.Add("Durum: " + (string.IsNullOrEmpty(c.AdbDurum) ? "device" : c.AdbDurum));
-        if (!string.IsNullOrEmpty(c.Ip)) par.Add(c.Ip + ":" + c.Port.ToString());
-        return string.Join("   ", par);
-    }
-}
-
 // GSMTuner 1.1 - yeni arayuz (MainForm'un partial parcasi)
 partial class MainForm
 {
@@ -3822,7 +3759,10 @@ partial class MainForm
             {
                 string t = s.Trim();
                 if (t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
-                    || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0)
+                    || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                    || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                    || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                    || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0)
                     Log("[TWRP HATA] " + t);
                 else
                     Log("[TWRP] " + t);
@@ -3886,14 +3826,20 @@ partial class MainForm
                         twrpTuşNotu = t;
                 }
                 p.WaitForExit(300000);
+                if (p.ExitCode != 0) hata = true;
                 string err = "";
                 try { err = tErr.Result ?? ""; } catch { }
                 foreach (var s in err.Replace("\r", "").Split('\n'))
                 {
                     string t = s.Trim();
                     if (t.Length == 0) continue;
-                    hata = true;
-                    Log("[HATA] [" + etiket + "] " + t);
+                    bool eh = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                          || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (eh) { hata = true; Log("[HATA] [" + etiket + "] " + t); }
+                    else Log("[" + etiket + "] " + t);
                 }
                 return !hata;
             }
@@ -4026,7 +3972,9 @@ partial class MainForm
                             if (t.Length == 0) continue;
                             bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
                                   || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
-                                  || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0;
+                                  || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                                  || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                                  || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
                             if (h) flashHata = true;
                             Log((h ? "[HATA] " : "[TWRP FLASH] ") + t);
                             if (t.IndexOf("press ", StringComparison.OrdinalIgnoreCase) >= 0
@@ -4046,10 +3994,21 @@ partial class MainForm
                             }
                         }
                         p.WaitForExit(300000);
+                        if (p.ExitCode != 0) flashHata = true;
                         string err = "";
                         try { err = tErr.Result ?? ""; } catch { }
                         foreach (var s in err.Replace("\r", "").Split('\n'))
-                            if (s.Trim().Length > 0) { flashHata = true; Log("[HATA] [TWRP FLASH] " + s.Trim()); }
+                            if (s.Trim().Length > 0)
+                            {
+                                string tf = s.Trim();
+                                bool fh = tf.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || tf.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || tf.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || tf.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || tf.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
+                                if (fh) { flashHata = true; Log("[HATA] [TWRP FLASH] " + tf); }
+                                else Log("[TWRP FLASH] " + tf);
+                            }
                         if (flashHata) neden = "TWRP flash komutu hata döndürdü - ayrıntı LOG'da.";
                     }
                     TwrpRecoveryLogOku(80);
@@ -4150,7 +4109,7 @@ partial class MainForm
             {
                 string t = (s ?? "").Trim();
                 if (t.Length == 0) continue;
-                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (h) ok = false;
                 Log((h ? "[HATA] " : "") + "sideload: " + t);
             }
@@ -4217,7 +4176,8 @@ partial class MainForm
                     c = TwrpAdbShell("printf '\\nro.adb.secure=0\\npersist.service.adb.enable=1\\npersist.adb.notify=0\\n' >> " + p + " && sync", 10000);
                     eklenen++;
                 }
-                Log((c.Length > 0 ? "[HATA] " : "[TAMAM] ") + p + " -> ro.adb.secure=0");
+                bool cHata = c.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || c.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
+                Log((cHata ? "[HATA] " : "[TAMAM] ") + p + " -> ro.adb.secure=0");
             }
             // dogrulama
             foreach (var p in bulunan)
@@ -4476,7 +4436,10 @@ partial class MainForm
             Log("[BİLGİ] settings.db'yi değiştirmek için önce 'Veriyi şifre aç' (TWRP decrypt) çalıştırın.");
         }
         string sonuc = (db != null && sqlite) ? TwrpAdbShell("sqlite3 " + db + " \"select value from global where name='adb_enabled';\"", 6000) : "";
-        bool ok = sonuc == "1" || (db == null && !settingsVar);
+        bool ok;
+        if (db != null && sqlite) ok = sonuc == "1";
+        else if (settingsVar) ok = !(cikti.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || cikti.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0);
+        else ok = true; // atlandi / atlanabilir
         if (db == null && !settingsVar) Toast("settings.db FBE kilitli - anahtar + build.prop yöntemi yeterli.", Tema.Uyari);
         Log((ok ? "[TAMAM] " : "[HATA] ") + "adb_enabled=1 (" + (db != null && sqlite ? "sqlite3" : (settingsVar ? "settings" : "atlandı")) + "): " + (cikti.Length > 0 ? cikti : "ok") + (sonuc.Length > 0 ? " · okunan=" + sonuc : ""));
         Toast(ok ? "ADB açıldı (yedek alındı)." : "ADB açılamadı - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
@@ -4602,7 +4565,7 @@ partial class MainForm
             {
                 string t = (s ?? "").Trim();
                 if (t.Length == 0) continue;
-                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (h) hata = true;
                 Log((h ? "[HATA] " : "") + "push: " + t);
             }
@@ -4613,7 +4576,7 @@ partial class MainForm
                 {
                     string t = (s ?? "").Trim();
                     if (t.Length == 0) continue;
-                    bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0;
                     if (h) hata = true;
                     Log((h ? "[HATA] " : "") + "dd: " + t);
                 }
@@ -6184,25 +6147,12 @@ partial class MainForm
 
     void ScrcpyCalistir()
     {
-        AcScrcpyTelefonSecimi();
-    }
-
-    void AcScrcpyTelefonSecimi()
-    {
-        CihazlariYenile();
-        if (cihazlar == null || cihazlar.Count == 0)
-        {
-            Toast("Bağlı cihaz bulunamadı.", Tema.Uyari);
-            return;
-        }
-        var f = new ScrcpyTelefonSecimForm(cihazlar);
-        f.SecildI += delegate(GuiCihaz c) { BaslatScrcpy(c); };
-        f.ShowDialog(this);
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        BaslatScrcpy(secilen);
     }
 
     void BaslatScrcpy(GuiCihaz c)
     {
-        if (secilen == null) secilen = c;
         string exe = ScrcpyExe();
         if (exe == null)
         {
@@ -8015,4 +7965,5 @@ partial class MainForm
         f.CancelButton = kapat;
         f.ShowDialog(this);
     }
-}
+}
+
