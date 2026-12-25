@@ -3831,9 +3831,10 @@ partial class MainForm
         if (string.IsNullOrEmpty(bolum)) { Toast("Hedef bölüm seçin.", Tema.Uyari); return; }
         long boyut = new FileInfo(imaj).Length;
         if (MessageBox.Show("dd ile yazılacak:\n\nBölüm: " + bolum + "\nDosya: " + Path.GetFileName(imaj) + " (" + (boyut / 1024 / 1024) + " MB)\n\nYanlış bölüm yazmak cihazı tuğlayabilir. Devam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        var lnk = RunAdb("-s", secilen.Serial, "shell", "readlink -f /dev/block/by-name/" + bolum);
-        string hedef = lnk.FirstOrDefault(x => x.Trim().StartsWith("/dev/block/"));
-        if (hedef == null) { Toast("Bölüm bulunamadı: " + bolum, Tema.Hata); Log("[HATA] TWRP dd: bölüm yok: " + bolum); return; }
+        string hedef = BolumYolu(bolum);
+        var kontrol = RunAdbSure(6000, "-s", secilen.Serial, "shell", "ls -l " + hedef + " 2>/dev/null");
+        if (!kontrol.Any(x => x.Trim().StartsWith("-") || x.Trim().StartsWith("b") || x.Trim().Contains(hedef)))
+        { Toast("Bölüm bulunamadı: " + bolum, Tema.Hata); Log("[HATA] TWRP dd: bölüm yok: " + bolum + " (" + hedef + ")"); return; }
         Cursor = Cursors.WaitCursor;
         string gecici = null;
         try
@@ -5898,6 +5899,29 @@ partial class MainForm
         return id == "0" ? cmd : "su -c '" + cmd + "'";
     }
 
+    // Bolumun gercek blok yolunu bul (farkli cihazlarda by-name farkli dizinde olabilir)
+    string BolumYolu(string bolum)
+    {
+        string[] aday = {
+            "/dev/block/by-name/" + bolum,
+            "/dev/block/bootdevice/by-name/" + bolum,
+            "/dev/block/mapper/" + bolum
+        };
+        var platform = RunAdbSure(6000, "-s", secilen.Serial, "shell", "ls -d /dev/block/platform/*/by-name 2>/dev/null");
+        foreach (var p in platform)
+        {
+            string d = (p ?? "").Trim();
+            if (d.StartsWith("/dev/block/")) aday = aday.Concat(new[] { d + "/" + bolum }).ToArray();
+        }
+        foreach (var yol in aday)
+        {
+            var r = RunAdbSure(6000, "-s", secilen.Serial, "shell", "readlink -f " + yol + " 2>/dev/null");
+            string t = r.FirstOrDefault(x => x.Trim().StartsWith("/dev/block/"));
+            if (t != null) return t.Trim();
+        }
+        return "/dev/block/by-name/" + bolum;
+    }
+
     // Bolumu PC'ye akit (adb exec-out) - cihazda ara dosya gerekmez, yuzde ekranda gosterilir
     bool BolumOku(string bolum, string hedef)
     {
@@ -5906,9 +5930,10 @@ partial class MainForm
         {
             long beklenen;
             bolumBoyutlari.TryGetValue(bolum, out beklenen);
+            string blokYolu = BolumYolu(bolum);
             var psi = new ProcessStartInfo("adb");
             // dd istatistik satirini stdout'a yazabilir; cat temiz veri verir
-            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("cat /dev/block/by-name/" + bolum) + "\"";
+            psi.Arguments = "-s \"" + secilen.Serial + "\" exec-out \"" + SuKomut("cat " + blokYolu) + "\"";
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true;
@@ -5943,7 +5968,7 @@ partial class MainForm
         try
         {
             var psi = new ProcessStartInfo("adb");
-            psi.Arguments = "-s \"" + secilen.Serial + "\" shell \"" + SuKomut("cat > /dev/block/by-name/" + bolum) + "\"";
+            psi.Arguments = "-s \"" + secilen.Serial + "\" shell \"" + SuKomut("cat > " + BolumYolu(bolum)) + "\"";
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.RedirectStandardInput = true;
