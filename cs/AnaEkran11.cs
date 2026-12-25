@@ -4111,7 +4111,7 @@ partial class MainForm
                 if (t.Length == 0) continue;
                 bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (h) ok = false;
-                Log((h ? "[HATA] " : "") + "sideload: " + t);
+                Log((!h ? "[TAMAM] " : "[HATA] ") + "sideload: " + t);
             }
             Log(ok ? "[TAMAM] ADB sideload bitti." : "[HATA] ADB sideload hata verdi.");
             Toast(ok ? "Sideload tamam." : "Sideload hatası - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
@@ -4402,7 +4402,6 @@ partial class MainForm
     // settings.db icinde adb_enabled=1 yapar (ROM developer options sifirlasa da acik kalir)
     void TwrpAdbSettingsAc()
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         // once system'i bagla: TWRP'de settings/sqlite3 binary'si /system_altinda olabilir
         TwrpAdbShell("twrp mount system 2>/dev/null; twrp mount data 2>/dev/null; mount -o remount,rw /system_root 2>/dev/null", 10000);
         string db = TwrpSettingsDbYolu();
@@ -4510,7 +4509,6 @@ partial class MainForm
 
     void TwrpAdbBuildPropGeriYukle()
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         var ofd = new OpenFileDialog { Filter = "build.prop yedeği|*.bak|Tüm dosyalar|*.*", Title = "Geri yüklenecek build.prop yedeğini seçin", InitialDirectory = Path.Combine(KOK, "backup", "twrp_buildprop") };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         if (MessageBox.Show("Seçilen yedek /system/build.prop üzerine yazılacak.\n\n" + Path.GetFileName(ofd.FileName) + "\n\nDevam edilsin mi?", "Geri Yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
@@ -4534,7 +4532,6 @@ partial class MainForm
     // once onay, sonra /sdcard'a push, sonra dd, sonra sil + dogrulama
     void TwrpDdYaz(string imaj, string bolum)
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (string.IsNullOrEmpty(imaj) || !File.Exists(imaj)) { Toast("Önce imaj seçin.", Tema.Uyari); return; }
         if (string.IsNullOrEmpty(bolum)) { Toast("Hedef bölüm seçin.", Tema.Uyari); return; }
         long boyut = new FileInfo(imaj).Length;
@@ -6108,7 +6105,6 @@ partial class MainForm
 
     void EkranGoruntusu()
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         string klasor = Path.Combine(KOK, "screenshots");
         Directory.CreateDirectory(klasor);
         string dosya = Path.Combine(klasor, "ekran_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
@@ -6147,8 +6143,7 @@ partial class MainForm
 
     void ScrcpyCalistir()
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        BaslatScrcpy(secilen);
+        BaslatScrcpy(secilen);
     }
 
     void BaslatScrcpy(GuiCihaz c)
@@ -6251,7 +6246,6 @@ partial class MainForm
     int DosyaListele()
     {
         if (lvDosyalar == null) return 0;
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return 0; }
         if (txtDosyaYol != null) txtDosyaYol.Text = dosyaYol;
         Cursor = Cursors.WaitCursor;
         try
