@@ -80,6 +80,69 @@ class RecoveryGirdi
     public string Kod;
 }
 
+// scrcpy telefon secim penceresi: ok tuslari ile gezin, tek tikla sec, Enter ile baslatma
+class ScrcpyTelefonSecimForm : Form
+{
+    List<GuiCihaz> cihazlar;
+    ListBox lst;
+    public event Action<GuiCihaz> SecildI;
+
+    public ScrcpyTelefonSecimForm(List<GuiCihaz> cihazlar)
+    {
+        this.cihazlar = cihazlar;
+        Text = "Telefon Secimi - scrcpy";
+        Width = 640;
+        Height = 420;
+        StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        KeyPreview = true;
+        Kur();
+    }
+
+    void Kur()
+    {
+        var ustPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(8) };
+        var lbAcik = new Label { Text = "Ok tuslari ile gezin - secilmis telefona yansitilir. (Tek tikla da secim yapar, Enter ile baslatir.)", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(8, 6) };
+        ustPanel.Controls.Add(lbAcik);
+
+        lst = new ListBox { Dock = DockStyle.Fill, SelectionMode = SelectionMode.One, IntegralHeight = false, BorderStyle = BorderStyle.None, Font = Tema.FontGovde };
+        lst.KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            int idx = lst.SelectedIndex;
+            if (idx < 0 && lst.Items.Count > 0) idx = 0;
+            if (idx >= 0 && idx < lst.Items.Count)
+            {
+                if (SecildI != null) SecildI(cihazlar[idx]);
+            }
+            Close();
+        };
+        foreach (var c in cihazlar) lst.Items.Add(Metin(c));
+        if (lst.Items.Count > 0) lst.SelectedIndex = 0;
+        Controls.Add(lst);
+        Controls.Add(ustPanel);
+        this.Cursor = System.Windows.Input.Cursors.None;
+        lst.Cursor = System.Windows.Input.Cursors.None;
+        ActiveControl = lst;
+    }
+
+    string Metin(GuiCihaz c)
+    {
+        var par = new List<string>();
+        par.Add("[" + (c.Tur ?? "USB") + "]");
+        par.Add(c.Serial ?? "-");
+        if (!string.IsNullOrEmpty(c.Model)) par.Add("Model: " + c.Model);
+        if (!string.IsNullOrEmpty(c.Device)) par.Add("Device: " + c.Device);
+        if (!string.IsNullOrEmpty(c.Sn)) par.Add("Sn: " + c.Sn);
+        par.Add("Durum: " + (string.IsNullOrEmpty(c.AdbDurum) ? "device" : c.AdbDurum));
+        if (!string.IsNullOrEmpty(c.Ip)) par.Add(c.Ip + ":" + c.Port.ToString());
+        return string.Join("   ", par);
+    }
+}
+
 // GSMTuner 1.1 - yeni arayuz (MainForm'un partial parcasi)
 partial class MainForm
 {
@@ -930,14 +993,14 @@ partial class MainForm
         var lYansitBas = new Label { Text = "Ekranı Yansıt (scrcpy)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(52, 10), BackColor = Color.Transparent };
         var lYansitAck = new Label { Text = "Telefon ekranını bilgisayarda göster ve kontrol et.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(52, 33), Tag = "alt", BackColor = Color.Transparent };
         var yansitSag = new Panel { Dock = DockStyle.Right, Width = 132, Padding = new Padding(0, 12, 16, 8) };
-        btnYansit = new VurguButon { Text = "Başlat", Dock = DockStyle.Fill, Enabled = false };
+        btnYansit = new VurguButon { Text = "Başlat", Dock = DockStyle.Fill };
         btnYansit.Click += delegate { ScrcpyCalistir(); };
         yansitSag.Controls.Add(btnYansit);
         yansitKart.Controls.Add(yansitSag);
         yansitKart.Controls.Add(lYansitIkon);
         yansitKart.Controls.Add(lYansitBas);
         yansitKart.Controls.Add(lYansitAck);
-        Action yansitTikla = delegate { if (btnYansit.Enabled) ScrcpyCalistir(); };
+        Action yansitTikla = delegate { ScrcpyCalistir(); };
         yansitKart.Click += delegate { yansitTikla(); };
         lYansitIkon.Click += delegate { yansitTikla(); };
         lYansitBas.Click += delegate { yansitTikla(); };
@@ -1289,7 +1352,7 @@ partial class MainForm
     void YansitDurum(bool aktif)
     {
         if (btnYansit == null) return;
-        btnYansit.Enabled = aktif;
+        btnYansit.Enabled = true;
         btnYansit.BackColor = aktif ? Tema.Vurgu : Tema.Yuzey2;
         btnYansit.ForeColor = aktif ? Color.White : Tema.AltMetin;
     }
@@ -5136,7 +5199,7 @@ partial class MainForm
     {
         if (!string.IsNullOrEmpty(odinOnbellek) && File.Exists(odinOnbellek)) return odinOnbellek;
         var adaylar = new List<string>();
-        foreach (var k in new string[] { @"D:\S8", Path.GetDirectoryName(KOK), KOK })
+        foreach (var k in new string[] { @"D:\1GSMTuner", @"D:\S8", Path.GetDirectoryName(KOK), KOK })
         {
             if (string.IsNullOrEmpty(k) || !Directory.Exists(k)) continue;
             try { adaylar.AddRange(Directory.GetFiles(k, "Odin*.exe", SearchOption.AllDirectories)); } catch { }
@@ -6108,10 +6171,11 @@ partial class MainForm
 
     string ScrcpyExe()
     {
-        string kok = Path.Combine(KOK, "apks", "scrcpy");
-        if (Directory.Exists(kok))
+        string[] yerler = new string[] { Path.Combine(KOK, "apks", "scrcpy"), @"D:\1GSMTuner\apks\scrcpy\scrcpy-win64-v5.0.1" };
+        foreach (var k in yerler)
         {
-            var bul = Directory.GetFiles(kok, "scrcpy.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (!Directory.Exists(k)) continue;
+            var bul = Directory.GetFiles(k, "scrcpy.exe", SearchOption.AllDirectories).FirstOrDefault();
             if (bul != null) return bul;
         }
         string c;
@@ -6120,7 +6184,25 @@ partial class MainForm
 
     void ScrcpyCalistir()
     {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        AcScrcpyTelefonSecimi();
+    }
+
+    void AcScrcpyTelefonSecimi()
+    {
+        CihazlariYenile();
+        if (cihazlar == null || cihazlar.Count == 0)
+        {
+            Toast("Bağlı cihaz bulunamadı.", Tema.Uyari);
+            return;
+        }
+        var f = new ScrcpyTelefonSecimForm(cihazlar);
+        f.SecildI += delegate(GuiCihaz c) { BaslatScrcpy(c); };
+        f.ShowDialog(this);
+    }
+
+    void BaslatScrcpy(GuiCihaz c)
+    {
+        if (secilen == null) secilen = c;
         string exe = ScrcpyExe();
         if (exe == null)
         {
@@ -6129,11 +6211,11 @@ partial class MainForm
         }
         try
         {
-            var psi = new ProcessStartInfo(exe, "-s \"" + secilen.Serial + "\"");
+            var psi = new ProcessStartInfo(exe, "-s \"" + c.Serial + "\"");
             psi.UseShellExecute = false;
             if (exe != "scrcpy") psi.WorkingDirectory = Path.GetDirectoryName(exe);
             Process.Start(psi);
-            Log("scrcpy başlatıldı: " + secilen.Serial + "  (" + exe + ")");
+            Log("scrcpy başlatıldı: " + c.Serial + "  (" + exe + ")");
         }
         catch (Exception ex) { Toast("scrcpy çalıştırılamadı: " + ex.Message, Tema.Hata); }
     }
