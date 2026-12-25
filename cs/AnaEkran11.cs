@@ -309,6 +309,7 @@ partial class MainForm
         MenuEkle(menu, "cihazlar", "Cihazlar");
         MenuEkle(menu, "paketler", "Paketler");
         MenuEkle(menu, "araclar", "Araçlar");
+        MenuEkle(menu, "twrp", "TWRP");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
@@ -557,6 +558,7 @@ partial class MainForm
         if (ad == "cihazlar") { CihazKartlariniDoldur(); PanoGuncelle(); }
         if (ad == "apkkutusu") KutuYenile();
         if (ad == "recovery") RecoveryTara(true);
+        if (ad == "twrp") { TwrpDurumGuncelle(); TwrpBolumListele(); }
         if (ad == "bootloader") BootDurumOku();
         if (ad == "bolumler") BolumleriYukle();
         if (ad == "dosyalar") DosyaBaslat();
@@ -1385,7 +1387,6 @@ partial class MainForm
         AracKarti(akis, Tema.IkonDosya, "TWRP: Yedekle", "TWRP nandroid yedeğini bulup PC'ye çeker (TWRP modu gerekir).", delegate { KurtarmaYedekle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Cache temizle", "Recovery modunda /cache içeriğini siler.", delegate { KurtarmaCacheTemizle(); });
         AracKarti(akis, Tema.IkonDosya, "TWRP: Dosya yükle", "ZIP/IMG seçer; IMG ise boot/recovery hedefini sorar, /sdcard/Download'a gönderir.", delegate { KurtarmaDosyaYukle(); });
-        AracKarti(akis, Tema.IkonCihaz, "TWRP: Komutlar", "Rom yükleme, data format, cache temizleme, factory reset, reboot ve terminal komutları.", delegate { EkranSec("twrp"); });
         AracKarti(akis, Tema.IkonPaket, "Uygulamalar (APK)", "Kurulu uygulamalar: APK/veri yedekle, ikonlar, detay, toplu yedek.", delegate { Uygulamalar(); });
         AracKarti(akis, Tema.IkonHesap, "Hesaplar", "Hesap listesi; root ile hesap veritabanını yedekle/geri yükle.", delegate { Hesaplar(); });
         AracKarti(akis, Tema.IkonArac, "Gizli kodlar", "Test/diagnostik kodlarını (ör. *#0*#) telefonun arama ekranına gönderir.", delegate { GizliKodlar(); });
@@ -3399,122 +3400,363 @@ partial class MainForm
     // Ekran/dokunmatik arızalı telefonlar icin TWRP komut seti:
     // rom yukleme, data format, cache temizleme, factory reset,
     // reboot (system/recovery/download/fastboot) ve terminal.
+    Label lblTwrpDurum;
+    CheckedListBox clbTwrpBolumler;
+    Label lblTwrpBolumBilgi;
+    CheckBox cbTwrpRomReboot;
+    ComboBox cbTwrpRomMod;
+
+    // TWRP: ekran/dokunmatik kullanmadan adb + twrp/root komutlariyla cihaz yonetimi
     void KurTwrpEkrani()
     {
         var p = ekranlar["twrp"];
-        var yer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        yer.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        yer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        p.Controls.Add(yer);
+        var akis = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
+        p.Controls.Add(akis);
 
-        var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
-        kart.Controls.Add(new Label { Text = "Cihaz TWRP'de calisiyorsa ayni komutlar adb shell ile calistirilir.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 12) });
-        kart.Controls.Add(new Label { Text = "Komutlari onay sonrasi log'a yazilir.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 32) });
-        yer.Controls.Add(kart, 0, 0);
+        // 1) Durum karti
+        var durum = new KartPanel { Width = 920, Height = 86, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        durum.Controls.Add(new Label { Text = "TWRP (dokunmatiksiz komut merkezi)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        lblTwrpDurum = new Label { Text = "Cihaz seçilmedi", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 34), Tag = "alt" };
+        durum.Controls.Add(lblTwrpDurum);
+        durum.Controls.Add(new Label { Text = "Tüm komut çıktıları ve hatalar alttaki LOG paneline yazılır. Yazma/wipe işlemleri onay ister.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 56), Tag = "alt" });
+        akis.Controls.Add(durum);
 
-        var alt = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
-        string romSecilen = null;
-        var bRom = new IkincilButon { Text = "ROM Seç", Width = 110, Height = 28 };
-        bRom.Click += delegate
+        // 2) ROM yukleme karti
+        string romYol = null;
+        var romKart = new KartPanel { Width = 920, Height = 104, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        romKart.Controls.Add(new Label { Text = "ROM Yükleme (ZIP / paket)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        var lblRom = new Label { Text = "ROM seçilmedi", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 34), Tag = "alt" };
+        romKart.Controls.Add(lblRom);
+        var romAlt = new FlowLayoutPanel { Left = 12, Top = 58, Width = 890, Height = 36, WrapContents = false };
+        var bRomSec = new IkincilButon { Text = "ROM Seç (.zip)...", Width = 140, Height = 28 };
+        bRomSec.Click += delegate
         {
-            if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-            var ofd = new OpenFileDialog { Filter = "Görsel|*.img|*.zip|Tüm dosyalar|*.*" };
-            ofd.Title = "Yüklenececek ROM (.img/.zip) seçin";
-            if (ofd.ShowDialog() != DialogResult.OK) return;
-            romSecilen = ofd.FileName;
+            var ofd = new OpenFileDialog { Filter = "TWRP ROM / ZIP|*.zip|Tüm dosyalar|*.*", Title = "Yüklenecek ROM ZIP seçin" };
+            if (ofd.ShowDialog(this) != DialogResult.OK) return;
+            romYol = ofd.FileName;
+            lblRom.Text = Path.GetFileName(romYol) + "  (" + (new FileInfo(romYol).Length / 1024 / 1024) + " MB)";
         };
-        var bRomYuk = new IkincilButon { Text = "ROM Yükle", Width = 110, Height = 28 };
-        bRomYuk.Click += delegate
-        {
-            if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-            if (romSecilen == null) { Toast("Önce ROM seçin.", Tema.Uyari); return; }
-            var r = RunAdb("-s", secilen.Serial, "push", romSecilen, "/sdcard/" + Path.GetFileName(romSecilen));
-            foreach (var s in r) Log("ROM push: " + s);
-            var twrp = RunAdb("-s", secilen.Serial, "shell", "twrp install /sdcard/" + Path.GetFileName(romSecilen));
-            foreach (var s in twrp) Log("ROM yuklama: " + s);
-            var durum = twrp.Any(x => x.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
-                                   || x.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
-                                   || x.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0);
-            Log(durum ? "ROM yüklama hatası - log'a hata yazıldı." : "ROM yükleme tamam.");
-            if (durum) Toast("ROM yüklama hatası.", Tema.Hata); else Toast("ROM yüklendi.", Tema.Basari);
-        };
-        var bCache = new IkincilButon { Text = "Cache Temizle", Width = 110, Height = 28 };
-        bCache.Click += delegate { TwrpKomut("twrp wipe cache"); };
-        var bData = new IkincilButon { Text = "Data Formatla", Width = 110, Height = 28 };
-        bData.Click += delegate { TwrpKomut("twrp wipe data"); };
-        var bFactory = new IkincilButon { Text = "Fabrika Sıfırla", Width = 110, Height = 28 };
-        bFactory.Click += delegate { TwrpKomut("twrp factory_reset"); };
-        var bTermin = new IkincilButon { Text = "Terminal", Width = 90, Height = 28 };
-        bTermin.Click += delegate { EkranSec("terminal"); };
-        var bReb = new IkincilButon { Text = "Reboot", Width = 90, Height = 28 };
-        bReb.Click += delegate { YenidenBaslatMenu(); };
-        alt.Controls.Add(bRom);
-        alt.Controls.Add(bRomYuk);
-        alt.Controls.Add(bCache);
-        alt.Controls.Add(bData);
-        alt.Controls.Add(bFactory);
-        alt.Controls.Add(bTermin);
-        alt.Controls.Add(bReb);
-        yer.Controls.Add(alt, 0, 1);
+        var bRomYuk = new VurguButon { Text = "ROM'u Yükle", Width = 120, Height = 28 };
+        bRomYuk.Click += delegate { TwrpRomYukle(romYol); };
+        cbTwrpRomReboot = new CheckBox { Text = "Bittikten sonra restart et:", AutoSize = true, Margin = new Padding(14, 7, 4, 0) };
+        cbTwrpRomMod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Margin = new Padding(0, 3, 0, 0) };
+        cbTwrpRomMod.Items.AddRange(new object[] { "Sistem", "Recovery", "Download", "Fastboot" });
+        cbTwrpRomMod.SelectedIndex = 0;
+        romAlt.Controls.Add(bRomSec);
+        romAlt.Controls.Add(bRomYuk);
+        romAlt.Controls.Add(cbTwrpRomReboot);
+        romAlt.Controls.Add(cbTwrpRomMod);
+        romKart.Controls.Add(romAlt);
+        akis.Controls.Add(romKart);
 
-        var bKomutKopyala = new IkincilButon { Text = "Komutları kopyala", Width = 130, Height = 28 };
-        bKomutKopyala.Click += delegate
+        // 3) dd ile bolum imaji yazma
+        string ddImaj = null;
+        var ddKart = new KartPanel { Width = 920, Height = 104, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        ddKart.Controls.Add(new Label { Text = "Bölüm İmajı Yaz (dd / system, vendor, boot...)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        var lblDd = new Label { Text = "İmaj seçilmedi · sparse imaj otomatik ham'a çevrilir", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 34), Tag = "alt" };
+        ddKart.Controls.Add(lblDd);
+        var ddAlt = new FlowLayoutPanel { Left = 12, Top = 58, Width = 890, Height = 36, WrapContents = false };
+        var bDdSec = new IkincilButon { Text = "İmaj Seç (.img)...", Width = 140, Height = 28 };
+        bDdSec.Click += delegate
+        {
+            var ofd = new OpenFileDialog { Filter = "Bölüm imajı|*.img|Tüm dosyalar|*.*", Title = "Yazılacak bölüm imajını seçin" };
+            if (ofd.ShowDialog(this) != DialogResult.OK) return;
+            ddImaj = ofd.FileName;
+            lblDd.Text = Path.GetFileName(ddImaj) + "  (" + (new FileInfo(ddImaj).Length / 1024 / 1024) + " MB)" + (SparseMi(ddImaj) ? " [sparse]" : "");
+        };
+        var cbDdBolum = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140, Margin = new Padding(0, 4, 6, 0) };
+        cbDdBolum.Items.AddRange(new object[] { "system", "vendor", "boot", "init_boot", "recovery", "dtbo", "vbmeta", "vbmeta_system", "product", "system_ext", "odm", "modem", "efs", "persist", "cache", "userdata" });
+        cbDdBolum.SelectedIndex = 0;
+        var bDdYaz = new VurguButon { Text = "dd ile Yaz", Width = 110, Height = 28 };
+        bDdYaz.Click += delegate { TwrpDdYaz(ddImaj, cbDdBolum.Text); };
+        ddAlt.Controls.Add(bDdSec);
+        ddAlt.Controls.Add(lblDd);
+        ddAlt.Controls.Add(cbDdBolum);
+        ddAlt.Controls.Add(bDdYaz);
+        ddKart.Controls.Add(ddAlt);
+        akis.Controls.Add(ddKart);
+
+        // 4) Bolum yedekleme karti
+        var yedKart = new KartPanel { Width = 920, Height = 210, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        yedKart.Controls.Add(new Label { Text = "Bölüm Yedekleme (dd → PC)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        lblTwrpBolumBilgi = new Label { Text = "Bölüm listesi için 'Yenile'ye basın", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(12, 32), Tag = "alt" };
+        yedKart.Controls.Add(lblTwrpBolumBilgi);
+        clbTwrpBolumler = new CheckedListBox { Left = 12, Top = 56, Width = 890, Height = 108, CheckOnClick = true, BorderStyle = BorderStyle.None, Font = Tema.FontKucuk, MultiColumn = true, ColumnWidth = 180 };
+        yedKart.Controls.Add(clbTwrpBolumler);
+        var yedAlt = new FlowLayoutPanel { Left = 12, Top = 168, Width = 890, Height = 34, WrapContents = false };
+        var bBolumYenile = new IkincilButon { Text = "Bölümleri Yenile", Width = 130, Height = 26 };
+        bBolumYenile.Click += delegate { TwrpBolumListele(); };
+        var bBolumTumu = new IkincilButon { Text = "Tümünü seç", Width = 100, Height = 26 };
+        bBolumTumu.Click += delegate { for (int i = 0; i < clbTwrpBolumler.Items.Count; i++) clbTwrpBolumler.SetItemChecked(i, true); };
+        var bBolumKritik = new IkincilButon { Text = "Kritik seç", Width = 100, Height = 26 };
+        bBolumKritik.Click += delegate
+        {
+            string[] onemli = { "efs", "persist", "modem", "boot", "recovery", "param", "vbmeta", "dtbo", "keydata" };
+            for (int i = 0; i < clbTwrpBolumler.Items.Count; i++)
+            {
+                string ad = (clbTwrpBolumler.Items[i] as string ?? "").ToLowerInvariant();
+                clbTwrpBolumler.SetItemChecked(i, onemli.Any(x => ad.Contains(x)));
+            }
+        };
+        var bBolumYedek = new VurguButon { Text = "Seçili Bölümleri Yedekle", Width = 180, Height = 26 };
+        bBolumYedek.Click += delegate { TwrpBolumYedek(); };
+        var bNandroid = new IkincilButon { Text = "TWRP nandroid çek", Width = 140, Height = 26 };
+        bNandroid.Click += delegate { KurtarmaYedekle(); };
+        yedAlt.Controls.Add(bBolumYenile);
+        yedAlt.Controls.Add(bBolumTumu);
+        yedAlt.Controls.Add(bBolumKritik);
+        yedAlt.Controls.Add(bBolumYedek);
+        yedAlt.Controls.Add(bNandroid);
+        yedKart.Controls.Add(yedAlt);
+        akis.Controls.Add(yedKart);
+
+        // 5) Wipe / format karti
+        var wipeKart = new KartPanel { Width = 920, Height = 84, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        wipeKart.Controls.Add(new Label { Text = "Temizleme / Format", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        var wipeAlt = new FlowLayoutPanel { Left = 12, Top = 38, Width = 890, Height = 36, WrapContents = false };
+        var bWCache = new IkincilButon { Text = "Cache temizle", Width = 120, Height = 28 };
+        bWCache.Click += delegate { TwrpKomut("twrp wipe cache"); };
+        var bWDalvik = new IkincilButon { Text = "Dalvik / ART", Width = 120, Height = 28 };
+        bWDalvik.Click += delegate { TwrpKomut("twrp wipe dalvik"); };
+        var bWData = new IkincilButon { Text = "Data formatla", Width = 120, Height = 28 };
+        bWData.Click += delegate { TwrpKomut("twrp format data"); };
+        var bWFactory = new IkincilButon { Text = "Fabrika sıfırla", Width = 130, Height = 28 };
+        bWFactory.Click += delegate { TwrpKomut("twrp factory_reset"); };
+        wipeAlt.Controls.Add(bWCache);
+        wipeAlt.Controls.Add(bWDalvik);
+        wipeAlt.Controls.Add(bWData);
+        wipeAlt.Controls.Add(bWFactory);
+        wipeKart.Controls.Add(wipeAlt);
+        akis.Controls.Add(wipeKart);
+
+        // 6) Restart karti
+        var rebKart = new KartPanel { Width = 920, Height = 84, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        rebKart.Controls.Add(new Label { Text = "Restart", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        var rebAlt = new FlowLayoutPanel { Left = 12, Top = 38, Width = 890, Height = 36, WrapContents = false };
+        Action<string, string> rebEkle = delegate(string metin, string mod)
+        {
+            var b = new IkincilButon { Text = metin, Width = 110, Height = 28 };
+            b.Click += delegate { YenidenBaslat(mod); };
+            rebAlt.Controls.Add(b);
+        };
+        rebEkle("Sistem", "reboot");
+        rebEkle("Recovery", "recovery");
+        rebEkle("Download", "download");
+        rebEkle("Fastboot", "fastboot");
+        rebEkle("Kapat", "shutdown");
+        rebKart.Controls.Add(rebAlt);
+        akis.Controls.Add(rebKart);
+
+        // 7) TWRP / Root komutlari + terminal
+        var komutKart = new KartPanel { Width = 920, Height = 116, BackColor = Tema.Yuzey, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(12) };
+        komutKart.Controls.Add(new Label { Text = "TWRP / Root Komutları", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(12, 8) });
+        var k1 = new FlowLayoutPanel { Left = 12, Top = 38, Width = 890, Height = 32, WrapContents = false };
+        var k2 = new FlowLayoutPanel { Left = 12, Top = 74, Width = 890, Height = 32, WrapContents = false };
+        Action<FlowLayoutPanel, string, Action> kButon = delegate(FlowLayoutPanel pnl, string metin, Action islem)
+        {
+            var b = new IkincilButon { Text = metin, Width = 128, Height = 26 };
+            b.Click += delegate { try { islem(); } catch (Exception ex) { Log("TWRP komut hatası: " + ex.Message); Toast("Hata: " + ex.Message, Tema.Hata); } };
+            pnl.Controls.Add(b);
+        };
+        kButon(k1, "Root / TWRP kontrolü", delegate { TwrpDurumGuncelle(); });
+        kButon(k1, "Mount system", delegate { TwrpKomut("twrp mount system"); });
+        kButon(k1, "Unmount system", delegate { TwrpKomut("twrp unmount system"); });
+        kButon(k1, "Mount data", delegate { TwrpKomut("twrp mount data"); });
+        kButon(k1, "Veriyi şifre aç", delegate { TwrpDecrypt(); });
+        kButon(k1, "ADB Sideload", delegate { TwrpSideload(); });
+        kButon(k2, "TWRP sürümü", delegate { TwrpKomut("getprop ro.twrp.version"); });
+        kButon(k2, "Bölüm listesi", delegate { TwrpKomut("ls -l /dev/block/by-name"); });
+        kButon(k2, "Disk alanı (df)", delegate { TwrpKomut("df -h"); });
+        kButon(k2, "Terminal'i aç", delegate { EkranSec("terminal"); });
+        kButon(k2, "Komutları kopyala", delegate
         {
             try
             {
-                Clipboard.SetText("twrp install <zip>\r\ntwrp wipe cache\r\ntwrp wipe data\r\ntwrp factory_reset\r\n" +
-                                  "dd if=/sdcard/system.img of=/dev/block/by-name/system bs=4M\r\n" +
-                                  "adb reboot system / recovery / download / fastboot");
+                Clipboard.SetText("twrp install /sdcard/rom.zip\r\ntwrp wipe cache\r\ntwrp wipe dalvik\r\ntwrp format data\r\n" +
+                                  "dd if=/sdcard/system.img of=/dev/block/by-name/system bs=4M\r\nadb sideload rom.zip\r\nadb reboot system");
                 Toast("Komutlar kopyalandı.", Tema.Basari);
             }
             catch { }
-        };
-        var bTerminal = new IkincilButon { Text = "Terminal'i aç", Width = 120, Height = 28 };
-        bTerminal.Click += delegate { EkranSec("terminal"); };
-        // dd ile bolum yazma: imaj sec -> hedef bolumu sec -> onayla -> push + dd
-        string ddImaj = null;
-        var cbBolum = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130, Font = Tema.FontGovde };
-        cbBolum.Items.AddRange(new object[] { "system", "vendor", "boot", "recovery", "dtbo", "vbmeta", "vbmeta_system", "init_boot", "product", "system_ext", "odm", "modem", "efs", "persist", "cache", "userdata" });
-        cbBolum.SelectedIndex = 0;
-        var bDdSec = new IkincilButon { Text = "İmaj Seç...", Width = 100, Height = 28 };
-        var lblDdDosya = new Label { Text = "imaj seçilmedi", AutoSize = true, Margin = new Padding(4, 8, 8, 0), Tag = "alt" };
-        bDdSec.Click += delegate
+        });
+        komutKart.Controls.Add(k1);
+        komutKart.Controls.Add(k2);
+        akis.Controls.Add(komutKart);
+    }
+
+    // adb shell komutunu calistirir; her satiri LOG'a, hata satirlarini [HATA] ile yazar
+    bool TwrpCalistir(string etiket, string komut)
+    {
+        var r = RunAdb("-s", secilen.Serial, "shell", komut);
+        bool hata = false;
+        foreach (var s in r)
         {
-            var ofd = new OpenFileDialog { Filter = "Bölüm imajı|*.img|Tüm dosyalar|*.*", Title = "Yazılacak imajı seçin" };
-            if (ofd.ShowDialog(this) != DialogResult.OK) return;
-            ddImaj = ofd.FileName;
-            lblDdDosya.Text = Path.GetFileName(ddImaj);
-        };
-        var bDdYaz = new VurguButon { Text = "dd ile Yaz", Width = 100, Height = 28 };
-        bDdYaz.Click += delegate { TwrpDdYaz(ddImaj, cbBolum.Text); };
+            string sat = (s ?? "").Trim();
+            if (sat.Length == 0) continue;
+            bool hataSatiri = sat.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                           || sat.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                           || sat.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                           || sat.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                           || sat.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (hataSatiri) hata = true;
+            Log((hataSatiri ? "[HATA] " : "") + etiket + ": " + sat);
+        }
+        if (!hata) Log("[TAMAM] " + etiket + " -> " + komut);
+        return !hata;
+    }
 
-        // reboot butonlari
-        var bSys = new IkincilButon { Text = "Sistem", Width = 80, Height = 26 };
-        bSys.Click += delegate { YenidenBaslat("reboot"); };
-        var bRec = new IkincilButon { Text = "Recovery", Width = 80, Height = 26 };
-        bRec.Click += delegate { YenidenBaslat("recovery"); };
-        var bDown = new IkincilButon { Text = "Download", Width = 90, Height = 26 };
-        bDown.Click += delegate { YenidenBaslat("download"); };
-        var bFast = new IkincilButon { Text = "Fastboot", Width = 80, Height = 26 };
-        bFast.Click += delegate { YenidenBaslat("fastboot"); };
+    void TwrpKomut(string komut)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        bool ok = TwrpCalistir("TWRP", komut);
+        Toast(ok ? "Komut tamam (detay LOG'da)." : "Komut hata verdi - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+    }
 
-        // alt sira: dd + reboot + terminal
-        var alt2 = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
-        alt2.Controls.Add(bDdSec);
-        alt2.Controls.Add(lblDdDosya);
-        alt2.Controls.Add(cbBolum);
-        alt2.Controls.Add(bDdYaz);
-        alt2.Controls.Add(bSys);
-        alt2.Controls.Add(bRec);
-        alt2.Controls.Add(bDown);
-        alt2.Controls.Add(bFast);
-        alt2.Controls.Add(bTerminal);
-        alt2.Controls.Add(bKomutKopyala);
-        yer.RowCount = 3;
-        yer.Controls.Add(alt, 0, 1);
-        yer.Controls.Add(alt2, 0, 2);
+    void TwrpDurumGuncelle()
+    {
+        if (lblTwrpDurum == null) return;
+        if (secilen == null) { lblTwrpDurum.Text = "Cihaz seçilmedi"; return; }
+        string twrp = Shell("getprop ro.twrp.version").Trim();
+        string uid = Shell("id -u").Trim();
+        string durum = twrp.Length > 0 ? "TWRP " + twrp : (uid == "0" ? "root kabuk (TWRP/root)" : "normal sistem (root yok)");
+        lblTwrpDurum.Text = "Cihaz: " + secilen.Serial + "   ·   " + durum + "   ·   uid=" + (uid.Length > 0 ? uid : "?");
+        Log("TWRP durumu: " + lblTwrpDurum.Text);
+    }
 
+    void TwrpBolumListele()
+    {
+        if (clbTwrpBolumler == null) return;
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var byName = RunAdb("-s", secilen.Serial, "shell", "ls -l /dev/block/by-name");
+        var adlar = new List<string>();
+        foreach (var s in byName)
+        {
+            var m = Regex.Match(s ?? "", "(\\S+)\\s+->\\s+(\\S+)");
+            if (!m.Success) continue;
+            string ad = Path.GetFileName(m.Groups[1].Value.Trim());
+            if (ad.Length > 0 && !adlar.Contains(ad)) adlar.Add(ad);
+        }
+        clbTwrpBolumler.Items.Clear();
+        foreach (var ad in adlar.OrderBy(x => x)) clbTwrpBolumler.Items.Add(ad, false);
+        if (lblTwrpBolumBilgi != null) lblTwrpBolumBilgi.Text = adlar.Count + " bölüm bulundu · yedeklemek için işaretleyin";
+        Log("TWRP bölüm listesi: " + adlar.Count + " bölüm.");
+        if (adlar.Count == 0) Toast("Bölüm listesi okunamadı (TWRP/root gerekir).", Tema.Uyari);
+    }
+
+    // TWRP'de ROM ZIP kurulumu; hata varsa tamamı alttaki LOG'da gorunur
+    void TwrpRomYukle(string yol)
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (string.IsNullOrEmpty(yol) || !File.Exists(yol)) { Toast("Önce ROM ZIP seçin.", Tema.Uyari); return; }
+        if (!yol.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            Toast("Uyarı: TWRP install genelde .zip bekler; seçilen dosya " + Path.GetExtension(yol), Tema.Uyari);
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            string ad = Path.GetFileName(yol).Replace(" ", "_");
+            string uzak = "/sdcard/" + ad;
+            Log("ROM yükleme başlıyor: " + ad + " (" + (new FileInfo(yol).Length / 1024 / 1024) + " MB)");
+            var push = RunAdb("-s", secilen.Serial, "push", yol, uzak);
+            bool pushHata = false;
+            foreach (var s in push)
+            {
+                string t = (s ?? "").Trim();
+                if (t.Length == 0) continue;
+                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (h) pushHata = true;
+                Log((h ? "[HATA] " : "") + "ROM push: " + t);
+            }
+            if (pushHata) { Toast("ROM push hatası - LOG'a bakın.", Tema.Hata); return; }
+            bool ok = TwrpCalistir("ROM install", "twrp install " + uzak);
+            RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
+            if (!ok) { Toast("ROM yükleme hatası - LOG'da ayrıntı var.", Tema.Hata); return; }
+            Log("ROM yükleme tamam: " + ad);
+            Toast("ROM yüklendi.", Tema.Basari);
+            if (cbTwrpRomReboot != null && cbTwrpRomReboot.Checked && cbTwrpRomMod != null)
+            {
+                string[] modlar = { "reboot", "recovery", "download", "fastboot" };
+                int idx = cbTwrpRomMod.SelectedIndex;
+                string mod = idx >= 0 && idx < modlar.Length ? modlar[idx] : "reboot";
+                Log("ROM sonrası otomatik restart: " + mod);
+                YenidenBaslat(mod);
+            }
+        }
+        finally { Cursor = Cursors.Default; }
+    }
+
+    // Secili bolumleri adb exec-out cat ile PC'ye yedekler (TWRP/root)
+    void TwrpBolumYedek()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (clbTwrpBolumler == null) return;
+        var secili = new List<string>();
+        for (int i = 0; i < clbTwrpBolumler.Items.Count; i++)
+            if (clbTwrpBolumler.GetItemChecked(i)) secili.Add(clbTwrpBolumler.Items[i] as string);
+        if (secili.Count == 0) { Toast("Yedeklenecek bölüm seçin.", Tema.Uyari); return; }
+        if (MessageBox.Show(secili.Count + " bölüm yedeklenecek:\n\n" + string.Join(", ", secili.Take(8).ToArray()) + (secili.Count > 8 ? " ..." : "") + "\n\nDevam edilsin mi?", "Bölüm Yedeği", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string klasor = Path.Combine(KOK, "backup", "twrp_partitions", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_"));
+        Directory.CreateDirectory(klasor);
+        string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        int ok = 0, hata = 0;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            foreach (var bolum in secili)
+            {
+                string dosya = Path.Combine(klasor, bolum + "_" + ts + ".img");
+                long beklenen;
+                bolumBoyutlari.TryGetValue(bolum, out beklenen);
+                bool alindi = BolumOku(bolum, dosya);
+                long boy = File.Exists(dosya) ? new FileInfo(dosya).Length : 0;
+                if (alindi && boy > 0 && (beklenen <= 0 || boy == beklenen))
+                {
+                    ok++;
+                    Log("[YEDEK] " + bolum + " -> " + dosya + " (" + (boy / 1024 / 1024) + " MB)");
+                }
+                else
+                {
+                    hata++;
+                    Log("[HATA] Bölüm yedeği başarısız: " + bolum + " (" + boy + " / " + beklenen + " bayt)");
+                    try { if (File.Exists(dosya)) File.Delete(dosya); } catch { }
+                }
+            }
+        }
+        finally { Cursor = Cursors.Default; }
+        Log("TWRP bölüm yedeği: " + ok + " tamam, " + hata + " hatalı -> " + klasor);
+        Toast(ok + " bölüm yedeklendi" + (hata > 0 ? ", " + hata + " hatalı (LOG)" : "."), hata == 0 ? Tema.Basari : Tema.Uyari);
+    }
+
+    void TwrpDecrypt()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        string parola = InputBox("Şifreli /data bölümünün parolasını girin:", "TWRP veri şifresini aç", "");
+        if (parola == null) return;
+        bool ok = TwrpCalistir("TWRP decrypt", "twrp decrypt \"" + parola.Replace("\"", "\\\"") + "\"");
+        Toast(ok ? "Decrypt komutu gönderildi (LOG'a bakın)." : "Decrypt hatası - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+    }
+
+    void TwrpSideload()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        var ofd = new OpenFileDialog { Filter = "ZIP paket|*.zip|Tüm dosyalar|*.*", Title = "Sideload edilecek ZIP seçin" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            Log("ADB sideload başlıyor: " + Path.GetFileName(ofd.FileName));
+            var r = RunAdbSure(300000, "-s", secilen.Serial, "sideload", ofd.FileName);
+            bool ok = true;
+            foreach (var s in r)
+            {
+                string t = (s ?? "").Trim();
+                if (t.Length == 0) continue;
+                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (h) ok = false;
+                Log((h ? "[HATA] " : "") + "sideload: " + t);
+            }
+            Log(ok ? "[TAMAM] ADB sideload bitti." : "[HATA] ADB sideload hata verdi.");
+            Toast(ok ? "Sideload tamam." : "Sideload hatası - LOG'a bakın.", ok ? Tema.Basari : Tema.Hata);
+        }
+        finally { Cursor = Cursors.Default; }
     }
 
     // TWRP'de (veya root'lu sistemde) dd ile bolum yazma:
@@ -3526,42 +3768,59 @@ partial class MainForm
         if (string.IsNullOrEmpty(bolum)) { Toast("Hedef bölüm seçin.", Tema.Uyari); return; }
         long boyut = new FileInfo(imaj).Length;
         if (MessageBox.Show("dd ile yazılacak:\n\nBölüm: " + bolum + "\nDosya: " + Path.GetFileName(imaj) + " (" + (boyut / 1024 / 1024) + " MB)\n\nYanlış bölüm yazmak cihazı tuğlayabilir. Devam edilsin mi?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        // bolum gercekten var mi?
         var lnk = RunAdb("-s", secilen.Serial, "shell", "readlink -f /dev/block/by-name/" + bolum);
         string hedef = lnk.FirstOrDefault(x => x.Trim().StartsWith("/dev/block/"));
-        if (hedef == null) { Toast("Bölüm bulunamadı: " + bolum, Tema.Hata); Log("TWRP dd: bölüm yok: " + bolum + " -> " + string.Join(" ", lnk)); return; }
+        if (hedef == null) { Toast("Bölüm bulunamadı: " + bolum, Tema.Hata); Log("[HATA] TWRP dd: bölüm yok: " + bolum); return; }
         Cursor = Cursors.WaitCursor;
+        string gecici = null;
         try
         {
+            // sparse imajlari once PC'de ham imaja cevir (dd sparse yazamaz)
+            string yazilacak = imaj;
+            if (SparseMi(imaj))
+            {
+                gecici = Path.Combine(Path.GetTempPath(), "gsmtuner_raw_" + Guid.NewGuid().ToString("N") + ".img");
+                Log("Sparse imaj tespit edildi, ham'a çevriliyor...");
+                SparseToRaw(imaj, gecici);
+                yazilacak = gecici;
+                Log("Sparse -> ham tamam: " + (new FileInfo(gecici).Length / 1024 / 1024) + " MB");
+            }
             string uzak = "/sdcard/gsmtuner_dd.img";
-            Log("TWRP dd: push " + Path.GetFileName(imaj) + " (" + (boyut / 1024 / 1024) + " MB) ...");
-            var p1 = RunAdb("-s", secilen.Serial, "push", imaj, uzak);
-            foreach (var s in p1) if (!string.IsNullOrWhiteSpace(s)) Log("push: " + s);
-            var dd = RunAdb("-s", secilen.Serial, "shell", "dd if=" + uzak + " of=" + hedef + " bs=4M");
-            bool hata = dd.Any(x => x.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("permission", StringComparison.OrdinalIgnoreCase) >= 0);
-            foreach (var s in dd) if (!string.IsNullOrWhiteSpace(s)) Log("dd: " + s);
+            Log("TWRP dd: push " + Path.GetFileName(yazilacak) + " (" + (new FileInfo(yazilacak).Length / 1024 / 1024) + " MB) ...");
+            var p1 = RunAdb("-s", secilen.Serial, "push", yazilacak, uzak);
+            bool hata = false;
+            foreach (var s in p1)
+            {
+                string t = (s ?? "").Trim();
+                if (t.Length == 0) continue;
+                bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (h) hata = true;
+                Log((h ? "[HATA] " : "") + "push: " + t);
+            }
+            if (!hata)
+            {
+                var dd = RunAdb("-s", secilen.Serial, "shell", "dd if=" + uzak + " of=" + hedef + " bs=4M");
+                foreach (var s in dd)
+                {
+                    string t = (s ?? "").Trim();
+                    if (t.Length == 0) continue;
+                    bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("permission", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (h) hata = true;
+                    Log((h ? "[HATA] " : "") + "dd: " + t);
+                }
+            }
             RunAdb("-s", secilen.Serial, "shell", "rm -f " + uzak);
-            // dogrulama: yazilan ilk baytlari geri oku
             var dogr = RunAdb("-s", secilen.Serial, "shell", "dd if=" + hedef + " bs=4096 count=1 2>/dev/null | md5sum");
             string ozet = dogr.FirstOrDefault(x => x.Trim().Length > 0);
-            Log(hata ? "TWRP dd HATA: " + bolum : "TWRP dd tamam: " + bolum + " (" + (ozet != null ? ozet.Trim() : "doğrulama yok") + ")");
-            Toast(hata ? "dd hatası - log'a bakın." : bolum + " yazıldı.", hata ? Tema.Hata : Tema.Basari);
+            Log(hata ? "[HATA] TWRP dd: " + bolum : "[TAMAM] TWRP dd: " + bolum + " (" + (ozet != null ? ozet.Trim() : "doğrulama yok") + ")");
+            Toast(hata ? "dd hatası - LOG'a bakın." : bolum + " yazıldı.", hata ? Tema.Hata : Tema.Basari);
         }
-        catch (Exception ex) { Log("TWRP dd hata: " + ex.Message); Toast("dd hatası: " + ex.Message, Tema.Hata); }
-        finally { Cursor = Cursors.Default; }
-    }
-
-    void TwrpKomut(string komut)
-    {
-        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
-        var r = RunAdb("-s", secilen.Serial, "shell", komut);
-        foreach (var s in r) if (!string.IsNullOrWhiteSpace(s)) Log(komut + ": " + s);
-        bool hata = r.Any(x => x.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
-                            || x.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
-                            || x.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
-                            || x.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0);
-        Log((hata ? "HATA" : "TAMAM") + " - " + komut);
-        Toast(komut + (hata ? " hata (log'a bakın)." : " tamam."), hata ? Tema.Hata : Tema.Basari);
+        catch (Exception ex) { Log("[HATA] TWRP dd: " + ex.Message); Toast("dd hatası: " + ex.Message, Tema.Hata); }
+        finally
+        {
+            Cursor = Cursors.Default;
+            try { if (gecici != null && File.Exists(gecici)) File.Delete(gecici); } catch { }
+        }
     }
 
     Dictionary<string, string> TumProplar()

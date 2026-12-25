@@ -15,6 +15,7 @@ static class Dil
         { "Cihazlar", "Devices" },
         { "Paketler", "Packages" },
         { "Araçlar", "Tools" },
+        { "TWRP", "TWRP" },
         { "Uygulamalar (APK)", "Apps (APK)" },
         { "APK Düzenle", "APK Editor" },
         { "APK Kutusu", "APK Box" },
