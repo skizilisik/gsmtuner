@@ -6,6 +6,12 @@ This changelog summarizes the milestones; the full detailed history is in the gi
 ## 1.1
 
 - Modern WinForms UI: left sidebar, screens, light/dark theme, command palette, toasts, content-fitted dialogs.
+- TWRP ADB authorization: trust PC adb key, vendor/system `ro.adb.secure=0` repair with backups, `adb_enabled=1`, unauthorized-device diagnostics, `adb_fix.zip`.
+- ROM ADB No-Auth (new screen): native C# port of the `add_adb_noauth.py` ROM patcher - extracts `/system/build.prop` from `.new.dat(.br)` sdat sets or raw ext4 `system.img`, forces `ro.adb.secure=0` / `ro.debuggable=1` / `ro.force.debuggable=1`, adds `scripts/build.prop` + `scripts/adb_patch.sh`, injects a 4-line ADB block into `updater-script` (same byte length, optional key-prompt removal), verifies the output, writes `<rom>_ADB-noauth.zip` next to the original without touching it. Own zip64 reader/writer, Brotli via `brotlidec.dll` (side file or embedded resource in exe), full/quick verification, batch list, drag-drop, disk-space check.
+- TWRP Data Encryption Awareness: data bölümü FBE (Full Disk Encryption) şifrelıysa `twrp install /sdcard` riskli olduğu için `/cache/` push + install yolu aktifleştirilmiştir; kullanıcı müdahalesiz, LOG'a bilgilendirme eklenmiştir.
+- scrcpy: bundle latest Windows x64 release v5.2 (replaced v5.0.1), updated path lookup, custom launch wrappers preserved.
+
+## 1.0
 - Device management: liveness checks, factory model, marketing name, codename resolution (model list + variants), battery, multi-device.
 - Packages: impact analysis (risk + affected services + undo), filters, profiles, CSV export.
 - APK: signature-preserving backup/restore (.apks), SHA256 verification, app data backup/restore (root) with optional AES-256 encryption, bulk backup.
