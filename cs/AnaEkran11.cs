@@ -3920,6 +3920,8 @@ partial class MainForm
     }
 
     // TWRP'de ROM ZIP kurulumu: on kontrol -> aktarim (%) -> flash -> tus/success/hata
+    // - Veri bölümü şifrelıysa (/data FBE), /sdcard write/erase engellenebilir;
+    //   bu yüzden şifreli durumda /cache/ klasörüne push yapıp oradan TWRP install yapılır.
     void TwrpRomYukle(string yol)
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
@@ -3928,19 +3930,23 @@ partial class MainForm
         if (!yol.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             Toast("Uyarı: TWRP install genelde .zip bekler; seçilen dosya " + Path.GetExtension(yol), Tema.Uyari);
         string ad = Path.GetFileName(yol).Replace(" ", "_");
-        string uzak = "/sdcard/" + ad;
+        // Data şifreleme durumunu tespit et
+        string crypto = Shell("getprop ro.crypto.state").Trim();
+        bool sifreli = crypto.Equals("encrypted", StringComparison.OrdinalIgnoreCase);
+        // Şifreliyse cacheye, degilse sdcard'a push (TWRP install her iki yolu da kabul eder)
+        string uzak = sifreli ? "/cache/" + ad : "/sdcard/" + ad;
         long boy = new FileInfo(yol).Length;
         bool otoTus = cbTwrpOtoTus != null && cbTwrpOtoTus.Checked;
         string seri = secilen.Serial;
         TwrpOnKontrol(yol, boy);
-        if (MessageBox.Show("ROM kurulumu başlatılsın mı?\n\nDosya: " + ad + " (" + (boy / 1024 / 1024) + " MB)\nHedef: /sdcard → TWRP install\n\nÖn kontrol LOG'da görüntülendi.", "ROM Yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (MessageBox.Show("ROM kurulumu başlatılsın mı?\n\nDosya: " + ad + " (" + (boy / 1024 / 1024) + " MB)\nHedef: " + (sifreli ? "/cache" : "/sdcard") + " → TWRP install\n\n(Şifreli durumda /cache/ push yapılır; TWRP /cache'teninstallable.)", "ROM Yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
         twrpIslemAktif = true;
         twrpAsama = "Telefona aktarılıyor: " + ad;
         twrpYuzde = 0;
         twrpTuşNotu = "";
         twrpSonMesaj = "";
-        Log("ROM aktarımı başladı: " + ad + " (" + (boy / 1024 / 1024) + " MB) -> " + uzak);
+        Log("ROM aktarımı başladı: " + ad + " (" + (boy / 1024 / 1024) + " MB) -> " + uzak + (sifreli ? " [DATA şifreli, cache push]" : ""));
 
         var islemIs = new System.Threading.Thread(delegate()
         {
@@ -3959,8 +3965,9 @@ partial class MainForm
 
                     // 2) FLASH
                     bool tusBeklendi = false;
+                    string flashPath = sifreli ? "/cache/" + ad : "/sdcard/" + ad;
                     var psi = new ProcessStartInfo("adb");
-                    foreach (var a in new[] { "-s", seri, "shell", "twrp install " + uzak })
+                    foreach (var a in new[] { "-s", seri, "shell", "twrp install " + flashPath })
                         psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
                     psi.UseShellExecute = false;
                     psi.CreateNoWindow = true;
