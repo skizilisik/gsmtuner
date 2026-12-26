@@ -6183,7 +6183,7 @@ partial class MainForm
 
     string ScrcpyExe()
     {
-        string[] yerler = new string[] { Path.Combine(KOK, "apks", "scrcpy"), @"D:\1GSMTuner\apks\scrcpy\scrcpy-win64-v5.0.1" };
+        string[] yerler = new string[] { Path.Combine(KOK, "apks", "scrcpy"), @"D:\1GSMTuner\apks\scrcpy\scrcpy-win64-v5.2" };
         foreach (var k in yerler)
         {
             if (!Directory.Exists(k)) continue;
