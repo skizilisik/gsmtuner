@@ -16,6 +16,8 @@ This changelog summarizes the milestones; the full detailed history is in the gi
 - Partitions: list, per-row % backup with size verification, guarded restore with SHA256.
 - Download mode (Odin): port detection, LOKE, PIT read/table, BL/AP/CP/CSC/USERDATA slots, md5 verification, reboot targets.
 - Terminal/Logcat with live stream, File Explorer, Root Tools, Backup Manager, Operation History + undo, Quick Clean, DNS ad blocking, animation scales, secret codes, screenshot, scrcpy.
+- TWRP ADB authorization: trust PC adb key, vendor/system `ro.adb.secure=0` repair with backups, `adb_enabled=1`, unauthorized-device diagnostics, `adb_fix.zip` recovery flasher.
+- ROM ADB No-Auth (new screen): native C# port of the `add_adb_noauth.py` ROM patcher - extracts `/system/build.prop` from `.new.dat(.br)` sdat sets or raw ext4 `system.img`, forces `ro.adb.secure=0` / `ro.debuggable=1` / `ro.force.debuggable=1`, adds `scripts/build.prop` + `scripts/adb_patch.sh`, injects a 4-line ADB block into `updater-script` (same byte length, optional key-prompt removal), removes updater key prompts, verifies the output, writes `<rom>_ADB-noauth.zip` next to the original without touching it. Own zip64 reader/writer, Brotli via `brotlidec.dll` (side file or embedded resource), full/quick verification, batch list, drag-drop, disk-space check.
 - Infrastructure: multi-language layer, DPI-aware manifest, GitHub Actions CI, GPL-3.0 license, developer docs.
 
 ## 1.0

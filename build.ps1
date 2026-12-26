@@ -38,6 +38,12 @@ $argList += (Join-Path $orta 'ModulEkrani.cs')
 $argList += (Join-Path $orta 'PerformansEkrani.cs')
 $argList += (Join-Path $orta 'SparseImaj.cs')
 $argList += (Join-Path $orta 'ApkKarsilastir.cs')
+$argList += (Join-Path $orta 'RomAdbNoAuth.cs')
+$argList += (Join-Path $orta 'RomAdbNoAuthEkrani.cs')
+$brotliDec = Join-Path $kok 'brotlidec.dll'
+$brotliCommon = Join-Path $kok 'brotlicommon.dll'
+if (Test-Path $brotliDec) { $argList += ('/resource:"' + $brotliDec + '",brotlidec.dll') }
+if (Test-Path $brotliCommon) { $argList += ('/resource:"' + $brotliCommon + '",brotlicommon.dll') }
 $odinDll = Join-Path $kok 'apks\sharpodin\SharpOdinClient.dll'
 if (Test-Path $odinDll) {
     $argList += ('/r:"' + $odinDll + '"')

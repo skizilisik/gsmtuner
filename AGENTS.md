@@ -25,6 +25,9 @@ Expected: `DERLEME HATASIZ`. The script exits with code 1 on compile errors.
 - `cs/ApkAnaliz.cs` - APK analysis (AXML manifest reader, ARSC resolver, DEX scanning)
 - `cs/Catalogs.cs` - 144-package catalog
 - `cs/Dil.cs` - lightweight i18n layer (TR -> EN dictionary)
+- `cs/RomAdbNoAuth.cs` - native engine: ROM zip ADB no-auth patcher (manual zip64 reader/writer, sdat/brotli, ext4 build.prop reader, updater-script patcher, verification, analysis). Brotli P/Invoke via `brotlidec.dll` + `brotlicommon.dll` (side files AND embedded resources in the exe).
+- `cs/RomAdbNoAuthEkrani.cs` - `MainForm` partial: "ROM ADB No-Auth" screen (`romadbfix` key, `KurRomAdbFixEkrani`).
+- Other partial screens: `OdinEkrani.cs`, `ModulEkrani.cs`, `PerformansEkrani.cs`, `ApkKarsilastir.cs`, `SparseImaj.cs`.
 
 ## More details
 - `DEV_NOTES.md` - new-PC setup, architecture, pitfalls
@@ -32,7 +35,7 @@ Expected: `DERLEME HATASIZ`. The script exits with code 1 on compile errors.
 - `ROADMAP.md` - remaining features / roadmap
 
 ## Test
-1. `build.ps1` -> `DERLEME HATASIZ`
+1. `build.ps1` -> `DERLEME HATASIZ` (also embeds `brotlidec.dll` / `brotlicommon.dll` as resources when present in the repo root)
 2. Start the exe, wait 9 s -> window title `GSMTuner 1.1`
 3. With a phone connected: `adb devices -l` and Devices > Refresh
 

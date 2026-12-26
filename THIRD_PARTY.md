@@ -14,6 +14,7 @@ Each tool is covered by its own license; license texts are included in the respe
 | Zadig (Pete Batard) | `apks\heimdall\Heimdall Suite\Drivers\` | Upstream license |
 | Android platform-tools (adb/fastboot) | Separate install (PATH) | Apache-2.0 |
 | Java runtime | Separate install | JRE license |
+| Brotli decoder (Google) - `brotlidec.dll`, `brotlicommon.dll` | repo root + embedded resource in `GSMTunerGUI.exe` | MIT |
 
 Notes:
 - SharpOdinClient is GPL-3.0; GSMTuner is licensed GPL-3.0 as well (see `LICENSE`).

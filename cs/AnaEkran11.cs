@@ -310,6 +310,7 @@ partial class MainForm
         MenuEkle(menu, "paketler", "Paketler");
         MenuEkle(menu, "araclar", "Araçlar");
         MenuEkle(menu, "twrp", "TWRP");
+        MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
@@ -381,6 +382,7 @@ partial class MainForm
         ekranlar["recovery"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["twrp"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["romadbfix"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
 
         // eylem cubugu
@@ -457,6 +459,7 @@ partial class MainForm
         KurIslemEkrani();
         KurModulEkrani();
         KurPerformansEkrani();
+        KurRomAdbFixEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -481,6 +484,7 @@ partial class MainForm
             else if (aktifEkran == "apkduzenle") ApkDuzenleSurukle(d[0]);
             else if (aktifEkran == "apkkutusu") KutuyaDosyaBirak(d);
             else if (aktifEkran == "dosyalar") DosyayaBirak(d);
+            else if (aktifEkran == "romadbfix") RomFixDosyaEkle(d);
             else if (aktifEkran == "paketler") ApkKur(d[0]);
         };
 
@@ -532,6 +536,7 @@ partial class MainForm
             else if (ad == "dosyalar") baslik = "Dosya Gezgini";
             else if (ad == "rootaraclari") baslik = "Root Araçları";
             else if (ad == "twrp") baslik = "TWRP Araçları";
+            else if (ad == "romadbfix") baslik = "ROM ADB No-Auth";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "moduller") baslik = "Modüller";
@@ -544,6 +549,7 @@ partial class MainForm
             bool eylemGoster = ad == "paketler" || (ad == "uygulamalar" && apkBekleyen.Length > 0);
             sagYerlesim.RowStyles[2].Height = eylemGoster ? 52 : 0;
             sagYerlesim.RowStyles[3].Height = ad == "paketler" ? 58 : 0;
+            sagYerlesim.RowStyles[4].Height = ad == "romadbfix" ? 112 : 150;
         }
         if (btnUygula != null)
         {
@@ -567,6 +573,7 @@ partial class MainForm
         if (ad == "islemler") IslemListele();
         if (ad == "moduller") ModulleriYukle();
         if (ad == "performans") PerformansTest();
+        if (ad == "romadbfix") RomFixBilgiGuncelle();
         if (ad == "araclar") HizliBildirimiGuncelle();
     }
 

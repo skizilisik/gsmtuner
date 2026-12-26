@@ -13,6 +13,8 @@ A modern Android/Samsung device toolkit for Windows (WinForms, C# 5, .NET Framew
 - **APK editor:** manifest analysis, permissions, ad SDK/tracker detection, icon extraction (ARSC resolver), APKEditor, apktool (smali), uber-apk-signer
 - **APK Box:** local APK/APKS/ZIP/MP3 list, info panel with real app icons, batch install with progress, GitHub release checks, multi-device
 - **Recovery:** find/download/flash TWRP (fastboot, dd, Heimdall, Odin tar), recovery backup
+- **ROM ADB No-Auth:** patches a ROM zip so TWRP installs with ADB enabled and no authorization dialog - edits `/system/build.prop` (`ro.adb.secure=0`, `ro.debuggable=1`, `ro.force.debuggable=1`), adds `scripts/build.prop` + `scripts/adb_patch.sh`, injects a same-length 4-line ADB block into `updater-script`, optionally removes updater key-prompt waits; supports `.new.dat(.br)` sdat sets (multi-part) and raw ext4 `system.img`; writes `<rom>_ADB-noauth.zip` next to the original without touching it (Brotli via `brotlidec.dll`, embedded in the exe)
+- **TWRP ADB authorization:** trust the PC adb key, `ro.adb.secure=0` repair across system/vendor props with backups, `adb_enabled=1`, unauthorized-device diagnostics, `adb_fix.zip`
 - **Bootloader:** lock state (with custom-ROM detection), OEM unlock toggle, per-brand guides, fastboot unlock
 - **Partitions:** list, backup with per-row % and size verification, guarded restore (size check, typed confirmation, post-write SHA256)
 - **Extras:** Terminal/Logcat (live stream), File Explorer, Root Tools (Magisk/KernelSU/KernelSU Next/APatch version history), Backup Manager, Operation History with undo, Quick Clean, DNS ad blocking, animation scales, secret codes, screenshot, scrcpy integration

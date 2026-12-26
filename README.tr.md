@@ -10,6 +10,8 @@ Windows için modern Android/Samsung cihaz aracı (WinForms, C# 5, .NET Framewor
 - **APK düzenle:** manifest analizi, izinler, reklam/izleyici SDK tespiti, ikon çıkarma (ARSC), APKEditor, apktool (smali), uber-apk-signer
 - **APK Kutusu:** yerel APK/APKS/ZIP/MP3 listesi, gerçek ikonlu bilgi paneli, toplu kurulum + ilerleme, GitHub sürüm kontrolü, çoklu cihaz
 - **Recovery:** TWRP bul/indir/yaz (fastboot, dd, Heimdall, Odin tar), recovery yedeği
+- **ROM ADB No-Auth:** ROM zip'in içindeki `system/build.prop` dosyasına `ro.adb.secure=0`, `ro.debuggable=1`, `ro.force.debuggable=1` yazar; `scripts/build.prop` + `scripts/adb_patch.sh` ekler, `updater-script`'e 4 satırlık ADB bloğu koyar (bayt uzunluğu korunur), isteğe bağlı tuş kombinasyonu istemini kaldırır; orijinal zip'e dokunmadan `<ad>_ADB-noauth.zip` üretir (`.new.dat(.br)` çoklu parça, `system.img`/ext4 destekli; TWRP kurulumunda yetki istemeden ADB)
+- **TWRP ADB yetkilendirme:** PC adb anahtarını trust etme, `ro.adb.secure=0` (system/vendor prop onarımı, yedekli), `adb_enabled=1`, yetkisiz cihaz teşhisi, `adb_fix.zip`
 - **Bootloader:** kilit durumu (özel ROM tespiti), OEM izni, marka rehberi, fastboot kilidi açma
 - **Bölümler:** partition yedek/geri yükleme (satır bazlı yüzde, boyut doğrulama; geri yüklemede boyut kontrolü, yazılı onay, SHA256)
 - **Ekstra:** Terminal/Logcat (canlı akış), Dosya Gezgini, Root Araçları (Magisk/KernelSU/KernelSU Next/APatch sürüm geçmişi), Yedek Yönetimi, İşlem Geçmişi + geri alma, Hızlı Temizlik, DNS reklam engelleme, animasyon ölçekleri, gizli kodlar, ekran görüntüsü, scrcpy
