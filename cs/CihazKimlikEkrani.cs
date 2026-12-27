@@ -230,6 +230,13 @@ partial class MainForm
         lblKimFp.Text = "fingerprint: " + fp + "\r\ndescription: " + ds + "  ·  flavor: " + fl;
     }
 
+    string KimTmpMountKok()
+    {
+        foreach (var d in kimDosyalar)
+            if (d.Var && d.Yol.StartsWith("/tmp/gsm_sys2", StringComparison.Ordinal)) return "/tmp/gsm_sys2";
+        return null;
+    }
+
     // ---------------------------------------------------------------- tarama (salt okuma)
     void KimlikDurumGuncelle(bool tara)
     {
@@ -325,7 +332,7 @@ partial class MainForm
                 d.Satirlar = ic.Split(new[] { '\n' }, StringSplitOptions.None);
                 var mline = Regex.Match(l, @"^\S+\s+\S+\s+(\S+)\s+(\d+)");
                 if (mline.Success) d.Izin = mline.Groups[1].Value;
-                d.Yazilabilir = tmpMount ? true : MountRw(mountCikti, a.Mount);
+                d.Yazilabilir = (tmpMount && d.Part == "system") ? true : MountRw(mountCikti, a.Mount);
                 if (tmpMount && d.Part == "system") Log("[KIMLIK] [BİLGİ] /system /tmp/gsm_sys2 üzerinden ro mount ile okundu; yazma sırasında remount,rw yapılacak (dosya değişmez).");
             }
             kimDosyalar.Add(d);
@@ -477,7 +484,24 @@ partial class MainForm
             Log("[KIMLIK] Yedek: " + pcKlasor + " (+ cihazda " + uzakKok + ")");
             if (kimIptal) { Log("[KIMLIK] [IPTAL] Kullanıcı iptal etti."); return; }
             KimIslem("System mount (rw)...");
-            if (!TwrpSystemRw())
+            string tmpKok = KimTmpMountKok();
+            if (tmpKok == null)
+            {
+                // tarama /tmp mountu bırakmış olabilir: sonra kullanılan mount'u temizle
+                TwrpAdbShell("umount /tmp/gsm_sys2 2>/dev/null; umount /tmp/gsm_sys 2>/dev/null", 8000);
+            }
+            bool sysRw;
+            if (tmpKok != null)
+            {
+                string c = TwrpAdbShell("mount -o remount,rw " + tmpKok + " 2>/dev/null; touch " + tmpKok + "/system/.gsmtuner_rw 2>/dev/null && rm -f " + tmpKok + "/system/.gsmtuner_rw && echo YAZILABILIR", 10000);
+                sysRw = c.IndexOf("YAZILABILIR", StringComparison.OrdinalIgnoreCase) >= 0;
+                Log("System remount,rw (" + tmpKok + "): " + (sysRw ? "EVET" : "HAYIR"));
+            }
+            else
+            {
+                sysRw = TwrpSystemRw();
+            }
+            if (!sysRw)
             {
                 Log("[KIMLIK] [HATA] /system yazılabilir değil; işlem durduruldu.");
                 Toast("System yazılabilir değil.", Tema.Hata);
