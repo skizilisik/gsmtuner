@@ -1654,6 +1654,7 @@ partial class MainForm
         komutlar.Add(new Komut("Ekran: Paketler", delegate { EkranSec("paketler"); }));
         komutlar.Add(new Komut("Ekran: Araçlar", delegate { EkranSec("araclar"); }));
         komutlar.Add(new Komut("Ekran: Cihaz Kimliği Değiştir", delegate { EkranSec("twrpkimlik"); }));
+        komutlar.Add(new Komut("Kimlik: hedefi uygula (onaylı)", KimUygula));
         komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
         komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));
         komutlar.Add(new Komut("Logu kopyala", delegate { try { Clipboard.SetText(txtLog.Text); } catch { } }));
