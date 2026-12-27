@@ -40,6 +40,8 @@ $argList += (Join-Path $orta 'SparseImaj.cs')
 $argList += (Join-Path $orta 'ApkKarsilastir.cs')
 $argList += (Join-Path $orta 'RomAdbNoAuth.cs')
 $argList += (Join-Path $orta 'RomAdbNoAuthEkrani.cs')
+$argList += (Join-Path $orta 'CihazKimlik.cs')
+$argList += (Join-Path $orta 'CihazKimlikEkrani.cs')
 $brotliDec = Join-Path $kok 'brotlidec.dll'
 $brotliCommon = Join-Path $kok 'brotlicommon.dll'
 if (Test-Path $brotliDec) { $argList += ('/resource:"' + $brotliDec + '",brotlidec.dll') }
@@ -52,6 +54,6 @@ if (Test-Path $odinDll) {
 $o = & $csc $argList 2>&1
 if ($o) {
     $o
-    if ($o -match ': error ') { exit 1 }
+    if ($o -match 'error CS') { exit 1 }
     'UYARILAR VAR (hata yok)'
 } else { 'DERLEME HATASIZ' }

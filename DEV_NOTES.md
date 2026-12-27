@@ -73,7 +73,7 @@ Get-Process GSMTunerGUI -ErrorAction SilentlyContinue | Stop-Process -Force
 - `MainForm` is a **partial class** split across `GSMTunerGui.cs` (core) and `AnaEkran11.cs` (+ `OdinEkrani.cs`).
 - `KOK` = the folder containing the exe. Data files (`device_db.json`, `icon.ico`, `apks\`, `backup\`) are read from there.
 - `secilen` = the active `GuiCihaz`; every adb operation uses its `Serial`.
-- Screens live in the `ekranlar` dictionary; `EkranSec("paketler")` toggles visibility.
+- Screens live in the `ekranlar` dictionary; `EkranSec("paketler")` toggles visibility. New screen keys: `twrpkimlik` (Cihaz Kimliği Değiştir) and its engine `cs/CihazKimlik.cs` (pure transform, unit-testable) + `cs/CihazKimlikEkrani.cs`. TWRP prop write policy: only `system`/`system_ext`/`system_dlkm` are writable; vendor/product/odm/vendor_dlkm/odm_dlkm are erofs read-only - skipped with `[ATLANDI]` and warned.
 - Language: `Dil.Cevir("Türkçe metin")` returns the English translation when selected; `Dil.Yukle()` runs at startup (saved setting `dil=` in `gui_settings.txt`, otherwise the system language).
 
 ## 6. CRITICAL GOTCHAS

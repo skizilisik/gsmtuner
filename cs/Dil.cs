@@ -158,6 +158,12 @@ static class Dil
         { "Panel Modları", "Panel Modes" },
         { "Ölçek Değeri:", "Scale Value:" },
         { "Elle Giriş", "Manual Entry" },
+        { "Cihaz Kimliği Değiştir", "Device ID Change" },
+        { "Yedek Al", "Backup" },
+        { "Tara", "Scan" },
+        { "Özel (Elle Gir)", "Custom (Manual)" },
+        { "Hedef Model", "Target Model" },
+        { "Mevcut Kimlik", "Current Identity" },
     };
 
     public static void Yukle()

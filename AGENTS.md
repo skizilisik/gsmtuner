@@ -27,6 +27,8 @@ Expected: `DERLEME HATASIZ`. The script exits with code 1 on compile errors.
 - `cs/Dil.cs` - lightweight i18n layer (TR -> EN dictionary)
 - `cs/RomAdbNoAuth.cs` - native engine: ROM zip ADB no-auth patcher (manual zip64 reader/writer, sdat/brotli, ext4 build.prop reader, updater-script patcher, verification, analysis). Brotli P/Invoke via `brotlidec.dll` + `brotlicommon.dll` (side files AND embedded resources in the exe).
 - `cs/RomAdbNoAuthEkrani.cs` - `MainForm` partial: "ROM ADB No-Auth" screen (`romadbfix` key, `KurRomAdbFixEkrani`).
+- `cs/CihazKimlik.cs` - native TWRP device-identity engine: catalog (S26 family, variants) + pure prop transform (`HedefPropDegerleri`, `Uygula`) + fingerprint/description/flavor derivation (AOSP `property_service.cpp` rules). Safe to unit-test standalone.
+- `cs/CihazKimlikEkrani.cs` - `MainForm` partial: "Cihaz Kimliği Değiştir" screen (`twrpkimlik` key, `KurCihazKimlikEkrani`): read-only scan of writable/system and EROFS read-only props, family/model/variant + custom fields, backup-first apply with read-back verification, restore from `backup/cihaz_kimlik/<serial>_<ts>`.
 - Other partial screens: `OdinEkrani.cs`, `ModulEkrani.cs`, `PerformansEkrani.cs`, `ApkKarsilastir.cs`, `SparseImaj.cs`.
 
 ## More details

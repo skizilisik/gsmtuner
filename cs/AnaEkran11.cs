@@ -311,6 +311,7 @@ partial class MainForm
         MenuEkle(menu, "araclar", "Araçlar");
         MenuEkle(menu, "twrp", "TWRP");
         MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
+        MenuEkle(menu, "twrpkimlik", "Cihaz Kimliği Değiştir");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
@@ -383,6 +384,7 @@ partial class MainForm
         ekranlar["bootloader"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["twrp"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["romadbfix"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["twrpkimlik"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
 
         // eylem cubugu
@@ -460,6 +462,7 @@ partial class MainForm
         KurModulEkrani();
         KurPerformansEkrani();
         KurRomAdbFixEkrani();
+        KurCihazKimlikEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -537,6 +540,7 @@ partial class MainForm
             else if (ad == "rootaraclari") baslik = "Root Araçları";
             else if (ad == "twrp") baslik = "TWRP Araçları";
             else if (ad == "romadbfix") baslik = "ROM ADB No-Auth";
+            else if (ad == "twrpkimlik") baslik = "Cihaz Kimliği Değiştir";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "moduller") baslik = "Modüller";
@@ -549,7 +553,7 @@ partial class MainForm
             bool eylemGoster = ad == "paketler" || (ad == "uygulamalar" && apkBekleyen.Length > 0);
             sagYerlesim.RowStyles[2].Height = eylemGoster ? 52 : 0;
             sagYerlesim.RowStyles[3].Height = ad == "paketler" ? 58 : 0;
-            sagYerlesim.RowStyles[4].Height = ad == "romadbfix" ? 112 : 150;
+            sagYerlesim.RowStyles[4].Height = ad == "romadbfix" || ad == "twrpkimlik" ? 112 : 150;
         }
         if (btnUygula != null)
         {
@@ -574,6 +578,7 @@ partial class MainForm
         if (ad == "moduller") ModulleriYukle();
         if (ad == "performans") PerformansTest();
         if (ad == "romadbfix") RomFixBilgiGuncelle();
+        if (ad == "twrpkimlik") KimlikDurumGuncelle(true);
         if (ad == "araclar") HizliBildirimiGuncelle();
     }
 
@@ -1648,7 +1653,7 @@ partial class MainForm
         komutlar.Add(new Komut("Ekran: Cihazlar", delegate { EkranSec("cihazlar"); }));
         komutlar.Add(new Komut("Ekran: Paketler", delegate { EkranSec("paketler"); }));
         komutlar.Add(new Komut("Ekran: Araçlar", delegate { EkranSec("araclar"); }));
-        komutlar.Add(new Komut("Ekran: Ayarlar", delegate { EkranSec("ayarlar"); }));
+        komutlar.Add(new Komut("Ekran: Cihaz Kimliği Değiştir", delegate { EkranSec("twrpkimlik"); }));
         komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
         komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));
         komutlar.Add(new Komut("Logu kopyala", delegate { try { Clipboard.SetText(txtLog.Text); } catch { } }));
@@ -3919,9 +3924,100 @@ partial class MainForm
         twrpTuşNotu = "";
     }
 
-    // TWRP'de ROM ZIP kurulumu: on kontrol -> aktarim (%) -> flash -> tus/success/hata
-    // - Veri bölümü şifrelıysa (/data FBE), /sdcard write/erase engellenebilir;
-    //   bu yüzden şifreli durumda /cache/ klasörüne push yapıp oradan TWRP install yapılır.
+    // TWRP'nin flashlayabilecegi ZIP mi? TWRP, META-INF/com/google/android/update-binary
+    // olmayan ZIP'lerde "Invalid Zip File Format!" hatasi verir; bunu telefondan once yakala.
+    bool TwrpZipUygunMu(string yol, out string hata)
+    {
+        hata = "";
+        try
+        {
+            using (var z = new AdbZipOkuyucu(yol))
+            {
+                AdbZipGirdi ub = z.Dizin.Bul("META-INF/com/google/android/update-binary");
+                if (ub == null)
+                {
+                    hata = "META-INF/com/google/android/update-binary bulunamadı (TWRP bu ZIP'i flashlayamaz)";
+                    return false;
+                }
+                if (ub.Acilmis <= 0)
+                {
+                    hata = "META-INF/com/google/android/update-binary boş";
+                    return false;
+                }
+                if (z.Dizin.Bul("META-INF/com/google/android/updater-script") == null)
+                    Log("[UYARI] ZIP'te updater-script yok; TWRP yalnızca update-binary ile deneyecek: " + Path.GetFileName(yol));
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            hata = "ZIP bozuk veya okunamadı: " + ex.Message;
+            return false;
+        }
+    }
+
+    long TwrpBosAlanMB(string komut)
+    {
+        string cikti = Shell(komut);
+        foreach (var sat in cikti.Split('\n'))
+        {
+            var m = Regex.Match((sat ?? "").Trim(), @"\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%");
+            if (m.Success)
+            {
+                long v;
+                if (long.TryParse(m.Groups[3].Value, out v)) return v;
+            }
+        }
+        return -1;
+    }
+
+    // Aktarim hedefini GERCEK duruma gore secer:
+    // 1) /data bagli ve /sdcard yazilabiliyor + yer varsa -> /sdcard
+    // 2) degilse (data acilmamis/sifreli) /cache yazilabiliyor + yer varsa -> /cache
+    // ro.crypto.state=encrypted tek basina olcut degildir; FBE cihazlarda /data bagli olsa bile
+    // "encrypted" gorunur ve /cache rom icin genelde cok kucuktur.
+    string TwrpHedefSec(long boy, out string aciklama)
+    {
+        aciklama = "";
+        string seri = secilen.Serial;
+        long sdGerekliMB = boy / 1024 / 1024 + 64;
+        string mounts = string.Join("\n", RunAdbSure(15000, "-s", seri, "shell", "cat /proc/mounts 2>/dev/null"));
+        bool dataBagli = Regex.IsMatch(mounts, @"\s/data\s");
+        string sdTest = string.Join("\n", RunAdbSure(15000, "-s", seri, "shell", "[ -d /sdcard ] && touch /sdcard/.gsmtuner_yazma_test 2>/dev/null && rm -f /sdcard/.gsmtuner_yazma_test && echo YAZILIR || echo YAZILAMAZ")).Trim();
+        long sdBos = TwrpBosAlanMB("df -m /sdcard 2>/dev/null");
+        bool sdYazilir = sdTest.IndexOf("YAZILIR", StringComparison.Ordinal) >= 0;
+        Log("[HEDEF] /data bağlı=" + (dataBagli ? "evet" : "hayır") + " · /sdcard yazılabilir=" + (sdYazilir ? "evet" : "hayır") + " · /sdcard boş=" + (sdBos >= 0 ? sdBos + " MB" : "?") + " · gerekli=" + sdGerekliMB + " MB");
+        if (dataBagli && sdYazilir)
+        {
+            if (sdBos >= 0 && sdBos < sdGerekliMB)
+            {
+                aciklama = "/sdcard boş alanı yetersiz (" + (sdBos >= 0 ? sdBos.ToString() : "?") + " MB boş, " + sdGerekliMB + " MB gerekli)";
+                return null;
+            }
+            aciklama = "/data bağlı ve /sdcard yazılabilir";
+            return "/sdcard";
+        }
+        bool cacheBagli = Regex.IsMatch(mounts, @"\s/cache\s");
+        string cacheTest = string.Join("\n", RunAdbSure(15000, "-s", seri, "shell", "[ -d /cache ] && touch /cache/.gsmtuner_yazma_test 2>/dev/null && rm -f /cache/.gsmtuner_yazma_test && echo YAZILIR || echo YAZILAMAZ")).Trim();
+        long cacheBos = TwrpBosAlanMB("df -m /cache 2>/dev/null");
+        long cacheGerekliMB = boy / 1024 / 1024 + 8;
+        bool cacheYazilir = cacheTest.IndexOf("YAZILIR", StringComparison.Ordinal) >= 0;
+        Log("[HEDEF] /sdcard kullanılamıyor · /cache bağlı=" + (cacheBagli ? "evet" : "hayır") + " · /cache yazılabilir=" + (cacheYazilir ? "evet" : "hayır") + " · /cache boş=" + (cacheBos >= 0 ? cacheBos + " MB" : "?") + " · gerekli=" + cacheGerekliMB + " MB");
+        if (cacheBagli && cacheYazilir)
+        {
+            if (cacheBos >= 0 && cacheBos < cacheGerekliMB)
+            {
+                aciklama = "/sdcard yazılamıyor (data şifreli/açılmamış) ve /cache boş alanı yetersiz (" + (cacheBos >= 0 ? cacheBos.ToString() : "?") + " MB boş, " + cacheGerekliMB + " MB gerekli). TWRP'de 'Veriyi şifre aç' deneyin veya OTG/SD kart kullanın.";
+                return null;
+            }
+            aciklama = "/sdcard yazılamıyor (data şifreli/açılmamış); /cache yazılabilir ve alan yeterli";
+            return "/cache";
+        }
+        aciklama = "/sdcard ve /cache yazılabilir değil (data şifreli/açılmamış olabilir). TWRP'de 'Veriyi şifre aç' deneyin veya OTG/SD kart kullanın.";
+        return null;
+    }
+
+    // TWRP'de ROM ZIP kurulumu: on kontrol -> ZIP dogrulama -> hedef secimi -> aktarim (%) -> boyut dogrulama -> flash -> tus/success/hata
     void TwrpRomYukle(string yol)
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
@@ -3930,23 +4026,42 @@ partial class MainForm
         if (!yol.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             Toast("Uyarı: TWRP install genelde .zip bekler; seçilen dosya " + Path.GetExtension(yol), Tema.Uyari);
         string ad = Path.GetFileName(yol).Replace(" ", "_");
-        // Data şifreleme durumunu tespit et
-        string crypto = Shell("getprop ro.crypto.state").Trim();
-        bool sifreli = crypto.Equals("encrypted", StringComparison.OrdinalIgnoreCase);
-        // Şifreliyse cacheye, degilse sdcard'a push (TWRP install her iki yolu da kabul eder)
-        string uzak = sifreli ? "/cache/" + ad : "/sdcard/" + ad;
         long boy = new FileInfo(yol).Length;
+
+        // 0) ZIP daha telefondan once kontrol edilir: gecersiz ZIP'i push edip TWRP'de hata almaktansa burada dur.
+        string zipHata;
+        if (!TwrpZipUygunMu(yol, out zipHata))
+        {
+            Log("[HATA] TWRP ZIP ön kontrolü: " + zipHata + " -> " + yol);
+            MessageBox.Show("Bu dosya TWRP'de flashlanamaz:\n\n" + zipHata + "\n\nDosya: " + yol + "\n\nTWRP ZIP'lerinde META-INF/com/google/android/update-binary bulunmalıdır.", "ROM Yükleme", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Toast("TWRP ZIP'i geçersiz: " + zipHata, Tema.Hata);
+            return;
+        }
+
         bool otoTus = cbTwrpOtoTus != null && cbTwrpOtoTus.Checked;
         string seri = secilen.Serial;
         TwrpOnKontrol(yol, boy);
-        if (MessageBox.Show("ROM kurulumu başlatılsın mı?\n\nDosya: " + ad + " (" + (boy / 1024 / 1024) + " MB)\nHedef: " + (sifreli ? "/cache" : "/sdcard") + " → TWRP install\n\n(Şifreli durumda /cache/ push yapılır; TWRP /cache'teninstallable.)", "ROM Yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string hedefAciklama;
+        string hedefKok = TwrpHedefSec(boy, out hedefAciklama);
+        if (hedefKok == null)
+        {
+            Log("[HATA] Aktarım hedefi bulunamadı: " + hedefAciklama);
+            MessageBox.Show("ROM telefona aktarılamıyor:\n\n" + hedefAciklama, "ROM Yükleme", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Toast("Aktarım hedefi bulunamadı - LOG'a bakın.", Tema.Hata);
+            return;
+        }
+        string uzak = hedefKok + "/" + ad;
+        string hedefNot = hedefKok == "/cache"
+            ? "\n\nNot: /sdcard yazılamıyor → ROM /cache üzerinden kurulacak."
+            : "\n\nHedef /sdcard yazılabilir durumda.";
+        if (MessageBox.Show("ROM kurulumu başlatılsın mı?\n\nDosya: " + ad + " (" + (boy / 1024 / 1024) + " MB)\nHedef: " + hedefKok + " → TWRP install" + hedefNot, "ROM Yükleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
         twrpIslemAktif = true;
         twrpAsama = "Telefona aktarılıyor: " + ad;
         twrpYuzde = 0;
         twrpTuşNotu = "";
         twrpSonMesaj = "";
-        Log("ROM aktarımı başladı: " + ad + " (" + (boy / 1024 / 1024) + " MB) -> " + uzak + (sifreli ? " [DATA şifreli, cache push]" : ""));
+        Log("ROM aktarımı başladı: " + ad + " (" + (boy / 1024 / 1024) + " MB) -> " + uzak + " [" + hedefAciklama + "]");
 
         var islemIs = new System.Threading.Thread(delegate()
         {
@@ -3954,85 +4069,123 @@ partial class MainForm
             bool basarili = false;
             try
             {
-                // 1) AKTARIM
-                bool pushOk = TwrpAkisliCalistir("Aktarım", new[] { "-s", seri, "push", yol, uzak }, true);
-                if (!pushOk) neden = "Telefona aktarma (adb push) başarısız oldu - LOG'a bakın.";
-                else
+                try
                 {
-                    twrpAsama = "Telefona aktarıldı %100 · TWRP flash işlemi başladı";
-                    twrpYuzde = 100;
-                    Log("[TAMAM] Telefona aktarım bitti. TWRP flash işlemi başlıyor: " + uzak);
-
-                    // 2) FLASH
-                    bool tusBeklendi = false;
-                    string flashPath = sifreli ? "/cache/" + ad : "/sdcard/" + ad;
-                    var psi = new ProcessStartInfo("adb");
-                    foreach (var a in new[] { "-s", seri, "shell", "twrp install " + flashPath })
-                        psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
-                    psi.UseShellExecute = false;
-                    psi.CreateNoWindow = true;
-                    psi.RedirectStandardOutput = true;
-                    psi.RedirectStandardError = true;
-                    psi.StandardOutputEncoding = Encoding.UTF8;
-                    psi.StandardErrorEncoding = Encoding.UTF8;
-                    using (var p = Process.Start(psi))
+                    // 1) AKTARIM
+                    bool pushOk = TwrpAkisliCalistir("Aktarım", new[] { "-s", seri, "push", yol, uzak }, true);
+                    if (!pushOk) neden = "Telefona aktarma (adb push) başarısız oldu - LOG'a bakın.";
+                    else
                     {
-                        var tErr = p.StandardError.ReadToEndAsync();
-                        string sat;
-                        bool flashHata = false;
-                        while ((sat = p.StandardOutput.ReadLine()) != null)
+                        // 1b) Aktarim sonrasi uzak dosya boyutu dogrulanir.
+                        string boyCikti = string.Join("\n", RunAdbSure(15000, "-s", seri, "shell", "wc -c < \"" + uzak + "\" 2>/dev/null")).Trim();
+                        long uzakBoy = -1;
+                        long.TryParse(boyCikti, out uzakBoy);
+                        if (uzakBoy != boy)
                         {
-                            string t = sat.Trim();
-                            if (t.Length == 0) continue;
-                            bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
-                                  || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
-                                  || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
-                                  || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
-                                  || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
-                            if (h) flashHata = true;
-                            Log((h ? "[HATA] " : "[TWRP FLASH] ") + t);
-                            if (t.IndexOf("press ", StringComparison.OrdinalIgnoreCase) >= 0
-                                || t.IndexOf("volume", StringComparison.OrdinalIgnoreCase) >= 0
-                                || t.IndexOf("swipe", StringComparison.OrdinalIgnoreCase) >= 0
-                                || t.IndexOf("confirm", StringComparison.OrdinalIgnoreCase) >= 0)
-                            {
-                                twrpTuşNotu = t;
-                                tusBeklendi = true;
-                                Log("[TUŞ BEKLENİYOR] " + t);
-                                if (otoTus)
-                                {
-                                    RunAdbSure(8000, "-s", seri, "shell", "input keyevent 24");
-                                    Log("[TUŞ] Otomatik 'Ses Açma' (keyevent 24) gönderildi.");
-                                    twrpTuşNotu = "";
-                                }
-                            }
+                            neden = "Aktarım doğrulanamadı: telefondaki dosya " + (uzakBoy >= 0 ? uzakBoy.ToString() : "?") + " bayt, beklenen " + boy + " bayt.";
+                            Log("[HATA] " + neden);
                         }
-                        p.WaitForExit(300000);
-                        if (p.ExitCode != 0) flashHata = true;
-                        string err = "";
-                        try { err = tErr.Result ?? ""; } catch { }
-                        foreach (var s in err.Replace("\r", "").Split('\n'))
-                            if (s.Trim().Length > 0)
+                        else
+                        {
+                            twrpAsama = "Telefona aktarıldı %100 · TWRP flash işlemi başladı";
+                            twrpYuzde = 100;
+                            Log("[TAMAM] Telefona aktarım bitti (" + uzakBoy + " bayt doğrulandı). TWRP flash işlemi başlıyor: " + uzak);
+
+                            // 2) FLASH
+                            bool tusBeklendi = false;
+                            var psi = new ProcessStartInfo("adb");
+                            foreach (var a in new[] { "-s", seri, "shell", "twrp install " + uzak })
+                                psi.Arguments += (psi.Arguments.Length > 0 ? " " : "") + "\"" + a.Replace("\"", "\\\"") + "\"";
+                            psi.UseShellExecute = false;
+                            psi.CreateNoWindow = true;
+                            psi.RedirectStandardOutput = true;
+                            psi.RedirectStandardError = true;
+                            psi.StandardOutputEncoding = Encoding.UTF8;
+                            psi.StandardErrorEncoding = Encoding.UTF8;
+                            using (var p = Process.Start(psi))
                             {
-                                string tf = s.Trim();
-                                bool fh = tf.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
-                                      || tf.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
-                                      || tf.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
-                                      || tf.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
-                                      || tf.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0;
-                                if (fh) { flashHata = true; Log("[HATA] [TWRP FLASH] " + tf); }
-                                else Log("[TWRP FLASH] " + tf);
+                                var tErr = p.StandardError.ReadToEndAsync();
+                                string sat;
+                                bool flashHata = false;
+                                bool flashBitti = false;
+                                bool gecersizZip = false;
+                                while ((sat = p.StandardOutput.ReadLine()) != null)
+                                {
+                                    string t = sat.Trim();
+                                    if (t.Length == 0) continue;
+                                    bool h = t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("invalid zip", StringComparison.OrdinalIgnoreCase) >= 0
+                                          || t.IndexOf("zip file is corrupt", StringComparison.OrdinalIgnoreCase) >= 0;
+                                    if (t.IndexOf("invalid zip file format", StringComparison.OrdinalIgnoreCase) >= 0) gecersizZip = true;
+                                    if (t.IndexOf("Done Processing Script File", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || t.IndexOf("Script Succeeded", StringComparison.OrdinalIgnoreCase) >= 0)
+                                        flashBitti = true;
+                                    if (h) flashHata = true;
+                                    Log((h ? "[HATA] " : "[TWRP FLASH] ") + t);
+                                    if (t.IndexOf("press ", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || t.IndexOf("volume", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || t.IndexOf("swipe", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || t.IndexOf("confirm", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        twrpTuşNotu = t;
+                                        tusBeklendi = true;
+                                        Log("[TUŞ BEKLENİYOR] " + t);
+                                        if (otoTus)
+                                        {
+                                            RunAdbSure(8000, "-s", seri, "shell", "input keyevent 24");
+                                            Log("[TUŞ] Otomatik 'Ses Açma' (keyevent 24) gönderildi.");
+                                            twrpTuşNotu = "";
+                                        }
+                                    }
+                                }
+                                p.WaitForExit(300000);
+                                if (p.ExitCode != 0) flashHata = true;
+                                string err = "";
+                                try { err = tErr.Result ?? ""; } catch { }
+                                foreach (var s in err.Replace("\r", "").Split('\n'))
+                                    if (s.Trim().Length > 0)
+                                    {
+                                        string tf = s.Trim();
+                                        bool fh = tf.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                                              || tf.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                                              || tf.IndexOf("permission denied", StringComparison.OrdinalIgnoreCase) >= 0
+                                              || tf.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0
+                                              || tf.IndexOf("cannot ", StringComparison.OrdinalIgnoreCase) >= 0
+                                              || tf.IndexOf("invalid zip", StringComparison.OrdinalIgnoreCase) >= 0;
+                                        if (fh) { flashHata = true; Log("[HATA] [TWRP FLASH] " + tf); }
+                                        else Log("[TWRP FLASH] " + tf);
+                                    }
+                                if (flashHata)
+                                    neden = gecersizZip
+                                        ? "TWRP ZIP'i geçersiz saydı (Invalid Zip File Format!). ZIP'te META-INF/com/google/android/update-binary olduğundan ve dosyanın bozuk olmadığından emin olun."
+                                        : "TWRP flash komutu hata döndürdü - ayrıntı LOG'da.";
+                                else if (!flashBitti)
+                                    neden = "TWRP flash çıktısında başarı onayı görülmedi (Done Processing Script File / Script Succeeded yok).";
+                                else
+                                    Log("[TAMAM] TWRP flash çıktısı doğrulandı.");
                             }
-                        if (flashHata) neden = "TWRP flash komutu hata döndürdü - ayrıntı LOG'da.";
+                            TwrpRecoveryLogOku(80);
+                            if (neden.Length == 0)
+                            {
+                                basarili = true;
+                                Log("[BAŞARILI] ROM kurulumu tamamlandı: " + ad + (tusBeklendi ? " (tuş onayı geçildi)" : ""));
+                            }
+                            else Log("[BAŞARISIZ] " + neden);
+                        }
                     }
-                    TwrpRecoveryLogOku(80);
-                    RunAdbSure(8000, "-s", seri, "shell", "rm -f " + uzak);
-                    if (neden.Length == 0)
-                    {
-                        basarili = true;
-                        Log("[BAŞARILI] ROM kurulumu tamamlandı: " + ad + (tusBeklendi ? " (tuş onayı geçildi)" : ""));
-                    }
-                    else Log("[BAŞARISIZ] " + neden);
+                }
+                finally
+                {
+                    // Gecici ZIP her durumda telefondan silinir ve silindigi dogrulanir.
+                    string silTest = string.Join("\n", RunAdbSure(15000, "-s", seri, "shell", "rm -f \"" + uzak + "\"; [ ! -e \"" + uzak + "\" ] && echo SILINDI || echo KALDI")).Trim();
+                    if (silTest.IndexOf("SILINDI", StringComparison.Ordinal) >= 0)
+                        Log("[TEMİZLEME] Telefondaki geçici ZIP silindi: " + uzak);
+                    else
+                        Log("[UYARI] Telefondaki geçici ZIP silinemedi: " + uzak);
                 }
             }
             catch (Exception ex) { neden = "Beklenmeyen hata: " + ex.Message; Log("[HATA] ROM yükleme: " + ex.Message); }
