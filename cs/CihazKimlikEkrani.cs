@@ -323,7 +323,7 @@ partial class MainForm
             {
                 string ic = TwrpAdbShell("cat " + a.Yol + " 2>/dev/null", 8000);
                 d.Satirlar = ic.Split(new[] { '\n' }, StringSplitOptions.None);
-                var mline = Regex.Match(l, @"[-rwxsStT]{10}\s+\S+\s+\S+\s+(\S+)");
+                var mline = Regex.Match(l, @"^\S+\s+\S+\s+(\S+)\s+(\d+)");
                 if (mline.Success) d.Izin = mline.Groups[1].Value;
                 d.Yazilabilir = tmpMount ? true : MountRw(mountCikti, a.Mount);
                 if (tmpMount && d.Part == "system") Log("[KIMLIK] [BİLGİ] /system /tmp/gsm_sys2 üzerinden ro mount ile okundu; yazma sırasında remount,rw yapılacak (dosya değişmez).");
