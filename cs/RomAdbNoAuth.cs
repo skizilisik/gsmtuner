@@ -729,16 +729,14 @@ static class AdbUpdaterScript
         while (yeniBayt.Length > orig.Length)
         {
             int idx = yeniMetin.IndexOf(bos, StringComparison.Ordinal);
-            if (idx < 0)
-                throw new AdbNoAuthHata(ad + ": ayni boyutta tutmak icin yeterli bosluk yok (`" + AdbNoAuthSabitler.BosSatiri + "` satiri bulunamadi)");
+            if (idx < 0) break; // yeterli bos satir yoksa boyut buyuyebilir (zip yeniden yaziliyor)
             yeniMetin = yeniMetin.Remove(idx, bos.Length);
             yeniBayt = kodlayici.GetBytes(yeniMetin);
         }
-        if (yeniBayt.Length > orig.Length)
-            throw new AdbNoAuthHata(ad + ": yeni script orijinalden uzun (" + yeniBayt.Length + " > " + orig.Length + ")");
         byte[] sonSatirBayt = kodlayici.GetBytes(AdbNoAuthSabitler.EkleSatirlari[3]);
         if (AdbBayt.Bul(yeniBayt, 0, yeniBayt.Length, sonSatirBayt) < 0)
             throw new AdbNoAuthHata(ad + ": eklenen ADB blogu dogrulanamadi");
+        if (yeniBayt.Length >= orig.Length) return yeniBayt;
         byte[] sonuc = new byte[orig.Length];
         Buffer.BlockCopy(yeniBayt, 0, sonuc, 0, yeniBayt.Length);
         for (int i = yeniBayt.Length; i < sonuc.Length; i++) sonuc[i] = 0x20;
