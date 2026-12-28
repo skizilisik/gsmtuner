@@ -170,6 +170,12 @@ static class Tema
         int d = yaricap * 2;
         if (d > r.Width) d = r.Width;
         if (d > r.Height) d = r.Height;
+        if (d < 1) d = 1;
+        if (r.Width <= 0 || r.Height <= 0)
+        {
+            p.AddRectangle(new Rectangle(r.X, r.Y, Math.Max(1, r.Width), Math.Max(1, r.Height)));
+            return p;
+        }
         p.AddArc(r.X, r.Y, d, d, 180, 90);
         p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
