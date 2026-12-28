@@ -1203,41 +1203,134 @@ class AdbExt4 : IDisposable
         return veri;
     }
 
+    static byte[] HamTaraBuildProp(string imajYolu)
+    {
+        // EROFS/sikistirilmis veya taninmayan FS: build.prop metnini ham imajda ara.
+        byte[] needle = Encoding.ASCII.GetBytes("ro.build.version.incremental=");
+        byte[] alt = Encoding.ASCII.GetBytes("ro.product.build.fingerprint=");
+        byte[] bul = null;
+        using (var fs = new FileStream(imajYolu, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            bul = HamBul(fs, needle);
+            if (bul == null) bul = HamBul(fs, alt);
+        }
+        if (bul == null) return null;
+        // bulunan noktadan geriye ve ileriye genislet
+        // bul zaten prop blogu; dogrula
+        bool esitVar = false;
+        for (int i = 0; i < bul.Length; i++) if (bul[i] == (byte)'=') { esitVar = true; break; }
+        if (!esitVar) return null;
+        return bul;
+    }
+
+    static byte[] HamBul(FileStream fs, byte[] needle)
+    {
+        const int bufSize = 1024 * 1024;
+        byte[] buf = new byte[bufSize + needle.Length];
+        fs.Seek(0, SeekOrigin.Begin);
+        int overlap = 0;
+        while (true)
+        {
+            int okunan = fs.Read(buf, overlap, bufSize);
+            if (okunan <= 0) break;
+            int toplam = overlap + okunan;
+            int idx = AdbBayt.Bul(buf, 0, toplam, needle);
+            if (idx >= 0)
+            {
+                long bulunan = fs.Position - toplam + idx;
+                long okuBas = Math.Max(0, bulunan - 64 * 1024);
+                // satir basina hizala
+                fs.Seek(Math.Max(0, okuBas - 512), SeekOrigin.Begin);
+                byte[] hiz = new byte[(int)(okuBas - Math.Max(0, okuBas - 512))];
+                int hizOk = fs.Read(hiz, 0, hiz.Length);
+                for (int i = hizOk - 1; i >= 0; i--) { if (hiz[i] == (byte)'\n') { okuBas = Math.Max(0, okuBas - 512) + i + 1; break; } }
+                long okuSon = Math.Min(fs.Length, bulunan + 128 * 1024);
+                int boyut = (int)(okuSon - okuBas);
+                byte[] sonuc = new byte[boyut];
+                fs.Seek(okuBas, SeekOrigin.Begin);
+                int r = 0; while (r < sonuc.Length) { int k = fs.Read(sonuc, r, sonuc.Length - r); if (k <= 0) break; r += k; }
+                if (r != sonuc.Length) { byte[] k2 = new byte[r]; Buffer.BlockCopy(sonuc, 0, k2, 0, r); sonuc = k2; }
+                // null veya belirgin copta kes
+                int sonIyi = sonuc.Length;
+                for (int i = 0; i < sonuc.Length; i++) { if (sonuc[i] == 0) { sonIyi = i; break; } }
+                if (sonIyi != sonuc.Length) { byte[] k2 = new byte[sonIyi]; Buffer.BlockCopy(sonuc, 0, k2, 0, sonIyi); sonuc = k2; }
+                int roSay = 0;
+                for (int i = 0; i + 3 < sonuc.Length; i++) if (sonuc[i] == (byte)'r' && sonuc[i + 1] == (byte)'o' && sonuc[i + 2] == (byte)'.') roSay++;
+                if (roSay < 5) return null;
+                return sonuc;
+            }
+            if (toplam <= needle.Length - 1) { overlap = toplam; continue; }
+            Buffer.BlockCopy(buf, toplam - (needle.Length - 1), buf, 0, needle.Length - 1);
+            overlap = needle.Length - 1;
+        }
+        return null;
+    }
+
     public static byte[] SystemBuildPropOku(string imajYolu)
     {
-        using (var ex = new AdbExt4(imajYolu))
+        try
         {
-            Inode kok = ex.InodeOku(2);
-            if ((kok.Mode & 0xF000u) != 0x4000u) throw new AdbNoAuthHata("ext4 kok inode dizin degil");
-            byte[] kokVeri = ex.InodeVerisi(kok, 8L * 1024 * 1024);
-
-            uint sysIno = DizinAra(kokVeri, "system");
-            if (sysIno != 0)
+            using (var ex = new AdbExt4(imajYolu))
             {
-                Inode sysInode = ex.InodeOku(sysIno);
-                if ((sysInode.Mode & 0xF000u) == 0x4000u)
+                Inode kok = ex.InodeOku(2);
+                if ((kok.Mode & 0xF000u) != 0x4000u) throw new AdbNoAuthHata("ext4 kok inode dizin degil");
+                byte[] kokVeri = ex.InodeVerisi(kok, 8L * 1024 * 1024);
+
+                uint sysIno = DizinAra(kokVeri, "system");
+                if (sysIno != 0)
                 {
-                    byte[] sysVeri = ex.InodeVerisi(sysInode, 64L * 1024 * 1024);
-                    uint propIno = DizinAra(sysVeri, "build.prop");
-                    if (propIno != 0) return ex.PropDosyasiOku(propIno);
-                    // bazi system-as-root imajlarinda /system/system/build.prop
-                    uint sys2 = DizinAra(sysVeri, "system");
-                    if (sys2 != 0)
+                    Inode sysInode = ex.InodeOku(sysIno);
+                    if ((sysInode.Mode & 0xF000u) == 0x4000u)
                     {
-                        Inode sys2Inode = ex.InodeOku(sys2);
-                        if ((sys2Inode.Mode & 0xF000u) == 0x4000u)
+                        byte[] sysVeri = ex.InodeVerisi(sysInode, 64L * 1024 * 1024);
+                        uint propIno = DizinAra(sysVeri, "build.prop");
+                        if (propIno != 0) return ex.PropDosyasiOku(propIno);
+                        // bazi system-as-root imajlarinda /system/system/build.prop
+                        uint sys2 = DizinAra(sysVeri, "system");
+                        if (sys2 != 0)
                         {
-                            byte[] sys2Veri = ex.InodeVerisi(sys2Inode, 64L * 1024 * 1024);
-                            uint p2 = DizinAra(sys2Veri, "build.prop");
-                            if (p2 != 0) return ex.PropDosyasiOku(p2);
+                            Inode sys2Inode = ex.InodeOku(sys2);
+                            if ((sys2Inode.Mode & 0xF000u) == 0x4000u)
+                            {
+                                byte[] sys2Veri = ex.InodeVerisi(sys2Inode, 64L * 1024 * 1024);
+                                uint p2 = DizinAra(sys2Veri, "build.prop");
+                                if (p2 != 0) return ex.PropDosyasiOku(p2);
+                            }
                         }
                     }
                 }
+                // klasik (system-as-root olmayan) imaj: /build.prop
+                uint kokProp = DizinAra(kokVeri, "build.prop");
+                if (kokProp != 0) return ex.PropDosyasiOku(kokProp);
+                throw new AdbNoAuthHata("System imajinda /system/build.prop bulunamadi");
             }
-            // klasik (system-as-root olmayan) imaj: /build.prop
-            uint kokProp = DizinAra(kokVeri, "build.prop");
-            if (kokProp != 0) return ex.PropDosyasiOku(kokProp);
-            throw new AdbNoAuthHata("System imajinda /system/build.prop bulunamadi");
+        }
+        catch (AdbNoAuthHata ex)
+        {
+            if (ex.Message.IndexOf("superblock", StringComparison.OrdinalIgnoreCase) < 0
+                && ex.Message.IndexOf("ext4", StringComparison.OrdinalIgnoreCase) < 0)
+                throw;
+            // EROFS veya baska FS: ham tarama dene
+            byte[] ham = HamTaraBuildProp(imajYolu);
+            if (ham != null) return ham;
+            string fsTur = "";
+            try
+            {
+                using (var fs = new FileStream(imajYolu, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    byte[] sb = new byte[8];
+                    fs.Seek(1024, SeekOrigin.Begin);
+                    if (fs.Read(sb, 0, sb.Length) == sb.Length)
+                    {
+                        uint magic = (uint)(sb[0] | (sb[1] << 8) | (sb[2] << 16) | (sb[3] << 24));
+                        if (magic == 0xE0F5E1E2) fsTur = "EROFS";
+                    }
+                }
+            }
+            catch { }
+            if (fsTur == "EROFS")
+                throw new AdbNoAuthHata("System imaji EROFS (salt-okunur). Bu araç build.prop'u ext4 imajdan okur/yazar; EROFS system imajı içindeki build.prop otomatik yamalanamaz. (adb_patch.sh da ext4 rw mount gerektirir.)");
+            throw;
         }
     }
 }
