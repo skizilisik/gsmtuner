@@ -11,7 +11,7 @@ using System.Windows.Forms;
 partial class MainForm
 {
     TextBox txtAddonRom, txtAddonCikis, txtAddonLocale;
-    CheckBox cbAddonProduct, cbAddonSystem, cbAddonSystemRoot, cbAddonVendor;
+    CheckBox cbAddonProduct, cbAddonSystem, cbAddonSystemRoot, cbAddonVendor, cbAddonSystemExt;
     Label lblAddonDurum;
     Button btnAddonUret, btnAddonRomSec, btnAddonCikisSec;
 
@@ -50,11 +50,11 @@ partial class MainForm
         yer.Controls.Add(ust, 0, 0);
 
         var orta = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
-        var govde = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 7, Padding = new Padding(14, 12, 14, 8) };
+        var govde = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 8, Padding = new Padding(14, 12, 14, 8) };
         govde.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
         govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         govde.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        for (int i = 0; i < 6; i++) govde.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        for (int i = 0; i < 7; i++) govde.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         govde.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         orta.Controls.Add(govde);
         yer.Controls.Add(orta, 0, 1);
@@ -112,15 +112,18 @@ partial class MainForm
         cbAddonProduct = new CheckBox { Text = "/product/etc/build.prop", Checked = true, Dock = DockStyle.Fill, ForeColor = Tema.Metin, Margin = new Padding(0, 6, 0, 0) };
         cbAddonSystem = new CheckBox { Text = "/system/build.prop", Checked = true, Dock = DockStyle.Fill, ForeColor = Tema.Metin, Margin = new Padding(0, 6, 0, 0) };
         cbAddonSystemRoot = new CheckBox { Text = "/system_root/system/build.prop", Checked = true, Dock = DockStyle.Fill, ForeColor = Tema.Metin, Margin = new Padding(0, 6, 0, 0) };
+        cbAddonSystemExt = new CheckBox { Text = "/system_ext/etc/build.prop", Checked = false, Dock = DockStyle.Fill, ForeColor = Tema.Metin, Margin = new Padding(0, 6, 0, 0) };
         cbAddonVendor = new CheckBox { Text = "/vendor/build.prop (isteğe bağlı)", Checked = false, Dock = DockStyle.Fill, ForeColor = Tema.Metin, Margin = new Padding(0, 6, 0, 0) };
         govde.Controls.Add(et("Patchlenecek prop'lar"), 0, 3);
         govde.Controls.Add(cbAddonProduct, 1, 3);
         govde.Controls.Add(cbAddonSystem, 1, 4);
         govde.Controls.Add(cbAddonSystemRoot, 1, 5);
+        govde.Controls.Add(cbAddonSystemExt, 1, 6);
+        govde.Controls.Add(cbAddonVendor, 1, 7);
         govde.SetColumnSpan(cbAddonProduct, 2);
         govde.SetColumnSpan(cbAddonSystem, 2);
         govde.SetColumnSpan(cbAddonSystemRoot, 2);
-        govde.Controls.Add(cbAddonVendor, 1, 6);
+        govde.SetColumnSpan(cbAddonSystemExt, 2);
         govde.SetColumnSpan(cbAddonVendor, 2);
 
         var alt = new KartPanel { Dock = DockStyle.Fill, BackColor = Tema.Yuzey };
@@ -155,6 +158,7 @@ partial class MainForm
             if (cbAddonProduct.Checked) yollar.Add("/product/etc/build.prop");
             if (cbAddonSystem.Checked) yollar.Add("/system/build.prop");
             if (cbAddonSystemRoot.Checked) yollar.Add("/system_root/system/build.prop");
+            if (cbAddonSystemExt.Checked) yollar.Add("/system_ext/etc/build.prop");
             if (cbAddonVendor.Checked) yollar.Add("/vendor/build.prop");
             if (yollar.Count == 0)
             {
