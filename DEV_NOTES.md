@@ -114,6 +114,12 @@ adb devices -l
 ```
 With a real device: Devices > Refresh, select an app, APK backup, Recovery screen scan, Download mode (Odin) port + PIT read.
 
+## 8.1. TWRP Addon Zip / TR locale (2026-12-28)
+
+- Yeni ekran `twrpaddon`: PC'de flashlanabilir addon zip üretir (ROM repack yok, cihaza yazma yok).
+- Preset: `tr-TR` varsayılan locale; build.prop yollarına `ro.product.locale` / `persist.sys.locale` (+ language/region) yazar, her dosyayı `*.gsmtuner.bak` yedekler.
+- UN1CA (G973F) incelemesi: OXM CSC'de TUR var (`customer.xml` tr_TR), `convert_locale_data.json` TR içeriyor, çalışan sistemde `system_locales=tr-TR,en-GB` görüldü; ama SetupWizard TR göstermedi ve TR seçilince dil değişmedi. Kök neden: ROM'da TR çeviri kaynakları (values-tr) soyulmuş; build.prop varsayılanı bunu çözmez. Addon zip dil kaynakları eklemez, sadece varsayılan/temiz kurulum locale ayarı içindir.
+
 ## 9. Remaining work
 
 1. Full English coverage of all UI strings (i18n infrastructure exists; only navigation/titles/tool cards are translated).
