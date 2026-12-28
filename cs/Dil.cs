@@ -159,6 +159,8 @@ static class Dil
         { "Ölçek Değeri:", "Scale Value:" },
         { "Elle Giriş", "Manual Entry" },
         { "Cihaz Kimliği Değiştir", "Device ID Change" },
+        { "Addon Zip (Dil/Locale)", "Addon Zip (Language/Locale)" },
+        { "TWRP Addon Zip (Dil/Locale)", "TWRP Addon Zip (Language/Locale)" },
         { "Yedek Al", "Backup" },
         { "Tara", "Scan" },
         { "Özel (Elle Gir)", "Custom (Manual)" },

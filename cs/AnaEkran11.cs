@@ -312,6 +312,7 @@ partial class MainForm
         MenuEkle(menu, "twrp", "TWRP");
         MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
         MenuEkle(menu, "twrpkimlik", "Cihaz Kimliği Değiştir");
+        MenuEkle(menu, "twrpaddon", "Addon Zip (Dil/Locale)");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
@@ -385,6 +386,7 @@ partial class MainForm
         ekranlar["twrp"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["romadbfix"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["twrpkimlik"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["twrpaddon"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
 
         // eylem cubugu
@@ -463,6 +465,7 @@ partial class MainForm
         KurPerformansEkrani();
         KurRomAdbFixEkrani();
         KurCihazKimlikEkrani();
+        KurTwrpAddonZipEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -541,6 +544,7 @@ partial class MainForm
             else if (ad == "twrp") baslik = "TWRP Araçları";
             else if (ad == "romadbfix") baslik = "ROM ADB No-Auth";
             else if (ad == "twrpkimlik") baslik = "Cihaz Kimliği Değiştir";
+            else if (ad == "twrpaddon") baslik = "TWRP Addon Zip (Dil/Locale)";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "moduller") baslik = "Modüller";
@@ -1655,6 +1659,7 @@ partial class MainForm
         komutlar.Add(new Komut("Ekran: Araçlar", delegate { EkranSec("araclar"); }));
         komutlar.Add(new Komut("Ekran: Cihaz Kimliği Değiştir", delegate { EkranSec("twrpkimlik"); }));
         komutlar.Add(new Komut("Kimlik: hedefi uygula (onaylı)", KimUygula));
+        komutlar.Add(new Komut("Ekran: TWRP Addon Zip (Dil/Locale)", delegate { EkranSec("twrpaddon"); }));
         komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
         komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));
         komutlar.Add(new Komut("Logu kopyala", delegate { try { Clipboard.SetText(txtLog.Text); } catch { } }));
@@ -8173,5 +8178,6 @@ partial class MainForm
         f.CancelButton = kapat;
         f.ShowDialog(this);
     }
-}
+}
+
 
