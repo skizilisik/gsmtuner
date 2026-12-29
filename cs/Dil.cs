@@ -196,6 +196,8 @@ static class Dil
         { "Ağlar hazırlanıyor...", "Preparing networks..." },
         { "Telefona yazılıyor...", "Writing to phone..." },
         { "Mevcut yapılandırma okunuyor...", "Reading current configuration..." },
+        { "Cihaz yeniden başlatılıyor...", "Rebooting device..." },
+        { "Cihazın açılması bekleniyor...", "Waiting for device to boot..." },
         { "Wi-Fi şifrelerini almak için 'Wi-Fi Şifrelerini Al' düğmesine basın.", "Press 'Get Wi-Fi Passwords' to read saved Wi-Fi passwords." },
         { "Root (Magisk/KernelSU) veya TWRP gerekir; TWRP'de /data şifresi açılmış olmalı.", "Requires root (Magisk/KernelSU) or TWRP; /data must be decrypted in TWRP." },
         { "Cihaz seçilmedi - üstten cihaz seçin.", "No device selected - select a device above." },

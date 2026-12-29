@@ -821,6 +821,7 @@ partial class MainForm
                 sb.AppendLine();
             }
             sb.AppendLine(Dil.Cevir("Önce cihazdaki mevcut Wi-Fi yapılandırması otomatik olarak PC'ye yedeklenecek."));
+            sb.AppendLine("Yazma sırasında Wi-Fi kapatılır; Android Wi-Fi servisi dosyayı bellekteki eski listeyle geri yazabildiği için değişikliğin kalıcı olması ancak cihaz yeniden başlatılınca sağlanır.");
             sb.AppendLine();
             sb.AppendLine(Dil.Cevir("UYARI: Yanlış veya başka cihaza ait yedek Wi-Fi ayarlarını bozabilir. İşlem sırasında telefonu kapatmayın."));
             sb.AppendLine();
@@ -830,11 +831,18 @@ partial class MainForm
                 Log("[WIFI] [IPTAL] Kullanıcı Wi-Fi geri yüklemeyi iptal etti.");
                 return;
             }
+            bool otomatikYenidenBaslat = MessageBox.Show(
+                "Geri yükleme doğrulandıktan sonra cihaz otomatik olarak yeniden başlatılsın mı?\r\n\r\n" +
+                "Android Wi-Fi servisi, yüklenen yapılandırmayı hemen ardından bellekteki eski listeyle geri yazabilir. " +
+                "Değişikliklerin kalıcı olması için cihazın yeniden başlatılması gerekir.\r\n\r\n" +
+                "Evet = geri yükle, doğrula ve cihazı yeniden başlat (önerilir)\r\n" +
+                "Hayır = geri yükle, doğrula; cihazı siz elle yeniden başlatın (Wi-Fi kapalı bırakılır)",
+                "Otomatik Yeniden Başlatma", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             wifiCalisiyor = true;
             WifiMesgulAyarla(true);
             WifiIslem(Dil.Cevir("Geri yükleme başlatıldı..."));
             string klasor = fbd.SelectedPath;
-            var th = new Thread(delegate() { WifiGeriYukleThread(klasor, girdiler); });
+            var th = new Thread(delegate() { WifiGeriYukleThread(klasor, girdiler, otomatikYenidenBaslat); });
             th.IsBackground = true;
             th.Start();
         }
@@ -847,11 +855,13 @@ partial class MainForm
         return true;
     }
 
-    void WifiGeriYukleThread(string klasor, List<WifiYedekGirdi> girdiler)
+    void WifiGeriYukleThread(string klasor, List<WifiYedekGirdi> girdiler, bool otomatikYenidenBaslat)
     {
         int tamam = 0, hatali = 0;
         string sonMesaj = "Geri yükleme tamamlandı.";
         Color sonRenk = Tema.Basari;
+        bool wifiKapatildi = false;
+        bool wifiBirak = false; // dosya yazildiysa Wi-Fi'yi otomatik ACMA: WifiService dosyayi geri yazar
         try
         {
             if (secilen == null) { Log("[WIFI] [HATA] Geri yükleme: cihaz seçilmedi."); return; }
@@ -988,6 +998,7 @@ partial class MainForm
             {
                 WifiIslem(Dil.Cevir("Wi-Fi kapatılıyor..."));
                 WifiRootShell("svc wifi disable", 10000);
+                wifiKapatildi = true;
                 Thread.Sleep(1200);
             }
 
@@ -1074,33 +1085,78 @@ partial class MainForm
                 }
             }
 
+            if (tamam > 0) wifiBirak = true; // en az bir dosya degisti; Wi-Fi'yi otomatik ACMA
+
+            // Dosya yazildiktan sonra Wi-Fi'yi svc wifi enable ile ACMA: WifiService bellekteki
+            // eski listeyle dosyayi geri yazar. Degisiklikler cihaz yeniden baslatilinca kalici olur.
             if (!twrp)
+                Log("[WIFI] [BILGI] Wi-Fi servisinin dosyayı geri yazmasını önlemek için Wi-Fi açılmadı.");
+
+            int hataliReboot = -1;
+            if (otomatikYenidenBaslat)
             {
-                WifiIslem(Dil.Cevir("Wi-Fi açılıyor..."));
-                WifiRootShell("svc wifi enable", 10000);
-                string wifiOn = "";
-                for (int k = 0; k < 8; k++)
+                if (!WifiYenidenBaslatVeBekle(seri))
                 {
-                    Thread.Sleep(500);
-                    wifiOn = WifiRootShell("settings get global wifi_on", 6000).Trim();
-                    if (wifiOn == "1") break;
+                    Log("[WIFI] [UYARI] Cihaz zamanında açılmadı veya ADB bağlantısı gelmedi; yeniden başlatma sonrası doğrulama yapılamadı.");
                 }
-                Log("[WIFI] Wi-Fi durumu (wifi_on): " + (wifiOn.Length > 0 ? wifiOn : "?"));
+                else if (!WifiRootBekle())
+                {
+                    Log("[WIFI] [UYARI] Yeniden başlatma sonrası root erişimi hazır değil; doğrulama yapılamadı.");
+                }
+                else
+                {
+                    var taze = WifiDosyalariTopla(seri, false);
+                    hataliReboot = 0;
+                    foreach (var g in girdiler)
+                    {
+                        byte[] beklenen = null;
+                        try { beklenen = File.ReadAllBytes(g.YerelYol); }
+                        catch { }
+                        string ohata;
+                        byte[] okunan = WifiDosyaOku(g.CihazYolu, 15000, out ohata);
+                        if (beklenen != null && WifiBaytEsit(okunan, beklenen)) continue;
+                        hataliReboot++;
+                        Log("[WIFI] [HATA] Yeniden başlatma sonrası doğrulama: " + g.CihazYolu + " yedekle uyuşmuyor (okunan " + (okunan != null ? okunan.Length : 0) + " / beklenen " + (beklenen != null ? beklenen.Length : 0) + " bayt).");
+                    }
+                    if (hataliReboot == 0)
+                        Log("[WIFI] [BILGI] Yeniden başlatma sonrası doğrulandı: " + girdiler.Count + " dosya yedekle aynı.");
+                    else
+                        Log("[WIFI] [HATA] Yeniden başlatma sonrası " + hataliReboot + " dosya doğrulanamadı - Wi-Fi servisi dosyayı geri yazmış olabilir.");
+                    WifiListeyiTazele(seri, taze);
+                }
             }
             else
             {
-                Log("[WIFI] [BILGI] TWRP modunda Wi-Fi servisi çalışmaz; değişiklik sistem yeniden başlatılınca etkili olur.");
+                if (!twrp)
+                    Log("[WIFI] [UYARI] Otomatik yeniden başlatma seçilmedi. Wi-Fi kapalı bırakıldı; değişikliğin etkin olması için cihazı ŞİMDİ yeniden başlatın (yeniden başlatmadan Wi-Fi açılırsa değişiklikler kaybolabilir).");
+                else
+                    Log("[WIFI] [BILGI] TWRP modunda Wi-Fi servisi çalışmaz; değişiklik sistem yeniden başlatılınca etkili olur.");
             }
 
             if (hatali == 0 && tamam == girdiler.Count && tamam > 0)
             {
-                Log("[WIFI] [TAMAM] Geri yükleme tamamlandı: " + tamam + " dosya doğrulandı.");
-                sonMesaj = twrp ? (tamam + " dosya geri yüklendi - sisteme yeniden başlatın.") : (tamam + " dosya geri yüklendi - Wi-Fi yeniden başlatıldı.");
-                sonRenk = Tema.Basari;
+                if (otomatikYenidenBaslat && hataliReboot == 0)
+                {
+                    Log("[WIFI] [TAMAM] Geri yükleme tamamlandı, yeniden başlatıldı ve doğrulandı: " + tamam + " dosya.");
+                    sonMesaj = tamam + " dosya geri yüklendi ve yeniden başlatıldı - doğrulandı.";
+                    sonRenk = Tema.Basari;
+                }
+                else if (otomatikYenidenBaslat)
+                {
+                    Log("[WIFI] [UYARI] Geri yükleme dosyaları yazıldı ve ilk doğrulama geçti (" + tamam + " dosya) ancak yeniden başlatma sonrası doğrulama yapılamadı/tamamlanamadı.");
+                    sonMesaj = tamam + " dosya geri yüklendi; yeniden başlatma sonrası doğrulama yapılamadı - LOG'a bakın.";
+                    sonRenk = Tema.Uyari;
+                }
+                else
+                {
+                    Log("[WIFI] [TAMAM] Geri yükleme tamamlandı: " + tamam + " dosya doğrulandı · cihaz yeniden başlatma bekliyor.");
+                    sonMesaj = twrp ? (tamam + " dosya geri yüklendi - sisteme yeniden başlatın.") : (tamam + " dosya geri yüklendi - cihazı YENİDEN BAŞLATIN.");
+                    sonRenk = Tema.Uyari;
+                }
             }
             else
             {
-                Log("[WIFI] Geri yükleme bitti: " + tamam + " tamam, " + hatali + " hata, " + girdiler.Count + " dosya.");
+                Log("[WIFI] Geri yükleme bitti: " + tamam + " tamam, " + hatali + " hata, " + girdiler.Count + " dosya." + (otomatikYenidenBaslat ? " (yeniden başlatma sonrası doğrulama hatası=" + hataliReboot + ")" : ""));
                 sonMesaj = tamam + " tamam, " + hatali + " hata - LOG'a bakın.";
                 sonRenk = Tema.Hata;
             }
@@ -1113,6 +1169,15 @@ partial class MainForm
         }
         finally
         {
+            if (wifiKapatildi && !wifiBirak)
+            {
+                try
+                {
+                    WifiRootShell("svc wifi enable", 10000);
+                    Log("[WIFI] [BILGI] Hata sonrası Wi-Fi yeniden açıldı.");
+                }
+                catch { }
+            }
             string mesaj = sonMesaj;
             Color renk = sonRenk;
             WifiUi(delegate
@@ -1128,6 +1193,61 @@ partial class MainForm
     // =====================================================================
     //  LISTEDEN HEDEF TELEFONA YAZMA (ayni veya farkli cihaz)
     // =====================================================================
+
+    // Cihazi yeniden baslatir, acilmasini bekler. Wi-Fi yapilandirmasi yazildiktan sonra
+    // WifiService'in dosyayi eski bellekle geri yazmasini onlemek icin gereklidir.
+    bool WifiYenidenBaslatVeBekle(string seri)
+    {
+        WifiIslem(Dil.Cevir("Cihaz yeniden başlatılıyor..."));
+        Log("[WIFI] Yeniden başlatma komutu gönderiliyor: " + seri);
+        try { RunAdbSure(15000, "-s", seri, "reboot"); } catch { }
+        Thread.Sleep(3000); // cihaz kapanmaya baslasin; eski oturumun boot_completed=1 degerini okumayalim
+        WifiIslem(Dil.Cevir("Cihazın açılması bekleniyor..."));
+        try { RunAdbSure(180000, "-s", seri, "wait-for-device"); } catch { }
+        string boot = "";
+        for (int k = 0; k < 150; k++)
+        {
+            boot = WifiAdbKabuk("getprop sys.boot_completed 2>/dev/null", 6000).Trim();
+            if (boot == "1") break;
+            Thread.Sleep(1000);
+        }
+        Log("[WIFI] Yeniden başlatma sonrası boot_completed=" + (boot.Length > 0 ? boot : "?"));
+        return boot == "1";
+    }
+
+    // Yeniden baslatma sonrasi root (Magisk/KernelSU) birkac saniye sonra hazir olabilir.
+    bool WifiRootBekle()
+    {
+        for (int k = 0; k < 15; k++)
+        {
+            WifiRootHazirla();
+            if (wifiRootTipi != "yok") return true;
+            Thread.Sleep(1500);
+        }
+        return false;
+    }
+
+    // Ayni cihaz yazildiysa/geri yuklendiyse ekrandaki listeyi tazele (sonraki yedek eski veriyi yazmasin).
+    void WifiListeyiTazele(string hedefSeri, List<WifiOkunanDosya> taze)
+    {
+        if (!string.Equals(wifiSeri, hedefSeri, StringComparison.OrdinalIgnoreCase) || taze.Count == 0) return;
+        var tazeTum = new List<WifiAg>();
+        foreach (var td in taze) tazeTum.AddRange(td.Aglar);
+        var tazeAglar = WifiSifre.Birlestir(tazeTum);
+        string rootEtiket = WifiRootEtiketi();
+        var etiketler = new List<string>();
+        foreach (var d in taze) etiketler.Add(WifiSifre.YolEtiketi(d.Yol));
+        string kaynakMetin = "Kaynak: " + string.Join(", ", etiketler.ToArray()) + " · mod: " + rootEtiket + " · " + taze.Count + " dosya";
+        WifiUi(delegate
+        {
+            if (secilen == null || !string.Equals(secilen.Serial, hedefSeri, StringComparison.OrdinalIgnoreCase)) return;
+            wifiDosyalar = taze;
+            wifiAglar = tazeAglar;
+            WifiListeDoldur();
+            WifiDurumYaz();
+            if (lblWifiKaynak != null) lblWifiKaynak.Text = kaynakMetin;
+        });
+    }
 
     string WifiHedefYolSec(List<WifiOkunanDosya> dosyalar, out bool xml, out bool yeni)
     {
@@ -1315,7 +1435,7 @@ partial class MainForm
         }
         sb.AppendLine("Hedefteki mevcut Wi-Fi yapılandırması önce PC'ye otomatik yedeklenecek.");
         sb.AppendLine("Ağlar hedefin WifiConfigStore.xml (veya eski cihazda wpa_supplicant.conf) dosyasına eklenir/güncellenir; hedefteki diğer ağlar korunur.");
-        sb.AppendLine("Normal boot'ta Wi-Fi kapatılıp açılır; TWRP'de değişiklik sistem yeniden başlatılınca etkili olur.");
+        sb.AppendLine("Yazma sırasında Wi-Fi kapatılır; Android Wi-Fi servisi dosyayı bellekteki eski listeyle geri yazabildiği için değişikliğin kalıcı olması ancak cihaz yeniden başlatılınca sağlanır.");
         if (farkli) sb.AppendLine("DİKKAT: Kaynak listedeki ağlar FARKLI bir telefona yazılıyor. Hedef cihazda root/TWRP erişimi olmalı.");
         sb.AppendLine();
         sb.AppendLine("Devam edilsin mi?");
@@ -1324,23 +1444,30 @@ partial class MainForm
             Log("[WIFI] [IPTAL] Kullanıcı telefona yazma işlemini iptal etti.");
             return;
         }
+        bool otomatikYenidenBaslat = MessageBox.Show(
+            "Yazma doğrulandıktan sonra cihaz otomatik olarak yeniden başlatılsın mı?\r\n\r\n" +
+            "Android Wi-Fi servisi, yazılan yapılandırmayı hemen ardından bellekteki eski listeyle geri yazabilir. " +
+            "Değişikliklerin kalıcı olması için cihazın yeniden başlatılması gerekir.\r\n\r\n" +
+            "Evet = yaz, doğrula ve cihazı yeniden başlat (önerilir)\r\n" +
+            "Hayır = yaz, doğrula; cihazı siz elle yeniden başlatın (Wi-Fi kapalı bırakılır)",
+            "Otomatik Yeniden Başlatma", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         wifiCalisiyor = true;
         WifiMesgulAyarla(true);
         WifiIslem(Dil.Cevir("Telefona yazma başlatıldı..."));
         var kopyaListe = new List<WifiAg>(yazilacak);
         int istenenSayi = istenenler.Count;
         int onAtlanan = atlanan;
-        var th = new Thread(delegate() { WifiTelefonaYazThread(hedefSeri, kopyaListe, istenenSayi, onAtlanan); });
+        var th = new Thread(delegate() { WifiTelefonaYazThread(hedefSeri, kopyaListe, istenenSayi, onAtlanan, otomatikYenidenBaslat); });
         th.IsBackground = true;
         th.Start();
     }
 
-    void WifiTelefonaYazThread(string hedefSeri, List<WifiAg> aglar, int istenenSayi, int onAtlanan)
+    void WifiTelefonaYazThread(string hedefSeri, List<WifiAg> aglar, int istenenSayi, int onAtlanan, bool otomatikYenidenBaslat)
     {
         string sonMesaj = "Telefona yazma tamamlandı.";
         Color sonRenk = Tema.Basari;
         bool wifiKapatildi = false;
-        bool wifiGeriAcildi = false;
+        bool wifiBirak = false; // dosya yazildiysa Wi-Fi'yi otomatik ACMA: WifiService dosyayi geri yazar
         try
         {
             if (secilen == null || !string.Equals(secilen.Serial, hedefSeri, StringComparison.OrdinalIgnoreCase))
@@ -1447,6 +1574,8 @@ partial class MainForm
                 sonRenk = Tema.Hata;
                 return;
             }
+            // Dosya değişti; bundan sonra Wi-Fi'yi otomatik açmak servisin eski belleği geri yazmasına yol açar.
+            wifiBirak = true;
 
             // İçerik doğrulama: yazılan her ağ geri okunan yapılandırmada aynı şifreyle var mı?
             string geriMetin = new UTF8Encoding(false).GetString(geriVeri ?? new byte[0]);
@@ -1468,60 +1597,90 @@ partial class MainForm
                 }
             }
 
+            // ÖNEMLİ: Dosya yazıldıktan sonra Wi-Fi'yi svc wifi enable ile AÇMA.
+            // Android WifiService/WifiConfigStore bellekteki eski ağ listesiyle dosyayı geri yazar
+            // (logda dosya 13316 bayttan 6333 bayta dönüyordu). Değişiklik ancak cihaz yeniden
+            // başlatılınca kalıcı olur; servis dosyayı açılışta bizim yazdığımız haliyle okur.
             if (!twrp)
-            {
-                WifiIslem(Dil.Cevir("Wi-Fi açılıyor..."));
-                WifiRootShell("svc wifi enable", 10000);
-                wifiGeriAcildi = true;
-                string wifiOn = "";
-                for (int k = 0; k < 8; k++)
-                {
-                    Thread.Sleep(500);
-                    wifiOn = WifiRootShell("settings get global wifi_on", 6000).Trim();
-                    if (wifiOn == "1") break;
-                }
-                Log("[WIFI] Wi-Fi durumu (wifi_on): " + (wifiOn.Length > 0 ? wifiOn : "?"));
-            }
-            else
-            {
-                Log("[WIFI] [BILGI] TWRP modunda Wi-Fi servisi çalışmaz; değişiklik sistem yeniden başlatılınca etkili olur.");
-            }
+                Log("[WIFI] [BILGI] Wi-Fi servisinin dosyayı geri yazmasını önlemek için Wi-Fi açılmadı.");
 
-            // Ayni cihaza yazildiysa ekrandaki liste/bellekteki kopya tazelensin (sonraki yedek eski veriyi yazmasin)
-            if (string.Equals(wifiSeri, hedefSeri, StringComparison.OrdinalIgnoreCase))
+            int eksikReboot = -1; // -1: reboot sonrasi dogrulama yapilamadi
+            if (otomatikYenidenBaslat)
             {
-                var taze = WifiDosyalariTopla(hedefSeri, false);
-                if (taze.Count > 0)
+                if (!WifiYenidenBaslatVeBekle(hedefSeri))
                 {
+                    Log("[WIFI] [UYARI] Cihaz zamanında açılmadı veya ADB bağlantısı gelmedi; yeniden başlatma sonrası doğrulama yapılamadı.");
+                }
+                else if (!WifiRootBekle())
+                {
+                    Log("[WIFI] [UYARI] Yeniden başlatma sonrası root erişimi hazır değil; doğrulama yapılamadı.");
+                }
+                else
+                {
+                    var taze = WifiDosyalariTopla(hedefSeri, false);
                     var tazeTum = new List<WifiAg>();
                     foreach (var td in taze) tazeTum.AddRange(td.Aglar);
                     var tazeAglar = WifiSifre.Birlestir(tazeTum);
-                    WifiUi(delegate
+                    eksikReboot = 0;
+                    foreach (var a in sonuc.Yazilanlar)
                     {
-                        if (secilen == null || !string.Equals(secilen.Serial, hedefSeri, StringComparison.OrdinalIgnoreCase)) return;
-                        wifiDosyalar = taze;
-                        wifiAglar = tazeAglar;
-                        WifiListeDoldur();
-                        WifiDurumYaz();
-                    });
+                        bool bulundu = false;
+                        foreach (var g in tazeAglar)
+                        {
+                            if (string.Equals(g.Ssid, a.Ssid, StringComparison.OrdinalIgnoreCase) && string.Equals(g.Sifre ?? "", a.Sifre ?? "", StringComparison.Ordinal))
+                            { bulundu = true; break; }
+                        }
+                        if (!bulundu)
+                        {
+                            eksikReboot++;
+                            Log("[WIFI] [HATA] Yeniden başlatma sonrası doğrulama: " + a.Ssid + " bulunamadı veya şifresi farklı.");
+                        }
+                    }
+                    string tazeYol = taze.Count > 0 ? taze[0].Yol : "?";
+                    int tazeBayt = taze.Count > 0 ? taze[0].Veri.Length : 0;
+                    Log("[WIFI] Yeniden başlatma sonrası dosya: " + tazeYol + " (" + tazeBayt + " bayt, " + tazeAglar.Count + " ağ)");
+                    if (eksikReboot == 0)
+                        Log("[WIFI] [BILGI] Yeniden başlatma sonrası doğrulandı: " + sonuc.Yazilanlar.Count + " ağ hedefte kayıtlı.");
+                    else
+                        Log("[WIFI] [HATA] Yeniden başlatma sonrası " + eksikReboot + " ağ doğrulanamadı - Wi-Fi servisi dosyayı geri yazmış olabilir.");
+                    WifiListeyiTazele(hedefSeri, taze);
                 }
+            }
+            else
+            {
+                if (!twrp)
+                    Log("[WIFI] [UYARI] Otomatik yeniden başlatma seçilmedi. Wi-Fi kapalı bırakıldı; değişikliğin etkin olması için cihazı ŞİMDİ yeniden başlatın (yeniden başlatmadan Wi-Fi açılırsa değişiklikler kaybolabilir).");
+                else
+                    Log("[WIFI] [BILGI] TWRP modunda Wi-Fi servisi çalışmaz; değişiklik sistem yeniden başlatılınca etkili olur.");
             }
 
             string ozet = sonuc.Eklenen + " eklendi, " + sonuc.Guncellenen + " güncellendi"
                 + (sonuc.Ayni > 0 ? ", " + sonuc.Ayni + " zaten vardı" : "")
                 + (sonuc.Atlanan > 0 ? ", " + sonuc.Atlanan + " atlandı" : "")
                 + (onAtlanan > 0 ? ", " + onAtlanan + " yazılamaz" : "");
-            if (eksik == 0)
+            if (eksik > 0)
             {
-                Log("[WIFI] [TAMAM] Hedef telefona yazıldı ve doğrulandı: " + hedefYol + " (" + geriVeri.Length + " bayt) · " + ozet + " · hedef=" + hedefSeri + ".");
-                sonMesaj = twrp ? ("Yazıldı: " + ozet + " - sisteme yeniden başlatın.") : ("Yazıldı: " + ozet + " - Wi-Fi yeniden başlatıldı.");
+                Log("[WIFI] [HATA] Hedefe yazıldı ancak içerik doğrulaması eksik: " + eksik + " ağ geri okunamadı · " + ozet + ".");
+                sonMesaj = "Yazıldı ancak " + eksik + " ağ doğrulanamadı - LOG'a bakın; cihazı yeniden başlatın.";
+                sonRenk = Tema.Hata;
+            }
+            else if (otomatikYenidenBaslat && eksikReboot == 0)
+            {
+                Log("[WIFI] [TAMAM] Hedef telefona yazıldı, yeniden başlatıldı ve doğrulandı: " + hedefYol + " · " + ozet + " · hedef=" + hedefSeri + ".");
+                sonMesaj = "Yazıldı ve yeniden başlatıldı: " + ozet + " - ağlar hedefte kayıtlı.";
                 sonRenk = Tema.Basari;
+            }
+            else if (otomatikYenidenBaslat)
+            {
+                Log("[WIFI] [UYARI] Hedefe yazıldı ve dosya doğrulandı ancak yeniden başlatma sonrası doğrulama tamamlanamadı · " + ozet + " · hedef=" + hedefSeri + ".");
+                sonMesaj = "Yazıldı; yeniden başlatma sonrası doğrulama yapılamadı - LOG'a bakın.";
+                sonRenk = Tema.Uyari;
             }
             else
             {
-                Log("[WIFI] [HATA] Hedefe yazıldı ancak içerik doğrulaması eksik: " + eksik + " ağ geri okunamadı · " + ozet + ".");
-                sonMesaj = "Yazıldı ancak " + eksik + " ağ doğrulanamadı - LOG'a bakın.";
-                sonRenk = Tema.Hata;
+                Log("[WIFI] [TAMAM] Hedef telefona yazıldı ve dosya doğrulandı: " + hedefYol + " (" + geriVeri.Length + " bayt) · " + ozet + " · hedef=" + hedefSeri + " · cihaz yeniden başlatma bekliyor.");
+                sonMesaj = twrp ? ("Yazıldı: " + ozet + " - sisteme yeniden başlatın.") : ("Yazıldı: " + ozet + " - cihazı YENİDEN BAŞLATIN.");
+                sonRenk = Tema.Uyari;
             }
         }
         catch (Exception ex)
@@ -1532,7 +1691,7 @@ partial class MainForm
         }
         finally
         {
-            if (wifiKapatildi && !wifiGeriAcildi)
+            if (wifiKapatildi && !wifiBirak)
             {
                 try
                 {
