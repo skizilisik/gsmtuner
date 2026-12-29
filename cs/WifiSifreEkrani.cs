@@ -34,11 +34,12 @@ partial class MainForm
     ListView lvWifi;
     TextBox txtWifiAra;
     Label lblWifiDurum, lblWifiKaynak, lblWifiIslem, lblWifiSayi;
-    Button btnWifiTara, btnWifiKopyala, btnWifiSecKopyala, btnWifiDisari, btnWifiYedek, btnWifiGeriYukle, btnWifiYenidenBaslat, btnWifiKlasor, btnWifiTemizle;
+    Button btnWifiTara, btnWifiKopyala, btnWifiSecKopyala, btnWifiDisari, btnWifiYedek, btnWifiGeriYukle, btnWifiYenidenBaslat, btnWifiKlasor, btnWifiTemizle, btnWifiTelefonaYaz;
     List<WifiAg> wifiAglar = new List<WifiAg>();
     List<WifiAg> wifiGorunen = new List<WifiAg>();
     List<WifiOkunanDosya> wifiDosyalar = new List<WifiOkunanDosya>();
     string wifiRootTipi = "";
+    string wifiRootSeri = "";
     string wifiSeri = "";
     string wifiSonYedek = "";
     volatile bool wifiCalisiyor;
@@ -145,6 +146,9 @@ partial class MainForm
         menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Seçilenlerin Sadece Şifresini Kopyala"), null, delegate { WifiKopyala(true, true, false); }));
         menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Seçilenlerin Sadece SSID'sini Kopyala"), null, delegate { WifiKopyala(true, false, true); }));
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Seçilenleri Telefona Yaz..."), null, delegate { WifiTelefonaYaz(true); }));
+        menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Tümünü Telefona Yaz..."), null, delegate { WifiTelefonaYaz(false); }));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Dışa Aktar..."), null, delegate { WifiDisariAktar(); }));
         menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Yedek Al"), null, delegate { WifiYedekAl(); }));
         menu.Items.Add(new ToolStripMenuItem(Dil.Cevir("Yedekten Geri Yükle..."), null, delegate { WifiGeriYukle(); }));
@@ -177,15 +181,18 @@ partial class MainForm
         satir1.Controls.Add(btnWifiDisari);
         satir1.Controls.Add(btnWifiTemizle);
 
-        btnWifiYedek = new IkincilButon { Text = Dil.Cevir("Yedek Al"), Width = 96, Height = 30, Margin = new Padding(0, 2, 8, 0) };
+        btnWifiYedek = new IkincilButon { Text = Dil.Cevir("Yedek Al"), Width = 88, Height = 30, Margin = new Padding(0, 2, 8, 0) };
         btnWifiYedek.Click += delegate { WifiYedekAl(); };
-        btnWifiGeriYukle = new IkincilButon { Text = Dil.Cevir("Yedekten Geri Yükle..."), Width = 162, Height = 30, Margin = new Padding(0, 2, 8, 0) };
+        btnWifiTelefonaYaz = new VurguButon { Text = Dil.Cevir("Telefona Yaz..."), Width = 146, Height = 30, Margin = new Padding(0, 2, 8, 0) };
+        btnWifiTelefonaYaz.Click += delegate { WifiTelefonaYaz(false); };
+        btnWifiGeriYukle = new IkincilButon { Text = Dil.Cevir("Yedekten Geri Yükle..."), Width = 158, Height = 30, Margin = new Padding(0, 2, 8, 0) };
         btnWifiGeriYukle.Click += delegate { WifiGeriYukle(); };
-        btnWifiYenidenBaslat = new IkincilButon { Text = Dil.Cevir("Wi-Fi'yi Yeniden Başlat"), Width = 150, Height = 30, Margin = new Padding(0, 2, 8, 0) };
+        btnWifiYenidenBaslat = new IkincilButon { Text = Dil.Cevir("Wi-Fi'yi Yeniden Başlat"), Width = 142, Height = 30, Margin = new Padding(0, 2, 8, 0) };
         btnWifiYenidenBaslat.Click += delegate { WifiYenidenBaslat(); };
-        btnWifiKlasor = new IkincilButon { Text = Dil.Cevir("Yedek Klasörünü Aç"), Width = 136, Height = 30, Margin = new Padding(0, 2, 8, 0) };
+        btnWifiKlasor = new IkincilButon { Text = Dil.Cevir("Yedek Klasörünü Aç"), Width = 132, Height = 30, Margin = new Padding(0, 2, 8, 0) };
         btnWifiKlasor.Click += delegate { WifiKlasorAc(); };
         satir2.Controls.Add(btnWifiYedek);
+        satir2.Controls.Add(btnWifiTelefonaYaz);
         satir2.Controls.Add(btnWifiGeriYukle);
         satir2.Controls.Add(btnWifiYenidenBaslat);
         satir2.Controls.Add(btnWifiKlasor);
@@ -232,6 +239,7 @@ partial class MainForm
         if (btnWifiSecKopyala != null) btnWifiSecKopyala.Enabled = !mesgul;
         if (btnWifiDisari != null) btnWifiDisari.Enabled = !mesgul;
         if (btnWifiYedek != null) btnWifiYedek.Enabled = !mesgul;
+        if (btnWifiTelefonaYaz != null) btnWifiTelefonaYaz.Enabled = !mesgul;
         if (btnWifiGeriYukle != null) btnWifiGeriYukle.Enabled = !mesgul;
         if (btnWifiYenidenBaslat != null) btnWifiYenidenBaslat.Enabled = !mesgul;
         if (btnWifiTemizle != null) btnWifiTemizle.Enabled = !mesgul;
@@ -281,6 +289,7 @@ partial class MainForm
     {
         wifiRootTipi = "yok";
         wifiTwrp = false;
+        wifiRootSeri = secilen != null ? secilen.Serial : "";
         if (secilen == null) return;
         string twrp = WifiAdbKabuk("getprop ro.twrp.version 2>/dev/null", 6000).Trim();
         string uid = WifiAdbKabuk("id -u 2>/dev/null", 6000).Trim();
@@ -358,29 +367,67 @@ partial class MainForm
         return new byte[0];
     }
 
-    void WifiEkranGuncelle()
+    void WifiDurumYaz()
     {
         if (lblWifiDurum == null) return;
         if (secilen == null)
         {
             lblWifiDurum.Text = Dil.Cevir("Cihaz seçilmedi - üstten cihaz seçin.");
-            lblWifiKaynak.Text = "";
+            if (lblWifiKaynak != null) lblWifiKaynak.Text = "";
             return;
         }
-        if (wifiSeri != secilen.Serial)
+        if (wifiSeri.Length > 0 && (wifiDosyalar.Count > 0 || wifiAglar.Count > 0))
         {
-            wifiAglar.Clear();
-            wifiGorunen.Clear();
-            wifiDosyalar.Clear();
-            wifiSeri = secilen.Serial;
-            wifiRootTipi = "";
-            wifiTwrp = false;
-            if (lvWifi != null) lvWifi.Items.Clear();
-            if (lblWifiSayi != null) lblWifiSayi.Text = "";
-            lblWifiDurum.Text = secilen.Serial + " · " + Dil.Cevir("Wi-Fi şifrelerini almak için 'Wi-Fi Şifrelerini Al' düğmesine basın.");
-            lblWifiKaynak.Text = Dil.Cevir("Root (Magisk/KernelSU) veya TWRP gerekir; TWRP'de /data şifresi açılmış olmalı.");
-            lblWifiIslem.Text = Dil.Cevir("Hazır");
+            int sifreli = 0;
+            foreach (var a in wifiAglar) if (a.SifreVar) sifreli++;
+            bool farkli = !string.Equals(wifiSeri, secilen.Serial, StringComparison.OrdinalIgnoreCase);
+            string hedef = "Hedef: " + secilen.Serial + (farkli ? " (FARKLI CİHAZ)" : " (aynı cihaz)");
+            lblWifiDurum.Text = "Kaynak: " + wifiSeri + " · " + wifiAglar.Count + " ağ (" + sifreli + " şifreli) · " + hedef;
+            return;
         }
+        lblWifiDurum.Text = secilen.Serial + " · " + Dil.Cevir("Wi-Fi şifrelerini almak için 'Wi-Fi Şifrelerini Al' düğmesine basın.");
+        if (lblWifiKaynak != null && lblWifiKaynak.Text.Length == 0)
+            lblWifiKaynak.Text = Dil.Cevir("Root (Magisk/KernelSU) veya TWRP gerekir; TWRP'de /data şifresi açılmış olmalı.");
+    }
+
+    void WifiEkranGuncelle()
+    {
+        if (lblWifiDurum == null) return;
+        WifiDurumYaz();
+    }
+
+    // Cihaz seçimi değişince hedef değişir; kaynak listeden alınan ağlar korunur (farklı telefona yazmak için).
+    void WifiCihazDegisti()
+    {
+        wifiRootTipi = "";
+        wifiRootSeri = "";
+        wifiTwrp = false;
+        if (aktifEkran == "wifi") WifiEkranGuncelle();
+    }
+
+    List<WifiOkunanDosya> WifiDosyalariTopla(string seri, bool logla)
+    {
+        var sonuc = new List<WifiOkunanDosya>();
+        foreach (string yol in WifiSifre.AdayYollar)
+        {
+            string hata;
+            byte[] veri = WifiDosyaOku(yol, 15000, out hata);
+            if (veri == null || veri.Length == 0)
+            {
+                if (logla) Log("[WIFI] [ATLANDI] " + seri + " · " + yol + " - bulunamadı veya okunamadı" + (string.IsNullOrEmpty(hata) ? "" : " (" + hata.Trim().Replace("\n", " | ") + ")"));
+                continue;
+            }
+            string metin = new UTF8Encoding(false).GetString(veri);
+            if (metin.Length > 0 && metin[0] == '\uFEFF') metin = metin.Substring(1);
+            var aglar = WifiSifre.Ayristir(metin, yol);
+            var okunan = new WifiOkunanDosya();
+            okunan.Yol = yol;
+            okunan.Veri = veri;
+            okunan.Aglar = aglar;
+            sonuc.Add(okunan);
+            if (logla) Log("[WIFI] " + seri + " kaynağı okundu: " + yol + " (" + veri.Length + " bayt, " + aglar.Count + " ağ)");
+        }
+        return sonuc;
     }
 
     bool WifiVeriOku(bool logla)
@@ -404,28 +451,9 @@ partial class MainForm
             if (data.Trim().Length == 0 && logla)
                 Log("[WIFI] [UYARI] TWRP: /data/media/0 boş görünüyor; /data şifreli veya açılmamış olabilir. TWRP'de 'Veriyi Şifre Aç' gerekebilir.");
         }
-        wifiDosyalar.Clear();
+        wifiDosyalar = WifiDosyalariTopla(secilen.Serial, logla);
         var tum = new List<WifiAg>();
-        foreach (string yol in WifiSifre.AdayYollar)
-        {
-            string hata;
-            byte[] veri = WifiDosyaOku(yol, 15000, out hata);
-            if (veri == null || veri.Length == 0)
-            {
-                if (logla) Log("[WIFI] [ATLANDI] " + yol + " - bulunamadı veya okunamadı" + (string.IsNullOrEmpty(hata) ? "" : " (" + hata.Trim().Replace("\n", " | ") + ")"));
-                continue;
-            }
-            string metin = new UTF8Encoding(false).GetString(veri);
-            if (metin.Length > 0 && metin[0] == '\uFEFF') metin = metin.Substring(1);
-            var aglar = WifiSifre.Ayristir(metin, yol);
-            var okunan = new WifiOkunanDosya();
-            okunan.Yol = yol;
-            okunan.Veri = veri;
-            okunan.Aglar = aglar;
-            wifiDosyalar.Add(okunan);
-            tum.AddRange(aglar);
-            if (logla) Log("[WIFI] Kaynak okundu: " + yol + " (" + veri.Length + " bayt, " + aglar.Count + " ağ)");
-        }
+        foreach (var d in wifiDosyalar) tum.AddRange(d.Aglar);
         wifiAglar = WifiSifre.Birlestir(tum);
         wifiSeri = secilen.Serial;
         return wifiDosyalar.Count > 0;
@@ -461,10 +489,10 @@ partial class MainForm
             WifiListeDoldur();
             int sifreli = 0;
             foreach (var a in wifiAglar) if (a.SifreVar) sifreli++;
-            if (lblWifiDurum != null) lblWifiDurum.Text = secilen.Serial + " · " + WifiRootEtiketi() + " · " + wifiAglar.Count + " ağ (" + sifreli + " şifreli) · " + wifiDosyalar.Count + " dosya";
+            WifiDurumYaz();
             var etiketler = new List<string>();
             foreach (var d in wifiDosyalar) etiketler.Add(WifiSifre.YolEtiketi(d.Yol));
-            if (lblWifiKaynak != null) lblWifiKaynak.Text = "Kaynak: " + string.Join(", ", etiketler.ToArray());
+            if (lblWifiKaynak != null) lblWifiKaynak.Text = "Kaynak: " + string.Join(", ", etiketler.ToArray()) + " · mod: " + WifiRootEtiketi() + " · " + wifiDosyalar.Count + " dosya";
             if (lblWifiIslem != null) lblWifiIslem.Text = "Son tarama: " + DateTime.Now.ToString("HH:mm:ss");
             if (wifiAglar.Count > 0)
             {
@@ -606,31 +634,32 @@ partial class MainForm
         }
     }
 
-    string WifiYedekKlasoru(string onEk)
+    string WifiYedekKlasoru(string seri, string onEk)
     {
-        string seri = secilen != null ? Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") : "cihaz";
-        string ad = string.IsNullOrEmpty(onEk) ? (seri + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")) : (seri + "_" + onEk + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+        string s = string.IsNullOrEmpty(seri) ? "cihaz" : Regex.Replace(seri, "[^A-Za-z0-9_-]+", "_");
+        string ad = string.IsNullOrEmpty(onEk) ? (s + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")) : (s + "_" + onEk + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
         return Path.Combine(KOK, "backup", "wifi", ad);
     }
 
-    bool WifiYedekAlInternal(string onEk, out string klasor, out string hata)
+    bool WifiYedekYaz(string seri, string onEk, List<WifiOkunanDosya> dosyalar, List<WifiAg> aglar, out string klasor, out string hata)
     {
         klasor = "";
         hata = "";
-        if (wifiDosyalar == null || wifiDosyalar.Count == 0) { hata = "okunmuş yapılandırma dosyası yok"; return false; }
-        if (secilen == null) { hata = "cihaz seçilmedi"; return false; }
+        if (dosyalar == null || dosyalar.Count == 0) { hata = "okunmuş yapılandırma dosyası yok"; return false; }
+        if (string.IsNullOrEmpty(seri)) { hata = "cihaz seçilmedi"; return false; }
         try
         {
-            klasor = WifiYedekKlasoru(onEk);
+            klasor = WifiYedekKlasoru(seri, onEk);
+            if (Directory.Exists(klasor)) klasor = klasor + "_" + DateTime.Now.Millisecond.ToString("000", CultureInfo.InvariantCulture);
             Directory.CreateDirectory(klasor);
             var sb = new StringBuilder();
             sb.AppendLine("# GSMTuner Wi-Fi yedek");
-            sb.AppendLine("# cihaz: " + secilen.Serial);
+            sb.AppendLine("# cihaz: " + seri);
             sb.AppendLine("# tarih: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("# mod: " + WifiRootEtiketi());
             sb.AppendLine("# yol\tdosya\tboyut");
             int i = 0;
-            foreach (var d in wifiDosyalar)
+            foreach (var d in dosyalar)
             {
                 i++;
                 string ad = i.ToString("00", CultureInfo.InvariantCulture) + "_" + Path.GetFileName(d.Yol);
@@ -639,10 +668,9 @@ partial class MainForm
             }
             File.WriteAllText(Path.Combine(klasor, "manifest.txt"), sb.ToString(), new UTF8Encoding(false));
             DateTime simdi = DateTime.Now;
-            string cihaz = secilen != null ? secilen.Serial : "";
-            File.WriteAllText(Path.Combine(klasor, "wifi_list.txt"), WifiSifre.RaporTxt(wifiAglar, cihaz, WifiRootEtiketi(), simdi), new UTF8Encoding(true));
-            File.WriteAllText(Path.Combine(klasor, "wifi_list.csv"), WifiSifre.CsvOlustur(wifiAglar), new UTF8Encoding(true));
-            File.WriteAllText(Path.Combine(klasor, "wifi_list.json"), WifiSifre.JsonOlustur(wifiAglar), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(klasor, "wifi_list.txt"), WifiSifre.RaporTxt(aglar, seri, WifiRootEtiketi(), simdi), new UTF8Encoding(true));
+            File.WriteAllText(Path.Combine(klasor, "wifi_list.csv"), WifiSifre.CsvOlustur(aglar), new UTF8Encoding(true));
+            File.WriteAllText(Path.Combine(klasor, "wifi_list.json"), WifiSifre.JsonOlustur(aglar), new UTF8Encoding(false));
             return true;
         }
         catch (Exception ex)
@@ -650,6 +678,12 @@ partial class MainForm
             hata = ex.Message;
             return false;
         }
+    }
+
+    bool WifiYedekAlInternal(string onEk, out string klasor, out string hata)
+    {
+        string seri = secilen != null ? secilen.Serial : "";
+        return WifiYedekYaz(seri, onEk, wifiDosyalar, wifiAglar, out klasor, out hata);
     }
 
     void WifiYedekAl()
@@ -669,12 +703,10 @@ partial class MainForm
                     return;
                 }
                 WifiListeDoldur();
-                int sifreli = 0;
-                foreach (var a in wifiAglar) if (a.SifreVar) sifreli++;
-                if (lblWifiDurum != null) lblWifiDurum.Text = secilen.Serial + " · " + WifiRootEtiketi() + " · " + wifiAglar.Count + " ağ (" + sifreli + " şifreli) · " + wifiDosyalar.Count + " dosya";
+                WifiDurumYaz();
                 var etiketler = new List<string>();
                 foreach (var d in wifiDosyalar) etiketler.Add(WifiSifre.YolEtiketi(d.Yol));
-                if (lblWifiKaynak != null) lblWifiKaynak.Text = "Kaynak: " + string.Join(", ", etiketler.ToArray());
+                if (lblWifiKaynak != null) lblWifiKaynak.Text = "Kaynak: " + string.Join(", ", etiketler.ToArray()) + " · mod: " + WifiRootEtiketi() + " · " + wifiDosyalar.Count + " dosya";
             }
             string klasor, hata;
             if (!WifiYedekAlInternal("", out klasor, out hata))
@@ -696,9 +728,10 @@ partial class MainForm
         finally { Cursor = Cursors.Default; }
     }
 
-    List<WifiYedekGirdi> WifiManifestOku(string klasor, out string hata)
+    List<WifiYedekGirdi> WifiManifestOku(string klasor, out string hata, out string kaynakCihaz)
     {
         hata = "";
+        kaynakCihaz = "";
         string manifest = Path.Combine(klasor, "manifest.txt");
         if (!File.Exists(manifest))
         {
@@ -710,8 +743,15 @@ partial class MainForm
         {
             foreach (string satirHam in File.ReadAllLines(manifest, new UTF8Encoding(false)))
             {
-                string satir = (satirHam ?? "").Trim();
-                if (satir.Length == 0 || satir.StartsWith("#")) continue;
+                string ham = satirHam ?? "";
+                string satir = ham.Trim();
+                if (satir.StartsWith("#"))
+                {
+                    if (satir.StartsWith("# cihaz:", StringComparison.OrdinalIgnoreCase))
+                        kaynakCihaz = satir.Substring(8).Trim();
+                    continue;
+                }
+                if (satir.Length == 0) continue;
                 string[] parca = satir.Split('\t');
                 if (parca.Length < 3) { Log("[WIFI] [UYARI] Manifest satırı geçersiz, atlandı: " + satir); continue; }
                 string cihazYolu = parca[0].Trim();
@@ -758,19 +798,28 @@ partial class MainForm
             else if (Directory.Exists(bas)) fbd.SelectedPath = bas;
             if (fbd.ShowDialog(this) != DialogResult.OK) return;
 
-            string hata;
-            var girdiler = WifiManifestOku(fbd.SelectedPath, out hata);
+            string hata, kaynakCihaz;
+            var girdiler = WifiManifestOku(fbd.SelectedPath, out hata, out kaynakCihaz);
             if (girdiler == null)
             {
                 Log("[WIFI] [HATA] " + hata);
                 Toast(hata, Tema.Hata);
                 return;
             }
+            bool farkliCihaz = kaynakCihaz.Length > 0 && !string.Equals(kaynakCihaz, secilen.Serial, StringComparison.OrdinalIgnoreCase);
             var sb = new StringBuilder();
             sb.AppendLine(Dil.Cevir("Wi-Fi yedekleri cihaza geri yüklenecek:"));
             sb.AppendLine();
+            sb.AppendLine("  Kaynak cihaz (yedek): " + (kaynakCihaz.Length > 0 ? kaynakCihaz : "?"));
+            sb.AppendLine("  Hedef cihaz         : " + secilen.Serial + (farkliCihaz ? "   (FARKLI CİHAZ)" : "   (aynı cihaz)"));
+            sb.AppendLine();
             foreach (var g in girdiler) sb.AppendLine("  • " + g.CihazYolu + "  (" + g.Boyut + " bayt)");
             sb.AppendLine();
+            if (farkliCihaz)
+            {
+                sb.AppendLine("Farklı cihaz: yedekteki yollar hedefte yoksa aynı türdeki hedef yola (WifiConfigStore.xml / wpa_supplicant.conf) otomatik eşlenir; hedefte kullanılmayan tür atlanır.");
+                sb.AppendLine();
+            }
             sb.AppendLine(Dil.Cevir("Önce cihazdaki mevcut Wi-Fi yapılandırması otomatik olarak PC'ye yedeklenecek."));
             sb.AppendLine();
             sb.AppendLine(Dil.Cevir("UYARI: Yanlış veya başka cihaza ait yedek Wi-Fi ayarlarını bozabilir. İşlem sırasında telefonu kapatmayın."));
@@ -828,15 +877,100 @@ partial class MainForm
                     return;
                 }
             }
-            Log("[WIFI] Geri yükleme başlıyor: " + girdiler.Count + " dosya · mod=" + WifiRootEtiketi() + " · kaynak=" + klasor);
+            // Mevcut hedef yapılandırmasını oku (görüntülenen kaynak listeyi bozmadan)
+            WifiIslem(Dil.Cevir("Mevcut yapılandırma okunuyor..."));
+            var hedefDosyalar = WifiDosyalariTopla(seri, true);
+
+            // Yedekteki yollar hedefte yoksa (farklı cihaz) aynı türdeki hedef yola eşle
+            var eslenen = new List<WifiYedekGirdi>();
+            var hedefKullanilan = new Dictionary<string, string>(StringComparer.Ordinal);
+            int hedefSdk = 0;
+            bool hedefSdkOkundu = false;
+            foreach (var g in girdiler)
+            {
+                string hedefYol = g.CihazYolu;
+                bool ayniYol = false;
+                foreach (var d in hedefDosyalar)
+                {
+                    if (string.Equals(d.Yol, g.CihazYolu, StringComparison.Ordinal)) { ayniYol = true; break; }
+                }
+                if (!ayniYol)
+                {
+                    bool isXml = g.CihazYolu.EndsWith("/WifiConfigStore.xml", StringComparison.Ordinal);
+                    bool isWpa = g.CihazYolu.EndsWith("/wpa_supplicant.conf", StringComparison.Ordinal);
+                    if (isXml)
+                    {
+                        string bulunanXml = "";
+                        foreach (string aday in WifiSifre.AdayYollar)
+                        {
+                            if (!aday.EndsWith("/WifiConfigStore.xml", StringComparison.Ordinal)) continue;
+                            foreach (var d in hedefDosyalar)
+                            {
+                                if (string.Equals(d.Yol, aday, StringComparison.Ordinal)) { bulunanXml = aday; break; }
+                            }
+                            if (bulunanXml.Length > 0) break;
+                        }
+                        if (bulunanXml.Length > 0) hedefYol = bulunanXml;
+                        else
+                        {
+                            if (!hedefSdkOkundu)
+                            {
+                                hedefSdkOkundu = true;
+                                int.TryParse(WifiRootShell("getprop ro.build.version.sdk 2>/dev/null", 6000).Trim(), out hedefSdk);
+                            }
+                            if (hedefSdk >= 30 || hedefSdk <= 0) hedefYol = "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml";
+                            else if (hedefSdk == 29) hedefYol = "/data/misc/wifi/WifiConfigStore.xml";
+                            else hedefYol = "";
+                        }
+                    }
+                    else if (isWpa)
+                    {
+                        hedefYol = "";
+                        foreach (var d in hedefDosyalar)
+                        {
+                            if (string.Equals(d.Yol, "/data/misc/wifi/wpa_supplicant.conf", StringComparison.Ordinal)) { hedefYol = d.Yol; break; }
+                        }
+                    }
+                    else hedefYol = "";
+                    if (hedefYol.Length == 0)
+                    {
+                        Log("[WIFI] [ATLANDI] " + g.CihazYolu + " - hedef cihazda bu tür Wi-Fi yapılandırması yok; geri yüklenmedi.");
+                        continue;
+                    }
+                    Log("[WIFI] Yol eşlendi (farklı cihaz): " + g.CihazYolu + " -> " + hedefYol);
+                }
+                if (hedefKullanilan.ContainsKey(hedefYol))
+                {
+                    Log("[WIFI] [ATLANDI] " + g.CihazYolu + " -> " + hedefYol + " zaten " + hedefKullanilan[hedefYol] + " tarafından kullanılıyor; ikinci dosya yazılmadı.");
+                    continue;
+                }
+                hedefKullanilan[hedefYol] = g.CihazYolu;
+                var yeniG = new WifiYedekGirdi();
+                yeniG.CihazYolu = hedefYol;
+                yeniG.YerelAd = g.YerelAd;
+                yeniG.YerelYol = g.YerelYol;
+                yeniG.Boyut = g.Boyut;
+                eslenen.Add(yeniG);
+            }
+            girdiler = eslenen;
+            if (girdiler.Count == 0)
+            {
+                Log("[WIFI] [HATA] Geri yüklenecek uygun dosya kalmadı (hedef cihazla uyumsuz yollar).");
+                sonMesaj = "Geri yüklenecek uygun dosya yok - LOG'a bakın.";
+                sonRenk = Tema.Hata;
+                return;
+            }
+            Log("[WIFI] Geri yükleme başlıyor: " + girdiler.Count + " dosya · hedef=" + seri + " · mod=" + WifiRootEtiketi() + " · kaynak=" + klasor);
 
             // Mevcut yapılandırmayı yedekle (her değişiklik öncesi yedek)
             WifiIslem(Dil.Cevir("Mevcut yapılandırma yedekleniyor..."));
-            bool mevcutOkundu = WifiVeriOku(true);
-            if (mevcutOkundu && wifiDosyalar.Count > 0)
+            if (hedefDosyalar.Count > 0)
             {
+                var hedefTum = new List<WifiAg>();
+                foreach (var hd in hedefDosyalar) hedefTum.AddRange(hd.Aglar);
+                var hedefBirlestir = WifiSifre.Birlestir(hedefTum);
                 string yKlasor, yHata;
-                if (!WifiYedekAlInternal("pre_restore", out yKlasor, out yHata))
+                if (!WifiYedekYaz(seri, "pre_restore", hedefDosyalar, hedefBirlestir, out yKlasor, out yHata))
                 {
                     Log("[WIFI] [HATA] Geri yükleme öncesi yedek alınamadı: " + yHata + " - işlem durduruldu.");
                     sonMesaj = "Ön yedek alınamadı - işlem durduruldu.";
@@ -991,11 +1125,439 @@ partial class MainForm
         }
     }
 
+    // =====================================================================
+    //  LISTEDEN HEDEF TELEFONA YAZMA (ayni veya farkli cihaz)
+    // =====================================================================
+
+    string WifiHedefYolSec(List<WifiOkunanDosya> dosyalar, out bool xml, out bool yeni)
+    {
+        foreach (string yol in WifiSifre.AdayYollar)
+        {
+            foreach (var d in dosyalar)
+            {
+                if (string.Equals(d.Yol, yol, StringComparison.Ordinal))
+                {
+                    xml = yol.EndsWith("/WifiConfigStore.xml", StringComparison.Ordinal);
+                    yeni = false;
+                    return yol;
+                }
+            }
+        }
+        xml = true;
+        yeni = true;
+        int sdk = 0;
+        int.TryParse(WifiRootShell("getprop ro.build.version.sdk 2>/dev/null", 6000).Trim(), out sdk);
+        if (sdk >= 30 || sdk <= 0) return "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml";
+        if (sdk == 29) return "/data/misc/wifi/WifiConfigStore.xml";
+        xml = false;
+        return "/data/misc/wifi/wpa_supplicant.conf";
+    }
+
+    bool WifiDosyaYazDogrula(string seri, bool twrp, string hedefYol, byte[] yeniVeri, bool yeniDosya, out byte[] geriVeri, out string hata)
+    {
+        geriVeri = new byte[0];
+        hata = "";
+        string yerelGecici = "";
+        string gecici = "";
+        try
+        {
+            string uid = "", gid = "", mode = "", ctx = "";
+            string meta = WifiRootShell("stat -c %u:%g:%a " + hedefYol + " 2>/dev/null", 6000).Trim();
+            var mm = Regex.Match(meta, @"(?:^|\n)(\d+):(\d+):([0-7]{3,4})");
+            if (mm.Success)
+            {
+                uid = mm.Groups[1].Value;
+                gid = mm.Groups[2].Value;
+                mode = mm.Groups[3].Value;
+            }
+            string ls = WifiRootShell("ls -lZ " + hedefYol + " 2>/dev/null", 6000);
+            var cm = Regex.Match(ls, @"u:object_r:[^\s]+");
+            if (cm.Success) ctx = cm.Value;
+
+            if (yeniDosya)
+            {
+                int slash = hedefYol.LastIndexOf('/');
+                if (slash > 0) WifiRootShell("mkdir -p " + hedefYol.Substring(0, slash) + " 2>&1", 6000);
+            }
+
+            yerelGecici = Path.Combine(Path.GetTempPath(), "gsmtuner_wifi_" + Guid.NewGuid().ToString("N") + ".tmp");
+            File.WriteAllBytes(yerelGecici, yeniVeri);
+            string tmpKok = twrp ? "/tmp" : "/data/local/tmp";
+            gecici = tmpKok + "/gsmtuner_wifi_" + Guid.NewGuid().ToString("N") + ".tmp";
+            var push = RunAdbSure(30000, "-s", seri, "push", yerelGecici, gecici);
+            bool pushHata = false;
+            foreach (var s in push)
+            {
+                string sat = s ?? "";
+                if (sat.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || sat.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0) pushHata = true;
+            }
+            string tmpKontrol = WifiRootShell("[ -f " + gecici + " ] && echo VAR || echo YOK", 6000);
+            if (pushHata || tmpKontrol.IndexOf("VAR", StringComparison.Ordinal) < 0)
+            {
+                hata = "geçici dosya cihaza itilemedi (" + string.Join(" | ", push).Replace("\n", " ") + ")";
+                return false;
+            }
+            string yaz = WifiRootShell("cat " + gecici + " > " + hedefYol + " 2>&1", 15000);
+            if (yaz.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0 || yaz.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0 || yaz.IndexOf("no such", StringComparison.OrdinalIgnoreCase) >= 0)
+                Log("[WIFI] [UYARI] Yazma komutu: " + yaz.Trim().Replace("\n", " | "));
+
+            if (uid.Length > 0 && gid.Length > 0)
+            {
+                WifiRootShell("chown " + uid + ":" + gid + " " + hedefYol + " 2>&1", 6000);
+                WifiRootShell("chmod " + (mode.Length > 0 ? mode : "600") + " " + hedefYol + " 2>&1", 6000);
+            }
+            else
+            {
+                WifiRootShell("chown wifi:wifi " + hedefYol + " 2>/dev/null || chown 1010:1010 " + hedefYol + " 2>&1", 6000);
+                WifiRootShell("chmod " + (mode.Length > 0 ? mode : "600") + " " + hedefYol + " 2>&1", 6000);
+            }
+            if (ctx.Length > 0)
+                WifiRootShell("chcon " + ctx + " " + hedefYol + " 2>/dev/null || restorecon " + hedefYol + " 2>/dev/null", 6000);
+            else
+                WifiRootShell("restorecon " + hedefYol + " 2>/dev/null", 6000);
+            WifiRootShell("sync", 6000);
+            WifiRootShell("rm -f " + gecici, 6000);
+            gecici = "";
+
+            string vhata;
+            byte[] geri = WifiDosyaOku(hedefYol, 15000, out vhata);
+            geriVeri = geri ?? new byte[0];
+            if (!WifiBaytEsit(geri, yeniVeri))
+            {
+                hata = "geri okuma doğrulanamadı (okunan " + (geri != null ? geri.Length : 0) + " / beklenen " + yeniVeri.Length + " bayt" + (string.IsNullOrEmpty(vhata) ? "" : " · " + vhata.Trim()) + ")";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            hata = ex.Message;
+            return false;
+        }
+        finally
+        {
+            try { if (gecici.Length > 0) WifiRootShell("rm -f " + gecici, 6000); } catch { }
+            try { if (yerelGecici.Length > 0 && File.Exists(yerelGecici)) File.Delete(yerelGecici); } catch { }
+        }
+    }
+
+    void WifiTelefonaYaz(bool secili)
+    {
+        if (!WifiCihazHazir()) return;
+        if (wifiCalisiyor) { Toast("İşlem sürüyor; önce bitmesini bekleyin.", Tema.Uyari); return; }
+        if (wifiAglar.Count == 0) { Toast("Yazılacak ağ yok - önce Wi-Fi Şifrelerini Al.", Tema.Uyari); return; }
+        var istenenler = new List<WifiAg>();
+        if (secili)
+        {
+            if (lvWifi != null)
+            {
+                foreach (ListViewItem it in lvWifi.SelectedItems)
+                {
+                    var a = it.Tag as WifiAg;
+                    if (a != null) istenenler.Add(a);
+                }
+            }
+            if (istenenler.Count == 0) { Toast("Önce listeden ağ seçin.", Tema.Uyari); return; }
+        }
+        else
+        {
+            istenenler.AddRange(wifiAglar);
+        }
+        if (istenenler.Count == 0) { Toast("Yazılacak ağ yok.", Tema.Uyari); return; }
+
+        var yazilacak = new List<WifiAg>();
+        int atlanan = 0;
+        var atlamaNotlari = new List<string>();
+        foreach (var a in istenenler)
+        {
+            if (a == null || string.IsNullOrEmpty(a.Ssid)) continue;
+            string engel = WifiSifre.YazmaEngeli(a);
+            if (engel.Length > 0)
+            {
+                atlanan++;
+                bool notVar = false;
+                string not = a.Ssid + ": " + engel;
+                if (atlamaNotlari.Contains(not)) notVar = true;
+                if (!notVar) atlamaNotlari.Add(not);
+                continue;
+            }
+            bool yinelenen = false;
+            foreach (var y in yazilacak)
+            {
+                if (string.Equals(y.Ssid, a.Ssid, StringComparison.OrdinalIgnoreCase)) { yinelenen = true; break; }
+            }
+            if (yinelenen) continue;
+            yazilacak.Add(a);
+        }
+        if (yazilacak.Count == 0)
+        {
+            Log("[WIFI] [ATLANDI] Telefona yazma: yazılabilir ağ yok (" + string.Join("; ", atlamaNotlari.ToArray()) + ").");
+            Toast("Seçilen ağların hiçbiri yazılamıyor (WEP/EAP/şifresiz) - LOG'a bakın.", Tema.Uyari);
+            return;
+        }
+
+        string hedefSeri = secilen.Serial;
+        string kaynakSeri = wifiSeri.Length > 0 ? wifiSeri : "?";
+        bool farkli = !string.Equals(kaynakSeri, hedefSeri, StringComparison.OrdinalIgnoreCase);
+        var sb = new StringBuilder();
+        sb.AppendLine("Wi-Fi ağları hedef telefona yazılacak:");
+        sb.AppendLine();
+        sb.AppendLine("  Kaynak cihaz (liste) : " + kaynakSeri + "  (" + wifiAglar.Count + " ağ)");
+        sb.AppendLine("  Hedef cihaz          : " + hedefSeri + (farkli ? "   (FARKLI CİHAZ)" : "   (aynı cihaz)"));
+        sb.AppendLine("  Yazılacak ağ         : " + yazilacak.Count);
+        if (atlanan > 0) sb.AppendLine("  Atlanacak ağ         : " + atlanan + " (WEP / EAP / şifresiz)");
+        sb.AppendLine();
+        if (atlanan > 0)
+        {
+            sb.AppendLine("Atlanacaklar:");
+            foreach (var n in atlamaNotlari) sb.AppendLine("  • " + n);
+            sb.AppendLine();
+        }
+        sb.AppendLine("Hedefteki mevcut Wi-Fi yapılandırması önce PC'ye otomatik yedeklenecek.");
+        sb.AppendLine("Ağlar hedefin WifiConfigStore.xml (veya eski cihazda wpa_supplicant.conf) dosyasına eklenir/güncellenir; hedefteki diğer ağlar korunur.");
+        sb.AppendLine("Normal boot'ta Wi-Fi kapatılıp açılır; TWRP'de değişiklik sistem yeniden başlatılınca etkili olur.");
+        if (farkli) sb.AppendLine("DİKKAT: Kaynak listedeki ağlar FARKLI bir telefona yazılıyor. Hedef cihazda root/TWRP erişimi olmalı.");
+        sb.AppendLine();
+        sb.AppendLine("Devam edilsin mi?");
+        if (MessageBox.Show(sb.ToString(), "Wi-Fi Ağlarını Telefona Yaz", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            Log("[WIFI] [IPTAL] Kullanıcı telefona yazma işlemini iptal etti.");
+            return;
+        }
+        wifiCalisiyor = true;
+        WifiMesgulAyarla(true);
+        WifiIslem(Dil.Cevir("Telefona yazma başlatıldı..."));
+        var kopyaListe = new List<WifiAg>(yazilacak);
+        int istenenSayi = istenenler.Count;
+        int onAtlanan = atlanan;
+        var th = new Thread(delegate() { WifiTelefonaYazThread(hedefSeri, kopyaListe, istenenSayi, onAtlanan); });
+        th.IsBackground = true;
+        th.Start();
+    }
+
+    void WifiTelefonaYazThread(string hedefSeri, List<WifiAg> aglar, int istenenSayi, int onAtlanan)
+    {
+        string sonMesaj = "Telefona yazma tamamlandı.";
+        Color sonRenk = Tema.Basari;
+        bool wifiKapatildi = false;
+        bool wifiGeriAcildi = false;
+        try
+        {
+            if (secilen == null || !string.Equals(secilen.Serial, hedefSeri, StringComparison.OrdinalIgnoreCase))
+            {
+                Log("[WIFI] [HATA] Hedef cihaz değişti; yazma iptal edildi.");
+                sonMesaj = "Hedef cihaz değişti - işlem iptal.";
+                sonRenk = Tema.Hata;
+                return;
+            }
+            WifiIslem(Dil.Cevir("Root/TWRP kontrol ediliyor..."));
+            WifiRootHazirla();
+            if (wifiRootTipi == "yok")
+            {
+                Log("[WIFI] [HATA] Telefona yazma için root/TWRP gerekli (" + hedefSeri + ").");
+                sonMesaj = "Root/TWRP yok - yazma yapılamadı.";
+                sonRenk = Tema.Hata;
+                return;
+            }
+            bool twrp = wifiRootTipi == "twrp";
+            if (twrp)
+            {
+                string data = WifiAdbKabuk("ls /data/media/0 2>/dev/null | head -3", 6000);
+                if (data.Trim().Length == 0)
+                {
+                    Log("[WIFI] [HATA] TWRP: /data erişilemiyor (şifreli/açılmamış olabilir). Önce TWRP'de 'Veriyi Şifre Aç' yapın.");
+                    sonMesaj = "TWRP'de /data erişilemiyor - önce şifreyi açın.";
+                    sonRenk = Tema.Hata;
+                    return;
+                }
+            }
+
+            WifiIslem(Dil.Cevir("Hedef yapılandırma okunuyor..."));
+            var hedefDosyalar = WifiDosyalariTopla(hedefSeri, true);
+            if (hedefDosyalar.Count > 0)
+            {
+                var hedefTum = new List<WifiAg>();
+                foreach (var hd in hedefDosyalar) hedefTum.AddRange(hd.Aglar);
+                var hedefBirlestir = WifiSifre.Birlestir(hedefTum);
+                WifiIslem(Dil.Cevir("Mevcut yapılandırma yedekleniyor..."));
+                string yKlasor, yHata;
+                if (!WifiYedekYaz(hedefSeri, "pre_write", hedefDosyalar, hedefBirlestir, out yKlasor, out yHata))
+                {
+                    Log("[WIFI] [HATA] Yazma öncesi yedek alınamadı: " + yHata + " - işlem durduruldu.");
+                    sonMesaj = "Ön yedek alınamadı - işlem durduruldu.";
+                    sonRenk = Tema.Hata;
+                    return;
+                }
+                Log("[WIFI] [TAMAM] Yazma öncesi hedef yedek alındı: " + yKlasor);
+            }
+            else
+            {
+                Log("[WIFI] [UYARI] Hedefte mevcut Wi-Fi yapılandırma dosyası okunamadı; yeni dosya oluşturulacak.");
+            }
+
+            bool hedefXml;
+            bool yeniDosya;
+            string hedefYol = WifiHedefYolSec(hedefDosyalar, out hedefXml, out yeniDosya);
+            string eskiMetin = "";
+            foreach (var d in hedefDosyalar)
+            {
+                if (!string.Equals(d.Yol, hedefYol, StringComparison.Ordinal)) continue;
+                eskiMetin = new UTF8Encoding(false).GetString(d.Veri);
+                if (eskiMetin.Length > 0 && eskiMetin[0] == '\uFEFF') eskiMetin = eskiMetin.Substring(1);
+                break;
+            }
+            Log("[WIFI] Hedef yapılandırma: " + hedefYol + " (" + (hedefXml ? "WifiConfigStore.xml" : "wpa_supplicant.conf") + ", " + (yeniDosya ? "yeni oluşturulacak" : "mevcut") + ")");
+
+            WifiIslem(Dil.Cevir("Ağlar hazırlanıyor..."));
+            WifiYazmaSonuc sonuc = hedefXml ? WifiSifre.XmlAgYaz(eskiMetin, aglar) : WifiSifre.WpaAgYaz(eskiMetin, aglar);
+            foreach (var n in sonuc.Notlar) Log("[WIFI] " + n);
+            if (sonuc.Hata.Length > 0)
+            {
+                Log("[WIFI] [HATA] Hedef yapılandırma hazırlanamadı: " + sonuc.Hata);
+                sonMesaj = "Yapılandırma hazırlanamadı - LOG'a bakın.";
+                sonRenk = Tema.Hata;
+                return;
+            }
+            Log("[WIFI] Plan (" + hedefSeri + "): eklenecek=" + sonuc.Eklenen + ", güncellenecek=" + sonuc.Guncellenen + ", zaten kayıtlı=" + sonuc.Ayni + ", atlanan=" + sonuc.Atlanan + " (istenen=" + istenenSayi + ")");
+            if (sonuc.Eklenen + sonuc.Guncellenen == 0)
+            {
+                Log("[WIFI] Değişiklik yok: tüm ağlar hedefte zaten kayıtlı veya yazılamıyor.");
+                sonMesaj = "Değişiklik yok - ağlar hedefte zaten kayıtlı.";
+                sonRenk = Tema.Uyari;
+                return;
+            }
+
+            if (!twrp)
+            {
+                WifiIslem(Dil.Cevir("Wi-Fi kapatılıyor..."));
+                WifiRootShell("svc wifi disable", 10000);
+                wifiKapatildi = true;
+                Thread.Sleep(1200);
+            }
+
+            WifiIslem(Dil.Cevir("Telefona yazılıyor..."));
+            byte[] yeniVeri = new UTF8Encoding(false).GetBytes(sonuc.Icerik);
+            byte[] geriVeri;
+            string yazHata;
+            bool yazildi = WifiDosyaYazDogrula(hedefSeri, twrp, hedefYol, yeniVeri, yeniDosya, out geriVeri, out yazHata);
+            if (!yazildi)
+            {
+                Log("[WIFI] [HATA] Hedefe yazılamadı/doğrulanamadı: " + hedefYol + " (" + yazHata + ")");
+                sonMesaj = "Hedefe yazılamadı - LOG'a bakın.";
+                sonRenk = Tema.Hata;
+                return;
+            }
+
+            // İçerik doğrulama: yazılan her ağ geri okunan yapılandırmada aynı şifreyle var mı?
+            string geriMetin = new UTF8Encoding(false).GetString(geriVeri ?? new byte[0]);
+            if (geriMetin.Length > 0 && geriMetin[0] == '\uFEFF') geriMetin = geriMetin.Substring(1);
+            var geriAglar = WifiSifre.Birlestir(WifiSifre.Ayristir(geriMetin, hedefYol));
+            int eksik = 0;
+            foreach (var a in sonuc.Yazilanlar)
+            {
+                bool bulundu = false;
+                foreach (var g in geriAglar)
+                {
+                    if (string.Equals(g.Ssid, a.Ssid, StringComparison.OrdinalIgnoreCase) && string.Equals(g.Sifre ?? "", a.Sifre ?? "", StringComparison.Ordinal))
+                    { bulundu = true; break; }
+                }
+                if (!bulundu)
+                {
+                    eksik++;
+                    Log("[WIFI] [HATA] Doğrulama: " + a.Ssid + " geri okunan yapılandırmada bulunamadı.");
+                }
+            }
+
+            if (!twrp)
+            {
+                WifiIslem(Dil.Cevir("Wi-Fi açılıyor..."));
+                WifiRootShell("svc wifi enable", 10000);
+                wifiGeriAcildi = true;
+                string wifiOn = "";
+                for (int k = 0; k < 8; k++)
+                {
+                    Thread.Sleep(500);
+                    wifiOn = WifiRootShell("settings get global wifi_on", 6000).Trim();
+                    if (wifiOn == "1") break;
+                }
+                Log("[WIFI] Wi-Fi durumu (wifi_on): " + (wifiOn.Length > 0 ? wifiOn : "?"));
+            }
+            else
+            {
+                Log("[WIFI] [BILGI] TWRP modunda Wi-Fi servisi çalışmaz; değişiklik sistem yeniden başlatılınca etkili olur.");
+            }
+
+            // Ayni cihaza yazildiysa ekrandaki liste/bellekteki kopya tazelensin (sonraki yedek eski veriyi yazmasin)
+            if (string.Equals(wifiSeri, hedefSeri, StringComparison.OrdinalIgnoreCase))
+            {
+                var taze = WifiDosyalariTopla(hedefSeri, false);
+                if (taze.Count > 0)
+                {
+                    var tazeTum = new List<WifiAg>();
+                    foreach (var td in taze) tazeTum.AddRange(td.Aglar);
+                    var tazeAglar = WifiSifre.Birlestir(tazeTum);
+                    WifiUi(delegate
+                    {
+                        if (secilen == null || !string.Equals(secilen.Serial, hedefSeri, StringComparison.OrdinalIgnoreCase)) return;
+                        wifiDosyalar = taze;
+                        wifiAglar = tazeAglar;
+                        WifiListeDoldur();
+                        WifiDurumYaz();
+                    });
+                }
+            }
+
+            string ozet = sonuc.Eklenen + " eklendi, " + sonuc.Guncellenen + " güncellendi"
+                + (sonuc.Ayni > 0 ? ", " + sonuc.Ayni + " zaten vardı" : "")
+                + (sonuc.Atlanan > 0 ? ", " + sonuc.Atlanan + " atlandı" : "")
+                + (onAtlanan > 0 ? ", " + onAtlanan + " yazılamaz" : "");
+            if (eksik == 0)
+            {
+                Log("[WIFI] [TAMAM] Hedef telefona yazıldı ve doğrulandı: " + hedefYol + " (" + geriVeri.Length + " bayt) · " + ozet + " · hedef=" + hedefSeri + ".");
+                sonMesaj = twrp ? ("Yazıldı: " + ozet + " - sisteme yeniden başlatın.") : ("Yazıldı: " + ozet + " - Wi-Fi yeniden başlatıldı.");
+                sonRenk = Tema.Basari;
+            }
+            else
+            {
+                Log("[WIFI] [HATA] Hedefe yazıldı ancak içerik doğrulaması eksik: " + eksik + " ağ geri okunamadı · " + ozet + ".");
+                sonMesaj = "Yazıldı ancak " + eksik + " ağ doğrulanamadı - LOG'a bakın.";
+                sonRenk = Tema.Hata;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("[WIFI] [HATA] Telefona yazma hatası: " + ex.Message);
+            sonMesaj = "Telefona yazma hatası - LOG'a bakın.";
+            sonRenk = Tema.Hata;
+        }
+        finally
+        {
+            if (wifiKapatildi && !wifiGeriAcildi)
+            {
+                try
+                {
+                    WifiRootShell("svc wifi enable", 10000);
+                    Log("[WIFI] [BILGI] Hata sonrası Wi-Fi yeniden açıldı.");
+                }
+                catch { }
+            }
+            string mesaj = sonMesaj;
+            Color renk = sonRenk;
+            WifiUi(delegate
+            {
+                wifiCalisiyor = false;
+                WifiMesgulAyarla(false);
+                if (lblWifiIslem != null) lblWifiIslem.Text = mesaj;
+                Toast(mesaj, renk);
+            });
+        }
+    }
+
     void WifiYenidenBaslat()
     {
         if (!WifiCihazHazir()) return;
         if (wifiCalisiyor) { Toast("İşlem sürüyor; önce bitmesini bekleyin.", Tema.Uyari); return; }
-        if (wifiRootTipi.Length == 0 || wifiSeri != secilen.Serial) WifiRootHazirla();
+        if (wifiRootTipi.Length == 0 || wifiRootSeri != secilen.Serial) WifiRootHazirla();
         if (wifiRootTipi == "twrp") { Toast("TWRP'de Wi-Fi servisi çalışmaz; sisteme yeniden başlatın.", Tema.Uyari); Log("[WIFI] [ATLANDI] TWRP modunda Wi-Fi yeniden başlatma atlandı."); return; }
         if (wifiRootTipi == "yok") { Log("[WIFI] [HATA] Wi-Fi yeniden başlatma için root gerekli."); Toast("Root gerekli - LOG'a bakın.", Tema.Hata); return; }
         if (MessageBox.Show(Dil.Cevir("Wi-Fi kapatılıp yeniden açılacak. Devam edilsin mi?"), Dil.Cevir("Wi-Fi'yi Yeniden Başlat"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -1040,13 +1602,13 @@ partial class MainForm
         wifiAglar.Clear();
         wifiGorunen.Clear();
         wifiDosyalar.Clear();
+        wifiSeri = "";
         if (lvWifi != null) lvWifi.Items.Clear();
         if (txtWifiAra != null) txtWifiAra.Text = "";
         if (lblWifiSayi != null) lblWifiSayi.Text = "";
         if (lblWifiIslem != null) lblWifiIslem.Text = "Liste temizlendi.";
         if (lblWifiKaynak != null) lblWifiKaynak.Text = "";
-        if (secilen != null && lblWifiDurum != null)
-            lblWifiDurum.Text = secilen.Serial + " · " + Dil.Cevir("Wi-Fi şifrelerini almak için 'Wi-Fi Şifrelerini Al' düğmesine basın.");
+        WifiDurumYaz();
         Log("[WIFI] Liste temizlendi (yedekler silinmedi).");
     }
 

@@ -1667,6 +1667,8 @@ partial class MainForm
         komutlar.Add(new Komut("Ekran: TWRP Addon Zip (Dil/Locale)", delegate { EkranSec("twrpaddon"); }));
         komutlar.Add(new Komut("Ekran: Wi-Fi Şifreleri", delegate { EkranSec("wifi"); }));
         komutlar.Add(new Komut("Wi-Fi: şifreleri al", WifiTara));
+        komutlar.Add(new Komut("Wi-Fi: seçilenleri telefona yaz", delegate { WifiTelefonaYaz(true); }));
+        komutlar.Add(new Komut("Wi-Fi: tümünü telefona yaz", delegate { WifiTelefonaYaz(false); }));
         komutlar.Add(new Komut("Wi-Fi: yedek al", WifiYedekAl));
         komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
         komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Wi-Fi kayitli ag sifreleri: WifiConfigStore.xml / wpa_supplicant.conf ayristirma,
-// rapor (TXT/CSV/JSON) ve kopyalama yardimcilari. Motor cihaza hicbir sey yazmaz.
+// rapor (TXT/CSV/JSON), kopyalama ve hedef cihaz yapilandirmasina ag ekleme/guncelleme
+// yardimcilari. Bu dosyadaki kod cihaza dogrudan erismez; ADB islemleri ekran sinifindadir.
 
 using System;
 using System.Collections.Generic;
@@ -17,6 +18,18 @@ class WifiAg
     public string Not = "";
 
     public bool SifreVar { get { return !string.IsNullOrEmpty(Sifre); } }
+}
+
+class WifiYazmaSonuc
+{
+    public string Icerik = "";
+    public string Hata = "";
+    public int Eklenen;
+    public int Guncellenen;
+    public int Ayni;
+    public int Atlanan;
+    public List<string> Notlar = new List<string>();
+    public List<WifiAg> Yazilanlar = new List<WifiAg>();
 }
 
 static class WifiSifre
@@ -64,7 +77,22 @@ static class WifiSifre
         if (ham == null) return "";
         string s = XmlCoz(ham).Trim();
         if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
-            s = s.Substring(1, s.Length - 2);
+        {
+            string ic = s.Substring(1, s.Length - 2);
+            var sb = new StringBuilder();
+            for (int i = 0; i < ic.Length; i++)
+            {
+                char c = ic[i];
+                if (c == '\\' && i + 1 < ic.Length && (ic[i + 1] == '"' || ic[i + 1] == '\\'))
+                {
+                    sb.Append(ic[i + 1]);
+                    i++;
+                    continue;
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
         return s;
     }
 
@@ -385,5 +413,374 @@ static class WifiSifre
         if (!ilk) sb.AppendLine();
         sb.AppendLine("]");
         return sb.ToString();
+    }
+
+    // =====================================================================
+    //  HEDEF CIHAZA AG YAZMA (XML / wpa_supplicant birlestirme)
+    // =====================================================================
+
+    public static string YazmaEngeli(WifiAg a)
+    {
+        if (a == null || string.IsNullOrEmpty(a.Ssid)) return "SSID boş";
+        string g = a.Guvenlik ?? "";
+        if (g.IndexOf("EAP", StringComparison.OrdinalIgnoreCase) >= 0) return "Kurumsal (EAP) ağ desteklenmiyor";
+        if (g.IndexOf("WEP", StringComparison.OrdinalIgnoreCase) >= 0) return "WEP desteklenmiyor";
+        if (string.Equals(g, "Açık", StringComparison.OrdinalIgnoreCase)) return "";
+        if (string.IsNullOrEmpty(a.Sifre)) return "Şifre yok";
+        return "";
+    }
+
+    public static string XmlKeyMgmt(WifiAg a)
+    {
+        if (YazmaEngeli(a).Length > 0) return "";
+        string g = a.Guvenlik ?? "";
+        if (string.Equals(g, "Açık", StringComparison.OrdinalIgnoreCase)) return "NONE";
+        if (g.IndexOf("WPA2/WPA3", StringComparison.OrdinalIgnoreCase) >= 0) return "WPA_PSK SAE";
+        if (g.IndexOf("SAE", StringComparison.OrdinalIgnoreCase) >= 0) return "SAE";
+        if (g.IndexOf("WPA3", StringComparison.OrdinalIgnoreCase) >= 0) return "SAE";
+        return "WPA_PSK";
+    }
+
+    static string WpaIcinEngel(WifiAg a)
+    {
+        string engel = YazmaEngeli(a);
+        if (engel.Length > 0) return engel;
+        string g = a.Guvenlik ?? "";
+        bool wpa3 = g.IndexOf("WPA3", StringComparison.OrdinalIgnoreCase) >= 0 || g.IndexOf("SAE", StringComparison.OrdinalIgnoreCase) >= 0;
+        if (wpa3 && g.IndexOf("WPA2/WPA3", StringComparison.OrdinalIgnoreCase) < 0)
+            return "WPA3 (SAE) eski wpa_supplicant.conf ile yazılamaz";
+        return "";
+    }
+
+    static string WpaKeyMgmt(WifiAg a, List<string> notlar)
+    {
+        string g = a.Guvenlik ?? "";
+        if (string.Equals(g, "Açık", StringComparison.OrdinalIgnoreCase)) return "NONE";
+        if (g.IndexOf("WPA2/WPA3", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            if (notlar != null) notlar.Add("[BILGI] " + a.Ssid + ": WPA2/WPA3 ağı eski wpa_supplicant.conf'a WPA-PSK olarak yazıldı");
+            return "WPA-PSK";
+        }
+        return "WPA-PSK";
+    }
+
+    // XML metin icerigi icin kacis (& < >). Tirnaklar metin iceriginde literal kalir.
+    static string XmlMetinKacis(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    }
+
+    // Android'in bekledigi tirnakli deger: "..." (icindeki \ ve " kacisli)
+    static string WifiTirnakli(string s)
+    {
+        var sb = new StringBuilder();
+        sb.Append('"');
+        if (s != null)
+        {
+            foreach (char c in s)
+            {
+                if (c == '\\' || c == '"') sb.Append('\\');
+                sb.Append(c);
+            }
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    static string XmlDegerAta(string blok, string ad, string icMetin)
+    {
+        string icerik = "<string name=\"" + ad + "\">" + icMetin + "</string>";
+        var rx = new Regex("<string\\s+name\\s*=\\s*\"" + Regex.Escape(ad) + "\"[^>]*>.*?</string\\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        if (rx.IsMatch(blok))
+            return rx.Replace(blok, delegate(Match mm) { return icerik; }, 1);
+        int idx = blok.IndexOf("</WifiConfiguration>", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return blok;
+        return blok.Substring(0, idx) + icerik + "\n" + blok.Substring(idx);
+    }
+
+    static string XmlDegerSil(string blok, string ad)
+    {
+        var rx = new Regex("<string\\s+name\\s*=\\s*\"" + Regex.Escape(ad) + "\"[^>]*>.*?</string\\s*>\\s*", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        return rx.Replace(blok, "");
+    }
+
+    static string XmlYeniBlok(WifiAg a, string keyMgmt)
+    {
+        string ssidK = WifiTirnakli(a.Ssid);
+        string ckMgmt = keyMgmt == "WPA_PSK SAE" ? "WPA_PSK" : keyMgmt;
+        var sb = new StringBuilder();
+        sb.AppendLine("<Network>");
+        sb.AppendLine("<WifiConfiguration>");
+        sb.AppendLine("<string name=\"ConfigKey\">" + XmlMetinKacis(ssidK + ckMgmt) + "</string>");
+        sb.AppendLine("<string name=\"SSID\">" + XmlMetinKacis(ssidK) + "</string>");
+        if (keyMgmt != "NONE")
+            sb.AppendLine("<string name=\"PreSharedKey\">" + XmlMetinKacis(WifiTirnakli(a.Sifre)) + "</string>");
+        sb.AppendLine("<string name=\"KeyMgmt\">" + XmlMetinKacis(keyMgmt) + "</string>");
+        sb.AppendLine("</WifiConfiguration>");
+        sb.Append("</Network>");
+        return sb.ToString();
+    }
+
+    static string XmlBlokGuncelle(string blok, WifiAg a, string keyMgmt)
+    {
+        string ssidK = WifiTirnakli(a.Ssid);
+        string ckMgmt = keyMgmt == "WPA_PSK SAE" ? "WPA_PSK" : keyMgmt;
+        blok = XmlDegerAta(blok, "ConfigKey", XmlMetinKacis(ssidK + ckMgmt));
+        blok = XmlDegerAta(blok, "SSID", XmlMetinKacis(ssidK));
+        blok = XmlDegerAta(blok, "KeyMgmt", XmlMetinKacis(keyMgmt));
+        blok = XmlDegerSil(blok, "WEPKeys");
+        if (keyMgmt == "NONE") blok = XmlDegerAta(blok, "PreSharedKey", "\"\"");
+        else blok = XmlDegerAta(blok, "PreSharedKey", XmlMetinKacis(WifiTirnakli(a.Sifre)));
+        return blok;
+    }
+
+    static WifiAg XmlBlokOku(string blok)
+    {
+        var l = new List<WifiAg>();
+        if (blok == null) return null;
+        if (blok.IndexOf("<WifiConfiguration", StringComparison.OrdinalIgnoreCase) < 0) return null;
+        XmlAyristir(blok, "", l);
+        return l.Count > 0 ? l[0] : null;
+    }
+
+    public static WifiYazmaSonuc XmlAgYaz(string mevcutXml, IEnumerable<WifiAg> aglar)
+    {
+        var sonuc = new WifiYazmaSonuc();
+        string xml = mevcutXml ?? "";
+        if (xml.Length > 0 && xml[0] == '\uFEFF') xml = xml.Substring(1);
+        if (xml.Trim().Length == 0)
+            xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<WifiConfigStoreData>\n<NetworkList>\n</NetworkList>\n</WifiConfigStoreData>\n";
+
+        var plan = new List<WifiAg>();
+        var planKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var planAg = new Dictionary<string, WifiAg>(StringComparer.OrdinalIgnoreCase);
+        if (aglar != null)
+        {
+            foreach (var a in aglar)
+            {
+                if (a == null || string.IsNullOrEmpty(a.Ssid)) continue;
+                if (planAg.ContainsKey(a.Ssid)) continue;
+                string engel = YazmaEngeli(a);
+                if (engel.Length > 0)
+                {
+                    sonuc.Atlanan++;
+                    sonuc.Notlar.Add("[ATLANDI] " + a.Ssid + ": " + engel);
+                    continue;
+                }
+                string km = XmlKeyMgmt(a);
+                if (km.Length == 0)
+                {
+                    sonuc.Atlanan++;
+                    sonuc.Notlar.Add("[ATLANDI] " + a.Ssid + ": güvenlik türü yazılamıyor");
+                    continue;
+                }
+                plan.Add(a);
+                planKey[a.Ssid] = km;
+                planAg[a.Ssid] = a;
+            }
+        }
+        if (plan.Count == 0) { sonuc.Icerik = xml; return sonuc; }
+
+        var durum = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in plan) durum[a.Ssid] = "ekle";
+
+        var netRx = new Regex(@"<Network\b[^>]*>.*?</Network\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        var matches = netRx.Matches(xml);
+        var sb = new StringBuilder();
+        int pos = 0;
+        foreach (Match m in matches)
+        {
+            string blok = m.Value;
+            var mevcutAg = XmlBlokOku(blok);
+            string ssid = mevcutAg != null ? mevcutAg.Ssid : "";
+            string yeniBlok = blok;
+            if (ssid.Length > 0 && planAg.ContainsKey(ssid))
+            {
+                var hedef = planAg[ssid];
+                string km = planKey[hedef.Ssid];
+                string guvHedef = GuvenlikBelirle(km, hedef.Sifre, false);
+                bool ayniMi = string.Equals(mevcutAg.Sifre ?? "", hedef.Sifre ?? "", StringComparison.Ordinal)
+                    && string.Equals(mevcutAg.Guvenlik ?? "", guvHedef, StringComparison.OrdinalIgnoreCase);
+                if (ayniMi) durum[ssid] = "ayni";
+                else { yeniBlok = XmlBlokGuncelle(blok, hedef, km); durum[ssid] = "guncelle"; }
+            }
+            sb.Append(xml, pos, m.Index - pos);
+            sb.Append(yeniBlok);
+            pos = m.Index + m.Length;
+        }
+        sb.Append(xml, pos, xml.Length - pos);
+        string sonucXml = sb.ToString();
+
+        var yeniBloklar = new StringBuilder();
+        foreach (var a in plan)
+        {
+            if (durum[a.Ssid] == "ekle")
+            {
+                yeniBloklar.AppendLine();
+                yeniBloklar.Append(XmlYeniBlok(a, planKey[a.Ssid]));
+            }
+        }
+        if (yeniBloklar.Length > 0)
+        {
+            int kapanis = sonucXml.LastIndexOf("</NetworkList>", StringComparison.OrdinalIgnoreCase);
+            if (kapanis >= 0)
+            {
+                sonucXml = sonucXml.Substring(0, kapanis) + yeniBloklar.ToString() + "\n" + sonucXml.Substring(kapanis);
+            }
+            else
+            {
+                int kokKapanis = sonucXml.LastIndexOf("</WifiConfigStoreData>", StringComparison.OrdinalIgnoreCase);
+                if (kokKapanis < 0)
+                {
+                    sonuc.Hata = "WifiConfigStore.xml yapısı tanınmadı (</NetworkList> veya </WifiConfigStoreData> bulunamadı).";
+                    sonuc.Icerik = mevcutXml ?? "";
+                    return sonuc;
+                }
+                string eklenti = "<NetworkList>\n" + yeniBloklar.ToString() + "\n</NetworkList>\n";
+                sonucXml = sonucXml.Substring(0, kokKapanis) + eklenti + sonucXml.Substring(kokKapanis);
+            }
+        }
+
+        foreach (var a in plan)
+        {
+            string d = durum[a.Ssid];
+            if (d == "ekle") { sonuc.Eklenen++; sonuc.Yazilanlar.Add(a); }
+            else if (d == "guncelle") { sonuc.Guncellenen++; sonuc.Yazilanlar.Add(a); }
+            else
+            {
+                sonuc.Ayni++;
+                sonuc.Notlar.Add("[ATLANDI] " + a.Ssid + ": hedefte zaten aynı şifreyle kayıtlı");
+            }
+        }
+        sonuc.Icerik = sonucXml;
+        return sonuc;
+    }
+
+    static string WpaTirnakli(string s)
+    {
+        var sb = new StringBuilder();
+        sb.Append('"');
+        if (s != null)
+        {
+            foreach (char c in s)
+            {
+                if (c == '\\' || c == '"') sb.Append('\\');
+                sb.Append(c);
+            }
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    static string WpaYeniBlok(WifiAg a, string keyMgmt)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("network={");
+        sb.AppendLine("\tssid=" + WpaTirnakli(a.Ssid));
+        if (keyMgmt == "NONE") sb.AppendLine("\tkey_mgmt=NONE");
+        else
+        {
+            sb.AppendLine("\tpsk=" + WpaTirnakli(a.Sifre));
+            sb.AppendLine("\tkey_mgmt=" + keyMgmt);
+        }
+        sb.Append("}");
+        return sb.ToString();
+    }
+
+    static WifiAg WpaBlokOku(string blok)
+    {
+        var l = new List<WifiAg>();
+        if (blok == null) return null;
+        WpaAyristir(blok, "", l);
+        return l.Count > 0 ? l[0] : null;
+    }
+
+    public static WifiYazmaSonuc WpaAgYaz(string mevcutConf, IEnumerable<WifiAg> aglar)
+    {
+        var sonuc = new WifiYazmaSonuc();
+        string conf = mevcutConf ?? "";
+        if (conf.Length > 0 && conf[0] == '\uFEFF') conf = conf.Substring(1);
+
+        var plan = new List<WifiAg>();
+        var planAg = new Dictionary<string, WifiAg>(StringComparer.OrdinalIgnoreCase);
+        var planKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (aglar != null)
+        {
+            foreach (var a in aglar)
+            {
+                if (a == null || string.IsNullOrEmpty(a.Ssid)) continue;
+                if (planAg.ContainsKey(a.Ssid)) continue;
+                string engel = WpaIcinEngel(a);
+                if (engel.Length > 0)
+                {
+                    sonuc.Atlanan++;
+                    sonuc.Notlar.Add("[ATLANDI] " + a.Ssid + ": " + engel);
+                    continue;
+                }
+                plan.Add(a);
+                planAg[a.Ssid] = a;
+                planKey[a.Ssid] = WpaKeyMgmt(a, sonuc.Notlar);
+            }
+        }
+        if (plan.Count == 0) { sonuc.Icerik = conf; return sonuc; }
+
+        var durum = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in plan) durum[a.Ssid] = "ekle";
+        var matches = WpaNetRx.Matches(conf);
+        var sb = new StringBuilder();
+        int pos = 0;
+        foreach (Match m in matches)
+        {
+            string blok = m.Value;
+            var mevcut = WpaBlokOku(blok);
+            string ssid = mevcut != null ? mevcut.Ssid : "";
+            string yeniBlok = blok;
+            if (ssid.Length > 0 && planAg.ContainsKey(ssid))
+            {
+                var hedef = planAg[ssid];
+                string km = planKey[hedef.Ssid];
+                string guvHedef = GuvenlikBelirle(km, hedef.Sifre, false);
+                bool ayniMi = string.Equals(mevcut.Sifre ?? "", hedef.Sifre ?? "", StringComparison.Ordinal)
+                    && string.Equals(mevcut.Guvenlik ?? "", guvHedef, StringComparison.OrdinalIgnoreCase);
+                if (ayniMi) durum[ssid] = "ayni";
+                else { yeniBlok = WpaYeniBlok(hedef, km); durum[ssid] = "guncelle"; }
+            }
+            sb.Append(conf, pos, m.Index - pos);
+            sb.Append(yeniBlok);
+            pos = m.Index + m.Length;
+        }
+        sb.Append(conf, pos, conf.Length - pos);
+        string sonucConf = sb.ToString();
+
+        var ekler = new StringBuilder();
+        foreach (var a in plan)
+        {
+            if (durum[a.Ssid] == "ekle")
+            {
+                if (ekler.Length > 0) ekler.AppendLine();
+                ekler.Append(WpaYeniBlok(a, planKey[a.Ssid]));
+                ekler.AppendLine();
+            }
+        }
+        if (ekler.Length > 0)
+        {
+            if (sonucConf.Length > 0 && sonucConf[sonucConf.Length - 1] != '\n') sonucConf += "\n";
+            sonucConf += ekler.ToString();
+        }
+
+        foreach (var a in plan)
+        {
+            string d = durum[a.Ssid];
+            if (d == "ekle") { sonuc.Eklenen++; sonuc.Yazilanlar.Add(a); }
+            else if (d == "guncelle") { sonuc.Guncellenen++; sonuc.Yazilanlar.Add(a); }
+            else
+            {
+                sonuc.Ayni++;
+                sonuc.Notlar.Add("[ATLANDI] " + a.Ssid + ": hedefte zaten aynı şifreyle kayıtlı");
+            }
+        }
+        sonuc.Icerik = sonucConf;
+        return sonuc;
     }
 }
