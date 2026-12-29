@@ -313,6 +313,7 @@ partial class MainForm
         MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
         MenuEkle(menu, "twrpkimlik", "Cihaz Kimliği Değiştir");
         MenuEkle(menu, "twrpaddon", "Addon Zip (Dil/Locale)");
+        MenuEkle(menu, "wifi", "Wi-Fi Şifreleri");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
         MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
@@ -387,6 +388,7 @@ partial class MainForm
         ekranlar["romadbfix"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["twrpkimlik"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         ekranlar["twrpaddon"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+        ekranlar["wifi"] = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         foreach (var p in ekranlar.Values) pnlIcerik.Controls.Add(p);
 
         // eylem cubugu
@@ -466,6 +468,7 @@ partial class MainForm
         KurRomAdbFixEkrani();
         KurCihazKimlikEkrani();
         KurTwrpAddonZipEkrani();
+        KurWifiSifreEkrani();
         KurAraclarEkrani();
         KurAyarlarEkrani();
 
@@ -545,6 +548,7 @@ partial class MainForm
             else if (ad == "romadbfix") baslik = "ROM ADB No-Auth";
             else if (ad == "twrpkimlik") baslik = "Cihaz Kimliği Değiştir";
             else if (ad == "twrpaddon") baslik = "TWRP Addon Zip (Dil/Locale)";
+            else if (ad == "wifi") baslik = "Wi-Fi Şifreleri";
             else if (ad == "yedekler") baslik = "Yedek Yönetimi";
             else if (ad == "islemler") baslik = "İşlem Geçmişi";
             else if (ad == "moduller") baslik = "Modüller";
@@ -557,7 +561,7 @@ partial class MainForm
             bool eylemGoster = ad == "paketler" || (ad == "uygulamalar" && apkBekleyen.Length > 0);
             sagYerlesim.RowStyles[2].Height = eylemGoster ? 52 : 0;
             sagYerlesim.RowStyles[3].Height = ad == "paketler" ? 58 : 0;
-            sagYerlesim.RowStyles[4].Height = ad == "romadbfix" || ad == "twrpkimlik" ? 112 : 150;
+            sagYerlesim.RowStyles[4].Height = ad == "romadbfix" || ad == "twrpkimlik" || ad == "wifi" ? 112 : 150;
         }
         if (btnUygula != null)
         {
@@ -583,6 +587,7 @@ partial class MainForm
         if (ad == "performans") PerformansTest();
         if (ad == "romadbfix") RomFixBilgiGuncelle();
         if (ad == "twrpkimlik") KimlikDurumGuncelle(true);
+        if (ad == "wifi") WifiEkranGuncelle();
         if (ad == "araclar") HizliBildirimiGuncelle();
     }
 
@@ -1660,6 +1665,9 @@ partial class MainForm
         komutlar.Add(new Komut("Ekran: Cihaz Kimliği Değiştir", delegate { EkranSec("twrpkimlik"); }));
         komutlar.Add(new Komut("Kimlik: hedefi uygula (onaylı)", KimUygula));
         komutlar.Add(new Komut("Ekran: TWRP Addon Zip (Dil/Locale)", delegate { EkranSec("twrpaddon"); }));
+        komutlar.Add(new Komut("Ekran: Wi-Fi Şifreleri", delegate { EkranSec("wifi"); }));
+        komutlar.Add(new Komut("Wi-Fi: şifreleri al", WifiTara));
+        komutlar.Add(new Komut("Wi-Fi: yedek al", WifiYedekAl));
         komutlar.Add(new Komut("Tema değiştir", delegate { TemaDegistir(!Tema.Koyu); }));
         komutlar.Add(new Komut("Logu temizle", delegate { txtLog.Clear(); }));
         komutlar.Add(new Komut("Logu kopyala", delegate { try { Clipboard.SetText(txtLog.Text); } catch { } }));

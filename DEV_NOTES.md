@@ -1,6 +1,6 @@
 # GSMTuner - Development Handoff Notes
 
-Last update: 12.12.2026
+Last update: 29.12.2026
 These notes contain everything needed to continue development on **another PC** (with OpenCode installed).
 
 ---
@@ -119,6 +119,14 @@ With a real device: Devices > Refresh, select an app, APK backup, Recovery scree
 - Yeni ekran `twrpaddon`: PC'de flashlanabilir addon zip üretir (ROM repack yok, cihaza yazma yok).
 - Preset: `tr-TR` varsayılan locale; build.prop yollarına `ro.product.locale` / `persist.sys.locale` (+ language/region) yazar, her dosyayı `*.gsmtuner.bak` yedekler.
 - UN1CA (G973F) incelemesi: OXM CSC'de TUR var (`customer.xml` tr_TR), `convert_locale_data.json` TR içeriyor, çalışan sistemde `system_locales=tr-TR,en-GB` görüldü; ama SetupWizard TR göstermedi ve TR seçilince dil değişmedi. Kök neden: ROM'da TR çeviri kaynakları (values-tr) soyulmuş; build.prop varsayılanı bunu çözmez. Addon zip dil kaynakları eklemez, sadece varsayılan/temiz kurulum locale ayarı içindir.
+
+## 8.2. Wi-Fi Şifreleri (2026-12-29, build 68)
+
+- Yeni ekran `wifi` ("Wi-Fi Şifreleri"): `cs/WifiSifre.cs` motoru (parser + TXT/CSV/JSON + kopya metni) ve `cs/WifiSifreEkrani.cs` arayüzü.
+- Kaynak yollar: `/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml`, `/data/misc/wifi/WifiConfigStore.xml`, `/data/misc/wifi/wpa_supplicant.conf`. XML `WifiConfiguration` blokları (`SSID`, `PreSharedKey`, `KeyMgmt`, `WEPKeys`, `ConfigKey` yedek SSID) ve eski `network={}` blokları (`ssid`, `psk`, `key_mgmt`, `wep_key0`) ayrıştırılır; SSID'ye göre birleştirilir, açık/EAP ağlarda şifre boş ve not düşülür.
+- Erişim: TWRP (`id -u`=0) veya normal boot'ta root (`id -u`=0 ya da `su -c 'id -u'`); yoksa `[HATA]`, TWRP'de `/data/media/0` boşsa şifre uyarısı. Dosya okuma `adb exec-out cat` + geçersizse `base64` yedeği.
+- Özellikler: listeleme (SSID/Şifre/Güvenlik/Kaynak), SSID arama, tümünü/seçileni kopyala (tam, sadece şifre, sadece SSID), TXT/CSV/JSON dışa aktarma, PC yedeği (`backup/wifi/<seri>_<zaman>/` + `manifest.txt` + `wifi_list.*`), seçilen `manifest.txt` klasöründen onaylı geri yükleme (önce `pre_restore` otomatik yedek, `su -c` desteği, owner/mode/SELinux bağlamı koruma, bayt bayt geri okuma doğrulaması, normal boot'ta `svc wifi disable/enable`), Wi-Fi'yi yeniden başlatma, yedek klasörünü açma, komut paleti girişleri.
+- Parser örnek XML/wpa_supplicant içeriğiyle test edildi (Türkçe SSID, XML entity, açık/WEP/WPA3/EAP, kaçışlı psk). Gerçek cihazda okuma/yazma testi kullanıcı onayıyla yapılmalı (bağlı R58M86F2K9E).
 
 ## 9. Remaining work
 
