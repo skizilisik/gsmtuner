@@ -2,7 +2,12 @@
 
 Windows için modern Android/Samsung cihaz aracı (WinForms, C# 5, .NET Framework 4.x).
 
-## Özellikler (1.1)
+## İndirme
+- **Son sürüm:** [GitHub Releases — GSMTuner v1.2](https://github.com/skizilisik/gsmtuner/releases/latest)
+- `GSMTuner-v1.2.zip` dosyasını indirip çıkarın ve `GSMTunerGUI.exe` uygulamasını çalıştırın (Windows 10/11, .NET Framework 4.x).
+- Uygulama, güncelleme kontrolünde GitHub Releases üzerinden yeni sürüm olup olmadığını denetler.
+
+## Özellikler (1.2)
 - **Cihaz yönetimi:** USB/Wi-Fi adb, canlılık kontrolü, fabrika modeli + pazarlama adı + kod adı + şarj yüzdesi
 - **Paketler:** 144 paketlik katalog, aç/kapat, filtre, etki analizi (risk + etkilenecek servisler), profil kaydet/yükle, CSV dışa aktar
 - **APK yedekle/geri yükle:** split APK birleştirme + imzalama, market imzası korumalı `.apks` arşivi, SHA256 doğrulama, ABI/yoğunluk filtresi
@@ -12,6 +17,9 @@ Windows için modern Android/Samsung cihaz aracı (WinForms, C# 5, .NET Framewor
 - **Recovery:** TWRP bul/indir/yaz (fastboot, dd, Heimdall, Odin tar), recovery yedeği
 - **ROM ADB No-Auth:** ROM zip'in içindeki `system/build.prop` dosyasına `ro.adb.secure=0`, `ro.debuggable=1`, `ro.force.debuggable=1` yazar; `scripts/build.prop` + `scripts/adb_patch.sh` ekler, `updater-script`'e 4 satırlık ADB bloğu koyar (bayt uzunluğu korunur), isteğe bağlı tuş kombinasyonu istemini kaldırır; orijinal zip'e dokunmadan `<ad>_ADB-noauth.zip` üretir (`.new.dat(.br)` çoklu parça, `system.img`/ext4 destekli; TWRP kurulumunda yetki istemeden ADB)
 - **TWRP ADB yetkilendirme:** PC adb anahtarını trust etme, `ro.adb.secure=0` (system/vendor prop onarımı, yedekli), `adb_enabled=1`, yetkisiz cihaz teşhisi, `adb_fix.zip`
+- **Wi-Fi ADB:** root'suz geliştirici seçenekleri / USB hata ayıklama açma, `USB -> Wi-Fi` (`adb tcpip 5555/8080` + bağlantı), Android 11+ kablosuz hata ayıklama eşleştirme/bağlantı, doğrulanmış durum kartı ve işlem öncesi yedekler
+- **TWRP eklenti zip:** ROM'a dokunmadan PC'de tek başına kurulabilir eklenti zip'i (ör. varsayılan dil) üretme
+- **Cihaz kimliği değiştirme (TWRP):** aile/model/varyant prop güncelleme, yedekli, geri okuma doğrulamalı ve geri yüklemeli
 - **Bootloader:** kilit durumu (özel ROM tespiti), OEM izni, marka rehberi, fastboot kilidi açma
 - **Bölümler:** partition yedek/geri yükleme (satır bazlı yüzde, boyut doğrulama; geri yüklemede boyut kontrolü, yazılı onay, SHA256)
 - **Ekstra:** Terminal/Logcat (canlı akış), Dosya Gezgini, Root Araçları (Magisk/KernelSU/KernelSU Next/APatch sürüm geçmişi), Yedek Yönetimi, İşlem Geçmişi + geri alma, Hızlı Temizlik, DNS reklam engelleme, animasyon ölçekleri, gizli kodlar, ekran görüntüsü, scrcpy

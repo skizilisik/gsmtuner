@@ -3,6 +3,13 @@
 GSMTuner started as a PowerShell/CMD script and grew into a modern WinForms toolkit.
 This changelog summarizes the milestones; the full detailed history is in the git log.
 
+## 1.2 - 2027-01-01
+
+- **Wi-Fi ADB (new screen, key `wifiadb`):** enables developer options / USB debugging and moves ADB to Wi-Fi without root; `USB -> Wi-Fi` (`adb tcpip 5555/8080`, `adb connect`, verified) and Android 11+ wireless debugging pairing/connection; every change is backed up and verified (`[WIFIADB]` logs).
+- **Wi-Fi passwords, cross-device write and ADB screen** are included in this release (see 1.1 notes below).
+- **Self-update check:** `KendiniGuncelleKontrol` now compares the real app version (`Surum.Ana`) against the latest GitHub release tag instead of a hardcoded `1.1`, and reports the full build (`Surum.Tam`) with a link to `/releases/latest`.
+- **GitHub release:** first published release (`v1.2`) with a ready-to-run `GSMTunerGUI.exe` package and build notes; build number 78.
+
 ## 1.1
 
 - Modern WinForms UI: left sidebar, screens, light/dark theme, command palette, toasts, content-fitted dialogs.

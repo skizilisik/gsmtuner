@@ -38,7 +38,7 @@ Expected: `DERLEME HATASIZ`. The script exits with code 1 on compile errors.
 
 ## Test
 1. `build.ps1` -> `DERLEME HATASIZ` (also embeds `brotlidec.dll` / `brotlicommon.dll` as resources when present in the repo root)
-2. Start the exe, wait 9 s -> window title `GSMTuner 1.1`
+2. Start the exe, wait 9 s -> window title `GSMTuner 1.2`
 3. With a phone connected: `adb devices -l` and Devices > Refresh
 
 ## User rules

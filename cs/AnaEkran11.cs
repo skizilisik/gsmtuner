@@ -7054,12 +7054,12 @@ partial class MainForm
         if (json == null) { Toast("Güncelleme kontrolü başarısız (ağ erişimi?).", Tema.Uyari); return; }
         string tag = System.Text.RegularExpressions.Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
         if (tag.Length == 0) { Toast("Henüz yayınlanmış sürüm yok - güncel.", Tema.Basari); return; }
-        if (SurumKiyas("1.1", tag) < 0)
+        if (SurumKiyas(Surum.Ana, tag) < 0)
         {
-            if (MessageBox.Show("Yeni sürüm var: " + tag + "\n\nTarayıcıda açılsın mı?", "Güncelleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                try { Process.Start("https://github.com/skizilisik/gsmtuner/releases"); } catch { }
+            if (MessageBox.Show("Yeni sürüm var: " + tag + " (kurulu: " + Surum.Tam + ")\n\nTarayıcıda açılsın mı?", "Güncelleme", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                try { Process.Start("https://github.com/skizilisik/gsmtuner/releases/latest"); } catch { }
         }
-        else Toast("Güncel sürüm: 1.1", Tema.Basari);
+        else Toast("Güncel sürüm: " + Surum.Tam, Tema.Basari);
     }
 
     Timer yedekTimer;
