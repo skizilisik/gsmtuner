@@ -1509,6 +1509,7 @@ partial class MainForm : Form
         RecoveryCihazDegisti();
         RootCihazDegisti();
         WifiCihazDegisti();
+        WifiAdbCihazDegisti();
         CihazKartlariniDoldur();
         CozunurlukOtoUygula();
         PaketleriYukle();

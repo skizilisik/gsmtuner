@@ -1,6 +1,6 @@
 # GSMTuner - Development Handoff Notes
 
-Last update: 29.12.2026
+Last update: 01.01.2027
 These notes contain everything needed to continue development on **another PC** (with OpenCode installed).
 
 ---
@@ -139,6 +139,18 @@ With a real device: Devices > Refresh, select an app, APK backup, Recovery scree
   - Aynı düzeltme `WifiGeriYukleThread` için de uygulandı (ikinci onay sorusu + reboot sonrası bayt doğrulaması + aynı cihaz listesini tazeleme). `WifiListeyiTazele` ortak yardımcıya çekildi.
   - Not: TWRP modunda `WifiService` çalışmadığı için dosya kalıcıdır; otomatik reboot seçilirse TWRP'den sisteme `adb reboot` yapılır, seçilmezse kullanıcıya "sisteme yeniden başlatın" denir.
   - Gerçek cihazda doğrulama henüz yapılmadı; kullanıcı onayıyla R38MA0E7J1R hedefine yazıp otomatik reboot sonrası `[TAMAM]` satırı ve cihazda ağların görünmesi kontrol edilmeli.
+  - **ÖNEMLİ (29.12.2026 bootloop):** Android 15 Samsung (R38MA0E7J1R) cihazda "Telefona Yaz" mevcut ağ bloğu şablonu kullanmadan minimal XML blokları yazdı; cihaz bootloop'a girdi. TWRP'de orijinal `WifiConfigStore.xml` geri yazılarak kurtarıldı (SHA-256 `65903E839C840072C14FDE8957C8D4634CD62E0D7B0E9A44EDE0643280B25669`); bozuk dosya `backup/wifi/R38MA0E7J1R_bootloop_20261229/bozuk_WifiConfigStore.xml` altında saklandı. Bu özellik güvenli hale getirilene/devre dışı bırakılana kadar gerçek cihazda kullanılmamalı.
+
+## 8.3. Wi-Fi ADB ekranı (2027-01-01, build 77)
+
+- Yeni ekran `wifiadb` ("Wi-Fi ADB"): `cs/WifiAdb.cs` (saf ayrıştırma/doğrulama motoru) + `cs/WifiAdbEkrani.cs` (`partial class MainForm`, arayüz + thread'li işlemler). `build.ps1`, `AnaEkran11.cs` (menü, `ekranlar["wifiadb"]`, başlık, `KurWifiAdbEkrani`, komut paleti `Ekran: Wi-Fi ADB`, log yüksekliği 112, `EkranSec`), `GSMTunerGui.cs` (`CihazSecildi` → `WifiAdbCihazDegisti`), `Dil.cs` (32 yeni TR→EN anahtarı) güncellendi.
+- Root'suz yol: ADB shell `com.android.shell` UID'si `WRITE_SECURE_SETTINGS` izniyle `settings put global development_settings_enabled 1`, `adb_enabled 1`, `adb_wifi_enabled 1` yazabilir; her yazma sonrası `settings get` ile doğrulanır, başarısızsa telefonda `am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS` (veya `com.android.settings/.SubSettings -e :settings:show_fragment com.android.settings.development.WirelessDebuggingFragment`) ile ilgili ekran açılır ve `dumpsys activity activities` içindeki `mResumedActivity`/`topResumedActivity` ile `com.android.settings` ön planda mı doğrulanır.
+- USB→Wi-Fi (klasik): seçili cihaz USB olmalı; seçilen port (`5555`, `8080` veya özel 1024-65535, 5037 PC adb portu hariç) doğrulanır; IP `ip -f inet addr show wlan0` çıktısından alınır, `service.adb.tcp.port` eski değeri yedeklenir; `adb -s <seri> tcpip <port>` çıktısında `restarting in TCP mode port` aranır; 1.4 sn sonra `adb connect IP:port` + `adb devices` üzerinden `device` doğrulanır (3 deneme, `unauthorized` görülürse telefonda onay beklenir). 8080 bir proxy değil, `tcpip` için seçilebilen alternatif porttur; `adb forward` PC tarafında yönlendirmedir, root'suz telefonda adbd'yi Wi-Fi'ya açmaz.
+- Android 11+ kablosuz hata ayıklama (TLS): mDNS `adb mdns services` çıktısından `_adb-tls-pairing._tcp` (eşleştirme) ve `_adb-tls-connect._tcp` (bağlantı; yoksa `_adb._tcp`) kayıtları çıkarılır, aynı IP tercih edilir. `adb pair IP:port <6 hane>` çıktısında `Successfully paired` doğrulanır; ardından bağlantı portu 4 denemeye kadar mDNS ile aranır, bulunamazsa kullanıcıya `Bağlantı` alanına elle girmesi söylenir. Doğrulama `adb devices` üzerinden `device` ile yapılır.
+- Bağlantı kesme: seçili cihazın IP'sine ait Wi-Fi hedefleri (`adb devices` içindeki `IP:port` serileri) bulunur; onay sonrası `adb -s <hedef> usb` + `adb disconnect <hedef>`, ardından `adb devices` listesinde hedefin görünmemesi doğrulanır. Kablosuz hata ayıklama kapatma: `adb_wifi_enabled=0` doğrulanır (olmazsa TLS bağlantısı düştüyse `[TAMAM]`, aksi halde `[HATA]`).
+- Güvenlik: cihaz ayarına dokunan/comut çalıştıran her işlem öncesi `MessageBox` onayı; her değişiklik öncesi `backup/wifiadb/<seri>_<zaman>.txt` dosyasına eski ayarlar yazılır (`WifiAdbYedekYaz`); loglar `[WIFIADB]` önekli, `[TAMAM]` yalnızca cihaz üzerinden doğrulama sonrası. İşlemler arka plan thread'inde çalışır, UI güncellemeleri `WifiAdbUi` ile UI thread'ine taşınır; işlem sırasında butonlar/cihaz seçici kilitlenir.
+- `WifiAdb.cs` çevrimdışı test harness'ı (`Temp\opencode\wifiadb_test.cs`): port/hedef doğrulama, IP ayrıştırma, `adb devices` ayrıştırma, mDNS kayıtları/tercihli seçim, `tcpip`/`usb`/`pair`/`am start` çıktı doğrulama, `settings get` değerleri ve `echo @GSM_*` alan ayrıştırma — tümü geçti. Uygulama build 77 ile hatasız derlendi ve açılış testi geçti (`GSMTuner 1.1.77`). `adb mdns services` çıktısı satır yapısı korunarak (`WifiAdbKomutSatir`) ayrıştırılır; IP okuma dört komut varyantıyla yedeklidir (`ip -f inet addr show wlan0`, `ip addr show wlan0`, `ip -f inet addr show`, `ifconfig wlan0`).
+- Gerçek cihaz testi kullanıcı onayıyla yapılmalı: root'suz R58M91HJDQX (Android 17, `adb_wifi_enabled=0`, `ro.adb.secure=0`) ve root'lu R58M86F2K9E (Android 16, `service.adb.tcp.port=5555`). Önce USB→Wi-Fi `tcpip 5555/8080`, sonra Android 11+ eşleştirme akışı denenmeli; `adb tcpip` sırasında USB transport kısa süre kaybolur, IP önceden alınır.
 
 ## 9. Remaining work
 
