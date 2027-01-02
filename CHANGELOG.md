@@ -3,6 +3,12 @@
 GSMTuner started as a PowerShell/CMD script and grew into a modern WinForms toolkit.
 This changelog summarizes the milestones; the full detailed history is in the git log.
 
+## 1.2.1 - 2027-01-02
+
+- **Modüller - "PC'ye yedekle" düzeltmesi:** yedekleme `adb pull /data/adb/modules` ile yapılıyordu; `adb pull` shell kullanıcısı olarak çalıştığı ve `/data/adb` root'a özel olduğu için sessizce başarısız oluyor, boş klasör açılıyordu. Artık önce `su` ile `/data/local/tmp` altına okunabilir bir kopya oluşturuluyor (`cp -a`, `chmod -R 777`), pull oradan yapılıyor, ardından geçici kopya cihazdan siliniyor. Cihazdaki modül listesi (`su ls -d`) PC'ye düşen klasörlerle karşılaştırılıp dosya sayısı > 0 doğrulanmadan `[TAMAM]` yazılmıyor; hata halinde explorer açılmıyor, `[MODUL]` etiketli loglar ekrana geliyor. Yedek klasörüne `manifest.txt` (cihaz, tarih, modül listesi, dosya sayısı) yazılıyor. "Modül ekle" kurulumu artık kurulum öncesi yedek alınamazsa güvenlik için iptal ediliyor (`[IPTAL]`).
+- **Dosya Gezgini - /sdcard boş görünme düzeltmesi:** Android 11+ telefonda `ls -la /sdcard` hedef klasörün içeriğini değil, sembolik bağlantının kendisini döndürüyor (`sdcard -> /storage/self/primary`) ve ekran boş kalıyordu. Listeleme artık daima sondaki eğik çizgiyle yapılıyor (`ls -la "<yol>/"`), bağlantılar hedefine takip ediliyor; adlardan ` -> hedef` kısmı ayıklanıyor. Hata çıktısı (`No such file or directory` / `Not a directory` / `Permission denied`) algılandığında mevcut liste korunuyor ve kullanıcıya uyarı gösteriliyor — başarısız gezinmede yol bilgisi geri alınıyor. Cihaz ilk kez bağlandığında FUSE/medya deposu hazır olmayabilir; boş sonuç gelirse 700 ms sonra otomatik bir kez daha deneniyor. Cihaz seçili değilken liste sessizce boşalmıyor, uyarı veriliyor (önceki `NullReferenceException` riski kaldırıldı); başlangıç aday yollarına `/storage/self/primary` eklendi.
+- **Root'suz denetim:** paket listesi (`pm list packages`), APK yolu/çekme (`pm path` + `adb pull`), hesaplar (`dumpsys account`) ve Dosya Gezgini `/sdcard` akışı shell kullanıcısıyla doğrulandı — root gerektiren ekranların tümü yine açıkça root kontrolüyle kilitli.
+
 ## 1.2 - 2027-01-01
 
 - **Wi-Fi ADB (new screen, key `wifiadb`):** enables developer options / USB debugging and moves ADB to Wi-Fi without root; `USB -> Wi-Fi` (`adb tcpip 5555/8080`, `adb connect`, verified) and Android 11+ wireless debugging pairing/connection; every change is backed up and verified (`[WIFIADB]` logs).

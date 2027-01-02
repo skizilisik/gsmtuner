@@ -6478,14 +6478,28 @@ partial class MainForm
         return i > 0 ? ad.Substring(i + 1) : "";
     }
 
-    int DosyaListele()
+    // Tek denemelik listeleme. Donus: -1 = hata (liste korunur), 0 = bos, >0 = oge sayisi.
+    // Sondaki egik cizgi onemli: /sdcard gibi sembolik baglantilar (symlink) ancak
+    // boylece hedef klasorun icerigini listeler; yoksa baglanti satirinin kendisi
+    // ("sdcard -> /storage/self/primary") doner ve gorunum bos kalirdi.
+    int DosyaListeleTek()
     {
         if (lvDosyalar == null) return 0;
         if (txtDosyaYol != null) txtDosyaYol.Text = dosyaYol;
         Cursor = Cursors.WaitCursor;
         try
         {
-            var r = RunAdb("-s", secilen.Serial, "shell", "ls -la \"" + dosyaYol + "\"");
+            string listYol = dosyaYol.TrimEnd('/') + "/";
+            var r = RunAdb("-s", secilen.Serial, "shell", "ls -la \"" + listYol + "\"");
+            string tum = string.Join("\n", r);
+            // Hata varsa mevcut listeyi bosaltma; kullanici yolda kalsin.
+            if (tum.IndexOf("No such file or directory", StringComparison.Ordinal) >= 0
+                || tum.IndexOf("Not a directory", StringComparison.Ordinal) >= 0
+                || tum.IndexOf("Permission denied", StringComparison.Ordinal) >= 0)
+            {
+                Log("[DOSYA] [HATA] Klasör açılamadı: " + dosyaYol + " -> " + tum.Trim());
+                return -1;
+            }
             lvDosyalar.BeginUpdate();
             lvDosyalar.Items.Clear();
             var ust = new ListViewItem("..");
@@ -6523,7 +6537,10 @@ partial class MainForm
                     boy = par[4];
                     tarih = par[5] + " " + par[6];
                 }
-                if (ad == "." || ad == "..") continue;
+                // sembolik baglanti adindan " -> hedef" kismini ayikla
+                int okIdx = ad.IndexOf(" -> ");
+                if (okIdx >= 0) ad = ad.Substring(0, okIdx).Trim();
+                if (ad.Length == 0 || ad == "." || ad == "..") continue;
                 var it = new ListViewItem(ad);
                 it.SubItems.Add(dizin ? "klasör" : tur);
                 it.SubItems.Add(boy);
@@ -6539,11 +6556,35 @@ partial class MainForm
         finally { Cursor = Cursors.Default; }
     }
 
+    int DosyaListele()
+    {
+        if (lvDosyalar == null) return 0;
+        if (secilen == null)
+        {
+            lvDosyalar.BeginUpdate();
+            lvDosyalar.Items.Clear();
+            lvDosyalar.EndUpdate();
+            if (txtDosyaYol != null) txtDosyaYol.Text = "";
+            Log("[DOSYA] [UYARI] Cihaz seçilmedi; dosya listesi boş.");
+            return 0;
+        }
+        int adet = DosyaListeleTek();
+        if (adet == 0)
+        {
+            // Ilk erisimde FUSE/medya deposu henuz hazir degilse liste bos donebilir;
+            // kisa bir bekleme sonrasi bir kez daha dene.
+            System.Threading.Thread.Sleep(700);
+            adet = DosyaListeleTek();
+            if (adet > 0) Log("[DOSYA] İlk deneme boş döndü; tekrar denemede " + adet + " öğe göründü.");
+        }
+        return adet;
+    }
+
     // Dosya yoneticisini baslat: ilk dolu depolama yolunu sec
     void DosyaBaslat()
     {
         if (secilen == null) { DosyaListele(); return; }
-        foreach (var aday in new string[] { "/sdcard", "/storage/emulated/0", "/data/media/0", "/external_sd" })
+        foreach (var aday in new string[] { "/sdcard", "/storage/emulated/0", "/storage/self/primary", "/data/media/0", "/external_sd" })
         {
             dosyaYol = aday;
             int adet = DosyaListele();
@@ -6574,7 +6615,17 @@ partial class MainForm
         var it = lvDosyalar.SelectedItems[0];
         string yol = it.Tag as string;
         if (yol == null) return;
-        if (it.SubItems[1].Text == "klasör" || it.Text == "..") { dosyaYol = yol; DosyaListele(); }
+        if (it.SubItems[1].Text == "klasör" || it.Text == "..")
+        {
+            string eskiYol = dosyaYol;
+            dosyaYol = yol;
+            int adet = DosyaListele();
+            if (adet < 0)
+            {
+                dosyaYol = eskiYol;  // basarisiz gezinme: yol bilgisini geri al
+                Toast("Klasör açılamadı - LOG'a bakın.", Tema.Hata);
+            }
+        }
         else Toast("Dosya: " + yol, Tema.Vurgu);
     }
 

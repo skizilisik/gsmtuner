@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 
 partial class MainForm
@@ -149,22 +150,144 @@ partial class MainForm
         ModulleriYukle();
     }
 
+    // /data/adb yalniz root tarafindan okunabilir; adb pull shell kullanıcısı olarak
+    // çalıştığı için doğrudan çekemez (Permission denied -> boş klasör açılıyordu).
+    // Önce su ile /data/local/tmp altına okunabilir bir kopya oluşturulur, pull
+    // oradan yapılır, ardından geçici kopya cihazdan silinir. [TAMAM] yalnız
+    // cihazdaki modül listesi PC'ye düşen klasörlerle doğrulanınca yazılır.
     string ModulYedekle(string etiket)
     {
-        string hedef = Path.Combine(KOK, "backup", "moduller_" + etiket + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+        string hedef;
+        return ModulYedekleInternal(etiket, out hedef) ? hedef : "";
+    }
+
+    bool ModulYedekleInternal(string etiket, out string hedef)
+    {
+        hedef = "";
+        string seri = secilen.Serial;
+        string zaman = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+
+        // 1) cihazdaki modül klasörleri (root ile)
+        var cihazListe = RunAdbSure(30000, "-s", seri, "shell", SuKomut("ls -d /data/adb/modules/*/ 2>/dev/null"))
+            .Select(x => (x ?? "").Trim())
+            .Where(x => x.StartsWith("/data/adb/modules/") && x.EndsWith("/"))
+            .Select(x => x.TrimEnd('/').Substring("/data/adb/modules/".Length))
+            .Where(x => x.Length > 0)
+            .ToList();
+        if (cihazListe.Count == 0)
+        {
+            Log("[MODUL] [HATA] Yedek alınamadı: /data/adb/modules okunamadı (root yok veya modül yüklü değil).");
+            return false;
+        }
+        Log("[MODUL] Cihazda " + cihazListe.Count + " modül klasörü: " + string.Join(", ", cihazListe.ToArray()));
+
+        // 2) su ile okunabilir geçici kopya oluştur (adb pull shell olarak okur)
+        string gecici = "/data/local/tmp/gsm_modul_yedek_" + zaman;
+        RunAdbSure(30000, "-s", seri, "shell", SuKomut("rm -rf " + gecici + " 2>/dev/null"));
+        string kopyaKomut = "mkdir -p " + gecici + " && cp -a /data/adb/modules " + gecici + "/modules";
+        string cp = string.Join("\n", RunAdbSure(180000, "-s", seri, "shell", SuKomut(kopyaKomut))).Trim();
+        RunAdbSure(120000, "-s", seri, "shell", SuKomut("chmod -R 777 " + gecici));
+
+        // geçici kopya gerçekten oluştu mu? (chmod sonrası shell okuyabilmeli)
+        string kontrol = string.Join("\n", RunAdbSure(20000, "-s", seri, "shell", "ls " + gecici + "/modules")).Trim();
+        bool kopyaVar = cihazListe.All(delegate(string m) { return kontrol.IndexOf(m, StringComparison.Ordinal) >= 0; });
+        if (!kopyaVar)
+        {
+            Log("[MODUL] [HATA] Root kopyası doğrulanamadı (cp/chmod başarısız olabilir)" +
+                (cp.Length > 0 ? ": " + cp : " (çıktı yok)"));
+            ModulGeciciTemizle(seri, gecici);
+            return false;
+        }
+
+        // 3) pull
+        hedef = Path.Combine(KOK, "backup", "moduller_" + etiket + "_" + zaman);
         Directory.CreateDirectory(hedef);
         Cursor = Cursors.WaitCursor;
-        try { RunAdb("-s", secilen.Serial, "pull", "/data/adb/modules", hedef); }
+        string pullMetin = "";
+        try { pullMetin = string.Join("\n", RunAdbSure(600000, "-s", seri, "pull", gecici + "/modules", hedef)); }
         finally { Cursor = Cursors.Default; }
-        Log("Modüller yedeklendi: " + hedef);
-        return hedef;
+        string modulesYerel = Path.Combine(hedef, "modules");
+        if (!Directory.Exists(modulesYerel))
+        {
+            // Bazı adb sürümleri hedef önceden varken "modules" alt klasörü yerine
+            // içeriği doğrudan hedefe koyabilir; modül klasörleri hedefte mi bak.
+            string hedefKopya = hedef;  // out parametresi anonim metodda yakalanamaz (C# 5)
+            bool hepsiHedefte = cihazListe.TrueForAll(delegate(string m) { return Directory.Exists(Path.Combine(hedefKopya, m)); });
+            if (hepsiHedefte) modulesYerel = hedef;
+        }
+        bool bozuk = pullMetin.IndexOf("Permission denied", StringComparison.Ordinal) >= 0
+                  || pullMetin.IndexOf("failed to stat", StringComparison.Ordinal) >= 0
+                  || pullMetin.IndexOf("adb: error", StringComparison.Ordinal) >= 0
+                  || pullMetin.IndexOf("No such file", StringComparison.Ordinal) >= 0
+                  || pullMetin.IndexOf("0 files pulled", StringComparison.Ordinal) >= 0;
+        if (bozuk || !Directory.Exists(modulesYerel))
+        {
+            Log("[MODUL] [HATA] adb pull başarısız: " + (pullMetin.Trim().Length > 0 ? pullMetin.Trim() : "(çıktı yok)"));
+            ModulGeciciTemizle(seri, gecici);
+            hedef = "";
+            return false;
+        }
+
+        // 4) doğrulama: cihazdaki her modül klasörü PC'de dolu olarak var mı?
+        var yerel = new List<string>();
+        try { foreach (var d in Directory.GetDirectories(modulesYerel)) yerel.Add(Path.GetFileName(d)); }
+        catch { }
+        var eksikler = cihazListe.Where(delegate(string m) { return !yerel.Contains(m, StringComparer.OrdinalIgnoreCase); }).ToList();
+        int dosyaSayisi = 0;
+        try { dosyaSayisi = Directory.GetFiles(modulesYerel, "*", SearchOption.AllDirectories).Length; }
+        catch { }
+        ModulGeciciTemizle(seri, gecici);
+        if (eksikler.Count > 0 || dosyaSayisi == 0)
+        {
+            Log("[MODUL] [HATA] Yedek doğrulaması başarısız: eksik modül " + eksikler.Count + "/" + cihazListe.Count
+                + (eksikler.Count > 0 ? " (" + string.Join(", ", eksikler.ToArray()) + ")" : "")
+                + " · çekilen toplam dosya: " + dosyaSayisi);
+            hedef = "";
+            return false;
+        }
+
+        // 5) manifest
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("# GSMTuner modül yedeği");
+            sb.AppendLine("# cihaz: " + seri);
+            sb.AppendLine("# etiket: " + etiket);
+            sb.AppendLine("# tarih: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("# toplam dosya: " + dosyaSayisi);
+            foreach (string m in cihazListe) sb.AppendLine("modul\t" + m);
+            File.WriteAllText(Path.Combine(hedef, "manifest.txt"), sb.ToString(), new UTF8Encoding(false));
+        }
+        catch { }
+
+        Log("[MODUL] [TAMAM] Modüller yedeklendi ve doğrulandı: " + cihazListe.Count + " modül · " + dosyaSayisi + " dosya · " + hedef);
+        return true;
+    }
+
+    void ModulGeciciTemizle(string seri, string gecici)
+    {
+        try
+        {
+            string r = string.Join("", RunAdbSure(60000, "-s", seri, "shell", SuKomut("rm -rf " + gecici))).Trim();
+            if (r.Length > 0)
+                Log("[MODUL] [UYARI] Geçici kopya cihazdan silinemedi: " + gecici + " (" + r + ")");
+            else
+                Log("[MODUL] Geçici kopya cihazdan silindi: " + gecici);
+        }
+        catch (Exception ex) { Log("[MODUL] [UYARI] Geçici kopya silinemedi: " + ex.Message); }
     }
 
     void ModulYedekAc()
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (!RootVar()) { Toast("Root gerekir.", Tema.Hata); return; }
-        string hedef = ModulYedekle("yedek");
+        string hedef;
+        bool ok = ModulYedekleInternal("yedek", out hedef);
+        if (!ok)
+        {
+            Toast("Modüller yedeklenemedi - LOG'a bakın.", Tema.Hata);
+            return;
+        }
         Toast("Modüller PC'ye yedeklendi.", Tema.Basari);
         try { Process.Start("explorer.exe", hedef); } catch { }
     }

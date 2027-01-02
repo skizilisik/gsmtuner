@@ -4,7 +4,7 @@
 // Taban surumu burada degistir; yapi numarasi (YapiNo) her derlemede build.ps1 tarafindan artirilir.
 static class Surum
 {
-    public const string Ana = "1.2";
+    public const string Ana = "1.2.1";
 
     public static string Tam { get { return Ana + "." + YapiNo.Deger; } }
 
