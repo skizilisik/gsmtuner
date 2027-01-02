@@ -5,8 +5,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 partial class MainForm
@@ -28,13 +30,19 @@ partial class MainForm
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         kart.Controls.Add(new Label { Text = "Modüller (Magisk / KernelSU / APatch)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
         kart.Controls.Add(new Label { Text = "/data/adb/modules · root gerekir · değişiklikler yeniden başlatınca etkili olur", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 36), Tag = "alt" });
-        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 250, Padding = new Padding(0, 10, 8, 0) };
+        var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 470, Padding = new Padding(0, 10, 8, 0) };
         var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
         bYenile.Click += delegate { ModulleriYukle(); };
         var bAc = new IkincilButon { Text = "PC'ye yedekle", Width = 110, Height = 28 };
         bAc.Click += delegate { ModulYedekAc(); };
+        var bZip = new IkincilButon { Text = "ZIP'e yedekle", Width = 104, Height = 28 };
+        bZip.Click += delegate { ModulZipYedekle(); };
+        var bZipAc = new IkincilButon { Text = "ZIP'ten geri yükle...", Width = 136, Height = 28 };
+        bZipAc.Click += delegate { ModulZipYukle(); };
         sag.Controls.Add(bYenile);
         sag.Controls.Add(bAc);
+        sag.Controls.Add(bZip);
+        sag.Controls.Add(bZipAc);
         kart.Controls.Add(sag);
         yer.Controls.Add(kart, 0, 0);
 
@@ -290,6 +298,232 @@ partial class MainForm
         }
         Toast("Modüller PC'ye yedeklendi.", Tema.Basari);
         try { Process.Start("explorer.exe", hedef); } catch { }
+    }
+
+    // =====================================================================
+    //  MODUL ZIP YEDEKLEME / GERI YUKLEME
+    //  Kurulmus modul klasorleri orijinal kurulum zip'inin META-INF kurucu
+    //  scriptini icermedigi icin bu zip Magisk/KSU uygulamasindan kurulmaz;
+    //  GSMTuner "ZIP'ten geri yukle" ile baska bir rooted telefona kurulur.
+    // =====================================================================
+
+    // .NET Framework ZipFile.CreateFromDirectory girdileri ters egik cizgiyle
+    // yazar; Android unzip bunlari duz dosya adi olarak cikarir (klasor yapisi
+    // kaybolur). Bu yuzden zip elle, ileri egik cizgili girdi adlariyla kurulur.
+    void ModulZipYaz(string kaynakKlasor, string zipYol)
+    {
+        using (var fs = new FileStream(zipYol, FileMode.Create, FileAccess.Write))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            foreach (string dosya in Directory.GetFiles(kaynakKlasor, "*", SearchOption.AllDirectories))
+            {
+                string rel = dosya.Substring(kaynakKlasor.Length).TrimStart('\\', '/').Replace('\\', '/');
+                if (rel.Length == 0) continue;
+                var entry = zip.CreateEntry(rel, CompressionLevel.Optimal);
+                using (var es = entry.Open())
+                using (var ks = File.OpenRead(dosya))
+                    ks.CopyTo(es);
+            }
+        }
+    }
+
+    void ModulZipYedekle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (!RootVar()) { Toast("Root gerekir.", Tema.Hata); return; }
+        string hazirlik;
+        if (!ModulYedekleInternal("zip", out hazirlik)) { Toast("Modüller yedeklenemedi - LOG'a bakın.", Tema.Hata); return; }
+        string modulesKlasor = Directory.Exists(Path.Combine(hazirlik, "modules")) ? Path.Combine(hazirlik, "modules") : hazirlik;
+        try
+        {
+            // manifest zip kokune gelsin
+            string manifestKaynak = Path.Combine(hazirlik, "manifest.txt");
+            if (File.Exists(manifestKaynak) && !File.Exists(Path.Combine(modulesKlasor, "manifest.txt")))
+                File.Copy(manifestKaynak, Path.Combine(modulesKlasor, "manifest.txt"));
+
+            string zipKlasor = Path.Combine(KOK, "backup", "moduller_zip");
+            Directory.CreateDirectory(zipKlasor);
+            string zipYol = Path.Combine(zipKlasor, "moduller_" + Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".zip");
+            if (File.Exists(zipYol)) File.Delete(zipYol);
+            Cursor = Cursors.WaitCursor;
+            ModulZipYaz(modulesKlasor, zipYol);
+            Cursor = Cursors.Default;
+
+            // dogrulama: zip icindeki <id>/module.prop sayisi klasor sayisiyla odesin
+            var zipIdler = new List<string>();
+            bool manifestVar = false;
+            using (var z = ZipFile.OpenRead(zipYol))
+            {
+                foreach (var e in z.Entries)
+                {
+                    string p = e.FullName.Replace('\\', '/');
+                    if (p == "manifest.txt") { manifestVar = true; continue; }
+                    int i = p.IndexOf('/');
+                    if (i <= 0) continue;
+                    if (p.Substring(i + 1) == "module.prop" && !zipIdler.Contains(p.Substring(0, i)))
+                        zipIdler.Add(p.Substring(0, i));
+                }
+            }
+            int propSayisi = 0;
+            foreach (string d in Directory.GetDirectories(modulesKlasor))
+                if (File.Exists(Path.Combine(d, "module.prop"))) propSayisi++;
+            if (!manifestVar) Log("[MODUL] [UYARI] ZIP içinde manifest.txt bulunamadı.");
+            if (zipIdler.Count < propSayisi)
+            {
+                Log("[MODUL] [HATA] ZIP doğrulaması başarısız: " + zipIdler.Count + "/" + propSayisi + " modül");
+                Toast("ZIP doğrulaması başarısız - LOG'a bakın.", Tema.Hata);
+                return;
+            }
+            // hazirlik klasorunu sil; kalan yalniz zip
+            try { Directory.Delete(hazirlik, true); } catch { }
+            Log("[MODUL] [TAMAM] Modüller ZIP'e alındı ve doğrulandı: " + zipIdler.Count + " modül · " + new FileInfo(zipYol).Length + " bayt · " + zipYol);
+            Toast("Modül ZIP'i hazır: " + Path.GetFileName(zipYol), Tema.Basari);
+            try { Process.Start("explorer.exe", "/select,\"" + zipYol + "\""); } catch { }
+        }
+        catch (Exception ex)
+        {
+            Cursor = Cursors.Default;
+            Log("[MODUL] [HATA] ZIP oluşturulamadı: " + ex.Message);
+            Toast("ZIP oluşturulamadı - LOG'a bakın.", Tema.Hata);
+        }
+    }
+
+    void ModulZipYukle()
+    {
+        if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
+        if (!RootVar()) { Toast("Modül geri yüklemek için root gerekir.", Tema.Hata); return; }
+        var ofd = new OpenFileDialog { Filter = "Modül yedeği ZIP|*.zip|Tüm dosyalar|*.*", Title = "Geri yüklenecek modül ZIP'i (GSMTuner yedeği)" };
+        if (ofd.ShowDialog(this) != DialogResult.OK) return;
+        var idler = new List<string>();
+        string manifestSeri = "";
+        try
+        {
+            using (var z = ZipFile.OpenRead(ofd.FileName))
+            {
+                foreach (var e in z.Entries)
+                {
+                    string p = e.FullName;
+                    if (p.IndexOf('\\') >= 0)
+                    {
+                        // Windows bicimli girdiler cihazda klasor yapisi bozup duz dosya adlari uretir
+                        Log("[MODUL] [HATA] ZIP girdileri Windows biçiminde (ters eğik çizgi); bu ZIP cihazda doğru açılamaz: " + p);
+                        Toast("ZIP Windows biçimli - geri yüklenemez.", Tema.Hata);
+                        return;
+                    }
+                    p = p.Replace('\\', '/');
+                    int i = p.IndexOf('/');
+                    if (i <= 0) continue;
+                    string id = p.Substring(0, i);
+                    if (p.Substring(i + 1) == "module.prop" && !idler.Contains(id)) idler.Add(id);
+                }
+                var me = z.Entries.FirstOrDefault(x => x.FullName == "manifest.txt");
+                if (me != null)
+                {
+                    using (var r = new StreamReader(me.Open(), Encoding.UTF8))
+                    {
+                        string satir;
+                        while ((satir = r.ReadLine()) != null)
+                        {
+                            if (satir.StartsWith("# cihaz:")) { manifestSeri = satir.Substring(9).Trim(); break; }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { Toast("ZIP okunamadı: " + ex.Message, Tema.Hata); return; }
+        if (idler.Count == 0)
+        {
+            Log("[MODUL] [HATA] ZIP doğrulanamadı (kökte <modül>/module.prop yok): " + ofd.FileName);
+            Toast("Bu ZIP bir GSMTuner modül yedeği değil.", Tema.Hata);
+            return;
+        }
+        string farkliCihaz = manifestSeri.Length > 0 && manifestSeri != secilen.Serial
+            ? "\n\nUYARI: Yedek farklı bir cihazdan (" + manifestSeri + ") geliyor; bazı modüller cihaza/ROM'a özgü olabilir."
+            : "";
+        if (MessageBox.Show("Modüller /data/adb/modules altına geri yüklenecek:\n\n" + string.Join(", ", idler.ToArray())
+            + farkliCihaz
+            + "\n\nAynı adlı mevcut modüllerin ÜZERİNE yazılacak; yeniden başlatınca etkili olur.\n\nDevam edilsin mi?",
+            "Modül yedeğini geri yükle", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            Log("[MODUL] [IPTAL] ZIP geri yükleme kullanıcı tarafından iptal edildi: " + Path.GetFileName(ofd.FileName));
+            return;
+        }
+        ModulZipKur(ofd.FileName, idler);
+    }
+
+    void ModulZipKur(string zip, List<string> idler)
+    {
+        string seri = secilen.Serial;
+        string uzak = "/data/local/tmp/gsm_modul_geri_" + DateTime.Now.ToString("HHmmss") + ".zip";
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var push = RunAdbSure(300000, "-s", seri, "push", zip, uzak);
+            string pushMetin = string.Join("\n", push);
+            if (pushMetin.IndexOf("file pushed", StringComparison.Ordinal) < 0
+                || pushMetin.IndexOf("error", StringComparison.Ordinal) >= 0)
+            {
+                Log("[MODUL] [HATA] ZIP telefona gönderilemedi: " + pushMetin.Trim());
+                Toast("ZIP telefona gönderilemedi - LOG'a bakın.", Tema.Hata);
+                return;
+            }
+            string unzipYolu = string.Join("\n", RunAdbSure(10000, "-s", seri, "shell", SuKomut("which unzip"))).Trim();
+            bool unzipYok = unzipYolu.Length == 0 || unzipYolu.IndexOf("not found", StringComparison.Ordinal) >= 0;
+            if (!unzipYok)
+            {
+                string c = string.Join("\n", RunAdbSure(300000, "-s", seri, "shell",
+                    SuKomut("unzip -o " + uzak + " -d /data/adb/modules"))).Trim();
+                if (c.Length > 0 && (c.IndexOf("cannot", StringComparison.Ordinal) >= 0 || c.IndexOf("error", StringComparison.Ordinal) >= 0))
+                    Log("[MODUL] [UYARI] unzip çıktısında uyarı var: " + c);
+            }
+            else
+            {
+                // cihazda unzip yoksa: PC'de ac, klasor olarak push et, su ile kopyala
+                Log("[MODUL] Cihazda unzip yok; PC'de açılıp klasör olarak kopyalanacak.");
+                string geciciPc = Path.Combine(Path.GetTempPath(), "gsm_modul_geri_" + DateTime.Now.ToString("HHmmss"));
+                if (Directory.Exists(geciciPc)) try { Directory.Delete(geciciPc, true); } catch { }
+                ZipFile.ExtractToDirectory(zip, geciciPc);
+                string uzakKlasor = "/data/local/tmp/gsm_modul_geri_klasor";
+                RunAdbSure(30000, "-s", seri, "shell", SuKomut("rm -rf " + uzakKlasor + " 2>/dev/null"));
+                var p2 = RunAdbSure(600000, "-s", seri, "push", geciciPc, uzakKlasor);
+                string p2m = string.Join("\n", p2);
+                if (p2m.IndexOf("error", StringComparison.Ordinal) >= 0)
+                {
+                    Log("[MODUL] [HATA] Klasör telefona gönderilemedi: " + p2m.Trim());
+                    Toast("Klasör gönderilemedi - LOG'a bakın.", Tema.Hata);
+                    try { Directory.Delete(geciciPc, true); } catch { }
+                    return;
+                }
+                RunAdbSure(300000, "-s", seri, "shell", SuKomut("cp -a " + uzakKlasor + "/* /data/adb/modules/"));
+                RunAdbSure(60000, "-s", seri, "shell", SuKomut("rm -rf " + uzakKlasor));
+                try { Directory.Delete(geciciPc, true); } catch { }
+            }
+            // temizlik + izinler: zip manifest'i, 'remove' bayragi, mod/label
+            RunAdbSure(20000, "-s", seri, "shell", SuKomut("rm -f /data/adb/modules/manifest.txt 2>/dev/null"));
+            foreach (string id in idler)
+            {
+                RunAdbSure(20000, "-s", seri, "shell", SuKomut("rm -f /data/adb/modules/" + id + "/remove 2>/dev/null"));
+                RunAdbSure(120000, "-s", seri, "shell", SuKomut("chmod -R 755 /data/adb/modules/" + id));
+                RunAdbSure(30000, "-s", seri, "shell", SuKomut("restorecon -R /data/adb/modules/" + id + " 2>/dev/null"));
+            }
+            RunAdbSure(30000, "-s", seri, "shell", SuKomut("rm -f " + uzak));
+            // dogrulama: cihaz listesinde her id var mi?
+            var liste = RunAdbSure(30000, "-s", seri, "shell", SuKomut("ls -d /data/adb/modules/*/ 2>/dev/null"))
+                .Select(x => (x ?? "").Trim()).Where(x => x.StartsWith("/data/adb/modules/"))
+                .Select(x => x.TrimEnd('/').Substring("/data/adb/modules/".Length)).ToList();
+            var eksik = idler.Where(x => !liste.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (eksik.Count > 0)
+            {
+                Log("[MODUL] [HATA] Geri yükleme doğrulaması başarısız; eksik: " + string.Join(", ", eksik.ToArray()));
+                Toast("Bazı modüller geri yüklenemedi - LOG'a bakın.", Tema.Hata);
+                return;
+            }
+            Log("[MODUL] [TAMAM] " + idler.Count + " modül geri yüklendi ve doğrulandı: " + string.Join(", ", idler.ToArray()));
+            Log("[MODUL] [UYARI] Modüllerin devreye girmesi için cihazı yeniden başlatın.");
+            Toast("Modüller geri yüklendi - cihazı yeniden başlatın.", Tema.Basari);
+            ModulleriYukle();
+        }
+        finally { Cursor = Cursors.Default; }
     }
 
     // Modül zip'i kur (magisk/ksud/apd); once mevcut modüller yedeklenir
