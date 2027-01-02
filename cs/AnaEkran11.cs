@@ -306,30 +306,42 @@ partial class MainForm
             e.SuppressKeyPress = true;
         };
         solY.Controls.Add(menu, 0, 2);
+        // Kategorili menu: 25 ekran duz liste yerine is gruplarina ayrildi.
+        MenuBaslik(menu, "GENEL");
         MenuEkle(menu, "cihazlar", "Cihazlar");
-        MenuEkle(menu, "paketler", "Paketler");
         MenuEkle(menu, "araclar", "Araçlar");
-        MenuEkle(menu, "twrp", "TWRP");
-        MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
-        MenuEkle(menu, "twrpkimlik", "Cihaz Kimliği Değiştir");
-        MenuEkle(menu, "twrpaddon", "Addon Zip (Dil/Locale)");
-        MenuEkle(menu, "wifi", "Wi-Fi Şifreleri");
-        MenuEkle(menu, "wifiadb", "Wi-Fi ADB");
+        MenuEkle(menu, "paketler", "Paketler");
+        MenuEkle(menu, "performans", "Performans");
+
+        MenuBaslik(menu, "UYGULAMA & APK");
         MenuEkle(menu, "uygulamalar", "Uygulamalar (APK)");
-        MenuEkle(menu, "apkduzenle", "APK Düzenle");
         MenuEkle(menu, "apkkutusu", "APK Kutusu");
+        MenuEkle(menu, "apkduzenle", "APK Düzenle");
+        MenuEkle(menu, "hesaplar", "Hesaplar");
+
+        MenuBaslik(menu, "BAĞLANTI & DOSYA");
+        MenuEkle(menu, "wifiadb", "Wi-Fi ADB");
+        MenuEkle(menu, "wifi", "Wi-Fi Şifreleri");
+        MenuEkle(menu, "dosyalar", "Dosya Gezgini");
+        MenuEkle(menu, "terminal", "Terminal / Logcat");
+
+        MenuBaslik(menu, "FLASH & KURTARMA");
         MenuEkle(menu, "recovery", "Recovery Yükle");
         MenuEkle(menu, "odin", "Download Modu (Odin)");
         MenuEkle(menu, "bootloader", "Bootloader");
         MenuEkle(menu, "bolumler", "Bölümler");
-        MenuEkle(menu, "terminal", "Terminal / Logcat");
-        MenuEkle(menu, "dosyalar", "Dosya Gezgini");
+        MenuEkle(menu, "twrp", "TWRP");
+        MenuEkle(menu, "romadbfix", "ROM ADB No-Auth");
+        MenuEkle(menu, "twrpkimlik", "Cihaz Kimliği Değiştir");
+        MenuEkle(menu, "twrpaddon", "Addon Zip (Dil/Locale)");
+
+        MenuBaslik(menu, "ROOT & BAKIM");
+        MenuEkle(menu, "moduller", "Modüller");
         MenuEkle(menu, "rootaraclari", "Root Araçları");
         MenuEkle(menu, "yedekler", "Yedek Yönetimi");
         MenuEkle(menu, "islemler", "İşlem Geçmişi");
-        MenuEkle(menu, "moduller", "Modüller");
-        MenuEkle(menu, "performans", "Performans");
-        MenuEkle(menu, "hesaplar", "Hesaplar");
+
+        MenuBaslik(menu, "DİĞER");
         MenuEkle(menu, "ayarlar", "Ayarlar");
 
         btnTema = new IkincilButon { Text = Tema.Koyu ? "Açık tema" : "Koyu tema", Dock = DockStyle.Fill, Margin = new Padding(2, 10, 2, 0) };
@@ -511,15 +523,97 @@ partial class MainForm
 
     void MenuEkle(FlowLayoutPanel menu, string anahtar, string metin)
     {
-        var b = new MenuButon { Text = "   " + Tema.Baslik(Dil.Cevir(metin)), Tag = anahtar, Width = 190, Margin = new Padding(0, 2, 0, 2) };
+        var b = new MenuButon { Text = "      " + Tema.Baslik(Dil.Cevir(metin)), Tag = anahtar, Width = 190, Margin = new Padding(0, 2, 0, 2) };
         b.Click += delegate
         {
             if (anahtar == "uygulamalar") { UygulamalarGom(); return; }
             if (anahtar == "hesaplar") { HesaplarGom(); return; }
             EkranSec(anahtar);
         };
+        string glyph = MenuGlyph(anahtar);
+        if (glyph.Length > 0)
+        {
+            b.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                var mb = s as MenuButon;
+                if (mb == null) return;
+                Color rc = mb.Aktif ? Tema.Vurgu : Tema.AltMetin;
+                TextRenderer.DrawText(pe.Graphics, glyph, Tema.FontIkon,
+                    new Rectangle(10, 0, 24, mb.Height), rc,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            };
+        }
         menu.Controls.Add(b);
         menuButonlari.Add(b);
+    }
+
+    // Sol menu ikonlari (Segoe MDL2 Assets; hepsi Windows 10/11 ile gelir)
+    string MenuGlyph(string anahtar)
+    {
+        switch (anahtar)
+        {
+            case "cihazlar": return Tema.IkonTelefon;
+            case "araclar": return Tema.IkonArac;
+            case "paketler": return Tema.IkonPaket;
+            case "performans": return Tema.IkonHiz;
+            case "uygulamalar": return Tema.IkonUygulama;
+            case "apkkutusu": return Tema.IkonDosya;
+            case "apkduzenle": return Tema.IkonDuzenle;
+            case "hesaplar": return Tema.IkonHesap;
+            case "wifiadb": return Tema.IkonWifi;
+            case "wifi": return Tema.IkonKilit;
+            case "dosyalar": return Tema.IkonKlasor;
+            case "terminal": return Tema.IkonLog;
+            case "recovery": return Tema.IkonYenile;
+            case "odin": return Tema.IkonIndir;
+            case "bootloader": return Tema.IkonGuc;
+            case "bolumler": return Tema.IkonKlasor;
+            case "twrp": return Tema.IkonCihaz;
+            case "romadbfix": return Tema.IkonTamam;
+            case "twrpkimlik": return Tema.IkonHesap;
+            case "twrpaddon": return Tema.IkonDil;
+            case "moduller": return Tema.IkonPaket;
+            case "rootaraclari": return Tema.IkonArac;
+            case "yedekler": return Tema.IkonKaydet;
+            case "islemler": return Tema.IkonGecmis;
+            case "ayarlar": return Tema.IkonAyar;
+            default: return "";
+        }
+    }
+
+    // Kategori basligi (tiklanamaz, menu butonlarindan kucuk ve soluk)
+    void MenuBaslik(FlowLayoutPanel menu, string metin)
+    {
+        var l = new Label
+        {
+            Text = Dil.Cevir(metin),
+            Width = 196,
+            Height = 20,
+            Margin = new Padding(2, 9, 0, 1),
+            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+            ForeColor = Tema.AltMetin,
+            BackColor = Color.Transparent,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        menu.Controls.Add(l);
+    }
+
+    // Cozunurluk/DPI ne olursa olsun icerigin kesilmemesi icin kok tablolara
+    // tasirma (scroll) destegi verir; icerik sigiyorsa cubuk cikmaz.
+    void EkrarlariKaydirmaGuvenligi()
+    {
+        foreach (var ep in ekranlar.Values)
+        {
+            try
+            {
+                foreach (Control c in ep.Controls)
+                {
+                    var t = c as TableLayoutPanel;
+                    if (t != null && !t.AutoScroll) t.AutoScroll = true;
+                }
+            }
+            catch { }
+        }
     }
 
     void EkranSec(string ad)
@@ -1488,11 +1582,16 @@ partial class MainForm
 
         var dilKart = new KartPanel { Width = 620, Height = 118, Margin = new Padding(0, 0, 0, 10), BackColor = Tema.Yuzey };
         dilKart.Controls.Add(new Label { Text = "Dil / Language", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 12) });
-        var rbTr = new RadioButton { Text = "Türkçe", Left = 18, Top = 44, AutoSize = true, Checked = Dil.Secili == "tr" };
-        var rbEn = new RadioButton { Text = "English", Left = 110, Top = 44, AutoSize = true, Checked = Dil.Secili == "en" };
+        string dilKayit = null;
+        bool dilAuto = !Tema.Ayarlar.TryGetValue("dil", out dilKayit) || string.IsNullOrEmpty(dilKayit) || dilKayit == "auto";
+        var rbAuto = new RadioButton { Text = "Otomatik (Sistem)", Left = 18, Top = 44, AutoSize = true, Checked = dilAuto };
+        var rbTr = new RadioButton { Text = "Türkçe", Left = 168, Top = 44, AutoSize = true, Checked = !dilAuto && Dil.Secili == "tr" };
+        var rbEn = new RadioButton { Text = "English", Left = 246, Top = 44, AutoSize = true, Checked = !dilAuto && Dil.Secili == "en" };
+        dilKart.Controls.Add(rbAuto);
         dilKart.Controls.Add(rbTr);
         dilKart.Controls.Add(rbEn);
-        dilKart.Controls.Add(new Label { Text = "Değişiklik yeniden başlatınca uygulanır.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(18, 76), Tag = "alt" });
+        dilKart.Controls.Add(new Label { Text = "Değişiklik yeniden başlatınca uygulanır. / Restart required.", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(18, 76), Tag = "alt" });
+        rbAuto.CheckedChanged += delegate { if (rbAuto.Checked) DilDegistir("auto"); };
         rbTr.CheckedChanged += delegate { if (rbTr.Checked) DilDegistir("tr"); };
         rbEn.CheckedChanged += delegate { if (rbEn.Checked) DilDegistir("en"); };
         akis.Controls.Add(dilKart);
@@ -1532,7 +1631,11 @@ partial class MainForm
     void DilDegistir(string dil)
     {
         Dil.Ayarla(dil, KOK);
-        Toast(dil == "en" ? "Language saved - restart to apply." : "Dil kaydedildi - yeniden başlatınca uygulanır.", Tema.Vurgu);
+        string msg;
+        if (dil == "en") msg = "Language saved - restart to apply.";
+        else if (dil == "auto") msg = "Language follows Windows / Dil sistem diline ayarlandı - restart.";
+        else msg = "Dil kaydedildi - yeniden başlatınca uygulanır.";
+        Toast(msg, Tema.Vurgu);
     }
 
     void TemaDegistir(bool koyu)
@@ -1809,7 +1912,7 @@ partial class MainForm
         {
             Dock = DockStyle.Fill,
             BackColor = Color.Transparent,
-            Text = "Aşağıdaki " + plan.Count + " paket değişecek. Uygula öncesi otomatik yedek alınacak.\nYedek: yedek\\<Marka>\\<SN>_<Model>\\paket_degisikligi_<zaman>.txt"
+            Text = "Aşağıdaki " + plan.Count + " paket değişecek. Uygula öncesi otomatik yedek alınacak.\nBackup: backup\\<Brand>\\<SN>_<Model>\\package_change_<time>.txt"
         };
         yer.Controls.Add(ust, 0, 0);
 
@@ -6105,9 +6208,9 @@ partial class MainForm
         {
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             Directory.CreateDirectory(klasor);
-            RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=/dev/block/by-name/" + bolum + " of=/sdcard/GSM_onceki.img"));
-            RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSM_onceki.img", Path.Combine(klasor, bolum + "_ONCEKI_" + ts + ".img"));
-            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_onceki.img");
+            RunAdb("-s", secilen.Serial, "shell", SuKomut("dd if=/dev/block/by-name/" + bolum + " of=/sdcard/GSM_previous.img"));
+            RunAdb("-s", secilen.Serial, "pull", "/sdcard/GSM_previous.img", Path.Combine(klasor, bolum + "_PREVIOUS_" + ts + ".img"));
+            RunAdb("-s", secilen.Serial, "shell", "rm -f /sdcard/GSM_previous.img");
             Log("Mevcut bölüm yedeklendi: " + bolum);
             bool yazildi = BolumYaz(bolum, ofd.FileName);
             RunAdb("-s", secilen.Serial, "shell", SuKomut("sync"));
@@ -7253,7 +7356,7 @@ partial class MainForm
         {
             string klasor = Path.Combine(KOK, "backup", "tweaks");
             Directory.CreateDirectory(klasor);
-            string dosya = Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_animasyon.txt");
+            string dosya = Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_animation.txt");
             File.WriteAllText(dosya,
                 "GSMTuner animasyon yedeği - " + DateTime.Now + Environment.NewLine +
                 mevcut + Environment.NewLine +
@@ -7832,7 +7935,7 @@ partial class MainForm
         {
             string klasor = Path.Combine(KOK, "backup", "tweaks");
             Directory.CreateDirectory(klasor);
-            File.WriteAllText(Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_hizli_temizlik.txt"),
+            File.WriteAllText(Path.Combine(klasor, DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_quick_clean.txt"),
                 "window=" + a1 + Environment.NewLine + "transition=" + a2 + Environment.NewLine + "animator=" + a3 + Environment.NewLine +
                 "dns_mode=" + dnsMod + Environment.NewLine + "dns_host=" + dnsHost, new UTF8Encoding(false));
         }

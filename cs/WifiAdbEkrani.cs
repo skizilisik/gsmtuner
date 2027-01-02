@@ -155,7 +155,7 @@ partial class MainForm
             Margin = new Padding(0, 2, 0, 0)
         }, 0, 1);
 
-        var solSatir1 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+        var solSatir1 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
         solSatir1.Controls.Add(new Label { Text = Dil.Cevir("Port:"), AutoSize = true, Font = Tema.FontKucuk, Margin = new Padding(0, 8, 6, 0), BackColor = Color.Transparent });
         cbWifiAdbPort = new ComboBox { Width = 76, DropDownStyle = ComboBoxStyle.DropDown, Font = Tema.FontGovde, Margin = new Padding(0, 3, 8, 0) };
         cbWifiAdbPort.Items.AddRange(new object[] { "5555", "8080", "5556" });
@@ -166,7 +166,7 @@ partial class MainForm
         solSatir1.Controls.Add(btnWifiAdbBaslat);
         solYer.Controls.Add(solSatir1, 0, 2);
 
-        var solSatir2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+        var solSatir2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
         solSatir2.Controls.Add(new Label { Text = Dil.Cevir("Adres:"), AutoSize = true, Font = Tema.FontKucuk, Margin = new Padding(0, 8, 6, 0), BackColor = Color.Transparent });
         txtWifiAdbAdres = new IpucuKutusu { Width = 150, Ipucu = Dil.Cevir("IP:port (örn. 192.168.1.27:5555)"), Margin = new Padding(0, 3, 4, 0) };
         solSatir2.Controls.Add(txtWifiAdbAdres);
@@ -220,21 +220,21 @@ partial class MainForm
             Margin = new Padding(0, 2, 0, 0)
         }, 0, 1);
 
-        var sagSatir1 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+        var sagSatir1 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
         sagSatir1.Controls.Add(new Label { Text = Dil.Cevir("Eşleştir:"), AutoSize = true, Font = Tema.FontKucuk, Margin = new Padding(0, 8, 4, 0), BackColor = Color.Transparent });
-        txtWifiAdbEslesme = new IpucuKutusu { Width = 128, Ipucu = Dil.Cevir("IP:eşleştirme portu"), Margin = new Padding(0, 3, 4, 0) };
+        txtWifiAdbEslesme = new IpucuKutusu { Width = 112, Ipucu = Dil.Cevir("IP:eşleştirme portu"), Margin = new Padding(0, 3, 4, 0) };
         sagSatir1.Controls.Add(txtWifiAdbEslesme);
-        btnWifiAdbEsBul = new IkincilButon { Text = Dil.Cevir("Bul"), Width = 42, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        btnWifiAdbEsBul = new IkincilButon { Text = Dil.Cevir("Bul"), Width = 38, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         btnWifiAdbEsBul.Click += delegate { WifiAdbEslesmeBulTikla(); };
         sagSatir1.Controls.Add(btnWifiAdbEsBul);
-        txtWifiAdbKod = new IpucuKutusu { Width = 52, Ipucu = Dil.Cevir("Kod"), MaxLength = 6, TextAlign = HorizontalAlignment.Center, Margin = new Padding(0, 3, 4, 0) };
+        txtWifiAdbKod = new IpucuKutusu { Width = 46, Ipucu = Dil.Cevir("Kod"), MaxLength = 6, TextAlign = HorizontalAlignment.Center, Margin = new Padding(0, 3, 4, 0) };
         sagSatir1.Controls.Add(txtWifiAdbKod);
-        btnWifiAdbEsles = new IkincilButon { Text = Dil.Cevir("Eşleştir"), Width = 76, Height = 28, Margin = new Padding(0, 2, 0, 0) };
+        btnWifiAdbEsles = new IkincilButon { Text = Dil.Cevir("Eşleştir"), Width = 70, Height = 28, Margin = new Padding(0, 2, 0, 0) };
         btnWifiAdbEsles.Click += delegate { WifiAdbEslesTikla(); };
         sagSatir1.Controls.Add(btnWifiAdbEsles);
         sagYer.Controls.Add(sagSatir1, 0, 2);
 
-        var sagSatir2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+        var sagSatir2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0) };
         sagSatir2.Controls.Add(new Label { Text = Dil.Cevir("Bağlantı:"), AutoSize = true, Font = Tema.FontKucuk, Margin = new Padding(0, 8, 4, 0), BackColor = Color.Transparent });
         txtWifiAdbHedef = new IpucuKutusu { Width = 145, Ipucu = Dil.Cevir("IP:bağlantı portu"), Margin = new Padding(0, 3, 4, 0) };
         sagSatir2.Controls.Add(txtWifiAdbHedef);

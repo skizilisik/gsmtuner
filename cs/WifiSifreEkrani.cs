@@ -599,7 +599,7 @@ partial class MainForm
             sfd.AddExtension = true;
             sfd.DefaultExt = "txt";
             sfd.OverwritePrompt = true;
-            sfd.FileName = "wifi_sifreleri_" + seri + "_" + ts + ".txt";
+            sfd.FileName = "wifi_passwords_" + seri + "_" + ts + ".txt";
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
             string yol = sfd.FileName;
             string uzanti = (Path.GetExtension(yol) ?? "").ToLowerInvariant();

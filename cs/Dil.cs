@@ -257,10 +257,12 @@ static class Dil
     public static void Yukle()
     {
         string d;
-        if (Tema.Ayarlar.TryGetValue("dil", out d) && d.Length > 0)
+        bool kayitli = Tema.Ayarlar.TryGetValue("dil", out d) && d.Length > 0 && d != "auto";
+        if (kayitli)
             Secili = d.ToLowerInvariant().StartsWith("en") ? "en" : "tr";
         else
-            Secili = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "tr";
+            // First run / auto: Turkish Windows -> Turkish; every other UI language -> English.
+            Secili = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" ? "tr" : "en";
     }
 
     public static string Cevir(string tr)
@@ -275,8 +277,16 @@ static class Dil
 
     public static void Ayarla(string dil, string kok)
     {
-        Secili = dil == "en" ? "en" : "tr";
-        Tema.Ayarlar["dil"] = Secili;
+        if (dil == "auto")
+        {
+            Secili = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" ? "tr" : "en";
+            Tema.Ayarlar["dil"] = "auto";
+        }
+        else
+        {
+            Secili = dil == "en" ? "en" : "tr";
+            Tema.Ayarlar["dil"] = Secili;
+        }
         Tema.AyarlariKaydet(kok);
     }
 }

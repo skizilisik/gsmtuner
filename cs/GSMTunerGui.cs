@@ -363,7 +363,7 @@ class HesapForm : Form
         if (sn.Length == 0) sn = SERIAL;
         string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(dir);
-        string dosya = Path.Combine(dir, "hesaplar_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".json");
+        string dosya = Path.Combine(dir, "accounts_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".json");
         var kok = new Dictionary<string, object>();
         kok["cihaz"] = model;
         kok["seri"] = sn;
@@ -1220,10 +1220,31 @@ partial class MainForm : Form
         Width = 1150; Height = 720;
         MinimumSize = new Size(900, 550);
         Font = new Font("Segoe UI", 9f);
+        // Yuksek DPI'li servis ekranlarinda (125%/150%) sabit piksel kontrollerin
+        // fontla birlikte buyumesi icin DPI olceklemesi; 96 DPI'da oran 1'dir.
+        AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         GuiDb.Yukle(KOK);
         SimgeAta();
         KurArayuz();
+        EkrarlariKaydirmaGuvenligi();
+        // Olcekleme veya kayitli pencere boyutu ekrana tasmamasi icin acilista sinirla.
+        Load += delegate
+        {
+            try
+            {
+                var wa = Screen.FromControl(this).WorkingArea;
+                int w = Math.Min(Width, wa.Width);
+                int h = Math.Min(Height, wa.Height);
+                if (w != Width || h != Height)
+                {
+                    StartPosition = FormStartPosition.Manual;
+                    Size = new Size(w, h);
+                    Location = new Point(wa.Left + Math.Max(0, (wa.Width - w) / 2), wa.Top + Math.Max(0, (wa.Height - h) / 2));
+                }
+            }
+            catch { }
+        };
         // pencere boyutu/konumu kalici
         string pEnc;
         if (Tema.Ayarlar.TryGetValue("pencere", out pEnc))
@@ -1290,6 +1311,14 @@ partial class MainForm : Form
             new string[] { "islem_gecmisi.json", "operation_history.json" },
             new string[] { "gui_ayarlar.txt", "gui_settings.txt" }
         };
+        // Backup alt klasoru gocu (cihaz kimlik yedekleri)
+        try
+        {
+            string eskiKimlik = Path.Combine(KOK, "backup", "cihaz_kimlik");
+            string yeniKimlik = Path.Combine(KOK, "backup", "device_identity");
+            if (Directory.Exists(eskiKimlik) && !Directory.Exists(yeniKimlik)) Directory.Move(eskiKimlik, yeniKimlik);
+        }
+        catch { }
         foreach (var c in dosyalar)
         {
             try
@@ -1565,6 +1594,15 @@ partial class MainForm : Form
         PaketleriDoldur11();
     }
 
+    // Islem gecmisi Tur anahtarlari Turkce kalabilir (eski kayitlarla uyum);
+    // yalniz PC'ye olusan yedek dosya adlari Ingilizce olsun diye eslenir.
+    string EtiketDosyaAdi(string etiket)
+    {
+        if (etiket == "paket_degisikligi") return "package_change";
+        if (etiket == "hizli_temizlik") return "quick_clean";
+        return etiket;
+    }
+
     void Yedekle(string etiket)
     {
         if (secilen == null) return;
@@ -1577,7 +1615,7 @@ partial class MainForm : Form
         string dir = Path.Combine(Path.Combine(Path.Combine(KOK, "backup"), marka), Regex.Replace(sn + "_" + model, "[^A-Za-z0-9_-]+", "_"));
         Directory.CreateDirectory(dir);
         string ts = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
-        string dosya = Path.Combine(dir, Regex.Replace(etiket, "[^A-Za-z0-9]+", "_") + "_" + ts + ".txt");
+        string dosya = Path.Combine(dir, Regex.Replace(EtiketDosyaAdi(etiket), "[^A-Za-z0-9]+", "_") + "_" + ts + ".txt");
         var sb = new StringBuilder();
         sb.AppendLine("GSMTuner yedek - " + etiket + " - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
         sb.AppendLine("Marka: " + marka);

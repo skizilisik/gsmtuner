@@ -16,17 +16,19 @@ static class Tema
 {
     public static bool Koyu = false;
 
-    public static Color Zemin { get { return Koyu ? Color.FromArgb(28, 28, 30) : Color.FromArgb(246, 247, 249); } }
-    public static Color Yuzey { get { return Koyu ? Color.FromArgb(43, 43, 43) : Color.White; } }
-    public static Color Yuzey2 { get { return Koyu ? Color.FromArgb(54, 54, 56) : Color.FromArgb(238, 240, 243); } }
-    public static Color Metin { get { return Koyu ? Color.FromArgb(236, 236, 236) : Color.FromArgb(32, 33, 36); } }
-    public static Color AltMetin { get { return Koyu ? Color.FromArgb(172, 172, 172) : Color.FromArgb(95, 99, 104); } }
-    public static Color Kenar { get { return Koyu ? Color.FromArgb(72, 72, 74) : Color.FromArgb(218, 220, 224); } }
-    public static Color Vurgu { get { return Color.FromArgb(10, 132, 255); } }
-    public static Color VurguSoluk { get { return Koyu ? Color.FromArgb(30, 60, 100) : Color.FromArgb(225, 240, 255); } }
-    public static Color Basari { get { return Color.FromArgb(46, 160, 67); } }
-    public static Color Uyari { get { return Color.FromArgb(214, 137, 16); } }
-    public static Color Hata { get { return Color.FromArgb(220, 68, 68); } }
+    // Goz yormayan, yumusak tonlar: acik temada kagit hissi veren notr mavi-gri,
+    // koyu temada saf siyah yerine mavi tonlu komur; vurgular gozu yormayan doygunlukta.
+    public static Color Zemin { get { return Koyu ? Color.FromArgb(23, 25, 29) : Color.FromArgb(243, 245, 248); } }
+    public static Color Yuzey { get { return Koyu ? Color.FromArgb(32, 35, 41) : Color.White; } }
+    public static Color Yuzey2 { get { return Koyu ? Color.FromArgb(42, 46, 54) : Color.FromArgb(233, 237, 243); } }
+    public static Color Metin { get { return Koyu ? Color.FromArgb(231, 234, 240) : Color.FromArgb(35, 42, 51); } }
+    public static Color AltMetin { get { return Koyu ? Color.FromArgb(154, 164, 178) : Color.FromArgb(102, 112, 125); } }
+    public static Color Kenar { get { return Koyu ? Color.FromArgb(51, 57, 69) : Color.FromArgb(217, 223, 232); } }
+    public static Color Vurgu { get { return Koyu ? Color.FromArgb(107, 160, 255) : Color.FromArgb(47, 111, 237); } }
+    public static Color VurguSoluk { get { return Koyu ? Color.FromArgb(31, 48, 78) : Color.FromArgb(228, 238, 254); } }
+    public static Color Basari { get { return Koyu ? Color.FromArgb(76, 195, 138) : Color.FromArgb(46, 158, 91); } }
+    public static Color Uyari { get { return Koyu ? Color.FromArgb(224, 169, 62) : Color.FromArgb(185, 121, 15); } }
+    public static Color Hata { get { return Koyu ? Color.FromArgb(240, 106, 106) : Color.FromArgb(210, 69, 69); } }
 
     public static Font FontBaslik { get { return new Font("Segoe UI", 14f, FontStyle.Bold); } }
     public static Font FontAltBaslik { get { return new Font("Segoe UI", 10f, FontStyle.Bold); } }
@@ -51,6 +53,16 @@ static class Tema
     public const string IkonTelefon = "\uE8EA";    // telefon
     public const string IkonDosya = "\uE8A5";      // dosya
     public const string IkonGeri = "\uE72B";       // geri
+    public const string IkonWifi = "\uE701";       // wifi
+    public const string IkonKilit = "\uE72E";      // kilit
+    public const string IkonKlasor = "\uE8B7";     // klasor
+    public const string IkonIndir = "\uE896";      // indir
+    public const string IkonGuc = "\uE7E8";        // guc
+    public const string IkonKaydet = "\uE74E";     // kaydet
+    public const string IkonGecmis = "\uE81C";     // gecmis
+    public const string IkonHiz = "\uE945";        // performans/hiz
+    public const string IkonDil = "\uE774";        // dil/globe
+    public const string IkonDuzenle = "\uE70F";    // duzenle/kalem
 
     // ---- ayar kaliciligi ----
     public static Dictionary<string, string> Ayarlar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -29,7 +29,7 @@ partial class MainForm
 
         var kart = new KartPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8), BackColor = Tema.Yuzey };
         kart.Controls.Add(new Label { Text = "Modüller (Magisk / KernelSU / APatch)", Font = Tema.FontAltBaslik, AutoSize = true, Location = new Point(14, 8) });
-        kart.Controls.Add(new Label { Text = "/data/adb/modules · root gerekir · değişiklikler yeniden başlatınca etkili olur", Font = Tema.FontKucuk, AutoSize = true, Location = new Point(14, 36), Tag = "alt" });
+        kart.Controls.Add(new Label { Text = "/data/adb/modules · root gerekir · değişiklikler yeniden başlatınca etkili olur", Font = Tema.FontKucuk, AutoSize = true, MaximumSize = new Size(300, 0), Location = new Point(14, 36), Tag = "alt" });
         var sag = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 470, Padding = new Padding(0, 10, 8, 0) };
         var bYenile = new IkincilButon { Text = "Yenile", Width = 80, Height = 28 };
         bYenile.Click += delegate { ModulleriYukle(); };
@@ -208,7 +208,7 @@ partial class MainForm
         }
 
         // 3) pull
-        hedef = Path.Combine(KOK, "backup", "moduller_" + etiket + "_" + zaman);
+        hedef = Path.Combine(KOK, "backup", "modules_" + etiket + "_" + zaman);
         Directory.CreateDirectory(hedef);
         Cursor = Cursors.WaitCursor;
         string pullMetin = "";
@@ -290,7 +290,7 @@ partial class MainForm
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (!RootVar()) { Toast("Root gerekir.", Tema.Hata); return; }
         string hedef;
-        bool ok = ModulYedekleInternal("yedek", out hedef);
+        bool ok = ModulYedekleInternal("backup", out hedef);
         if (!ok)
         {
             Toast("Modüller yedeklenemedi - LOG'a bakın.", Tema.Hata);
@@ -341,9 +341,9 @@ partial class MainForm
             if (File.Exists(manifestKaynak) && !File.Exists(Path.Combine(modulesKlasor, "manifest.txt")))
                 File.Copy(manifestKaynak, Path.Combine(modulesKlasor, "manifest.txt"));
 
-            string zipKlasor = Path.Combine(KOK, "backup", "moduller_zip");
+            string zipKlasor = Path.Combine(KOK, "backup", "modules_zip");
             Directory.CreateDirectory(zipKlasor);
-            string zipYol = Path.Combine(zipKlasor, "moduller_" + Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".zip");
+            string zipYol = Path.Combine(zipKlasor, "modules_" + Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".zip");
             if (File.Exists(zipYol)) File.Delete(zipYol);
             Cursor = Cursors.WaitCursor;
             ModulZipYaz(modulesKlasor, zipYol);
@@ -550,7 +550,7 @@ partial class MainForm
 
     void ModulKurZip(string zip)
     {
-        string yedek = ModulYedekle("ekleme_oncesi");
+        string yedek = ModulYedekle("pre_install");
         Log("Kurulum öncesi modül yedeği: " + yedek);
         string uzak = "/data/local/tmp/gsm_modul_" + DateTime.Now.ToString("HHmmss") + ".zip";
         RunAdb("-s", secilen.Serial, "push", zip, uzak);

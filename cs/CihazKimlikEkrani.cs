@@ -414,7 +414,7 @@ partial class MainForm
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             string uzakKok = KimYedekKok() + "/" + ts;
             TwrpAdbShell("mkdir -p " + uzakKok, 8000);
-            string pcKlasor = Path.Combine(KOK, "backup", "cihaz_kimlik", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + ts);
+            string pcKlasor = Path.Combine(KOK, "backup", "device_identity", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + ts);
             Directory.CreateDirectory(pcKlasor);
             int ok = 0;
             foreach (var d in kimDosyalar)
@@ -470,7 +470,7 @@ partial class MainForm
             string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             string uzakKok = KimYedekKok() + "/" + ts;
             TwrpAdbShell("mkdir -p " + uzakKok, 8000);
-            string pcKlasor = Path.Combine(KOK, "backup", "cihaz_kimlik", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + ts);
+            string pcKlasor = Path.Combine(KOK, "backup", "device_identity", Regex.Replace(secilen.Serial, "[^A-Za-z0-9_-]+", "_") + "_" + ts);
             Directory.CreateDirectory(pcKlasor);
             foreach (var d in kimDosyalar)
             {
@@ -585,7 +585,7 @@ partial class MainForm
     {
         if (secilen == null) { Toast("Önce cihaz seçin.", Tema.Uyari); return; }
         if (kimCalisiyor) { Toast("İşlem sürüyor.", Tema.Uyari); return; }
-        string bas = Path.Combine(KOK, "backup", "cihaz_kimlik");
+        string bas = Path.Combine(KOK, "backup", "device_identity");
         var ofd = new OpenFileDialog { Filter = "Kimlik yedeği|*.bak|Tüm dosyalar|*.*", Title = "Geri yüklenecek yedek dosyasını seçin", InitialDirectory = Directory.Exists(bas) ? bas : KOK };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         string ad = Path.GetFileName(ofd.FileName);
